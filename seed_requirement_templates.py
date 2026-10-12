@@ -133,33 +133,36 @@ PROJECT_TYPES = [
 def run():
     app = create_app(os.environ.get('FLASK_ENV', 'production'))
     with app.app_context():
-        for pt_data in PROJECT_TYPES:
-            questions = pt_data.pop('questions')
-            pt = ProjectType.query.filter_by(tenant_id=TENANT_ID, name=pt_data['name']).first()
-            if not pt:
-                pt = ProjectType(tenant_id=TENANT_ID, **pt_data)
-                db.session.add(pt)
-                db.session.flush()
-                print(f'Created ProjectType: {pt.name} (id={pt.id})')
-            else:
-                for k, v in pt_data.items():
-                    setattr(pt, k, v)
-                print(f'Updated ProjectType: {pt.name} (id={pt.id})')
+        from app.models import Tenant
+        tenant_ids = [t.id for t in Tenant.query.all()] or [TENANT_ID]
 
-            for q_data in questions:
-                q = TemplateQuestion.query.filter_by(
-                    project_type_id=pt.id, question_key=q_data['question_key']
-                ).first()
-                if not q:
-                    q = TemplateQuestion(project_type_id=pt.id, **q_data)
-                    db.session.add(q)
-                    print(f'  + question: {q_data["question_key"]}')
+        for tid in tenant_ids:
+            print(f'--- Seeding tenant_id={tid} ---')
+            for pt_data in [dict(p) for p in PROJECT_TYPES]:
+                questions = [dict(q) for q in pt_data.pop('questions')]
+                pt = ProjectType.query.filter_by(tenant_id=tid, name=pt_data['name']).first()
+                if not pt:
+                    pt = ProjectType(tenant_id=tid, **pt_data)
+                    db.session.add(pt)
+                    db.session.flush()
+                    print(f'Created ProjectType: {pt.name} (id={pt.id}, tenant={tid})')
                 else:
-                    for k, v in q_data.items():
-                        setattr(q, k, v)
-                    print(f'  ~ question: {q_data["question_key"]}')
+                    for k, v in pt_data.items():
+                        setattr(pt, k, v)
+                    print(f'Updated ProjectType: {pt.name} (id={pt.id}, tenant={tid})')
 
-            pt_data['questions'] = questions  # restore for idempotent re-run
+                for q_data in questions:
+                    q = TemplateQuestion.query.filter_by(
+                        project_type_id=pt.id, question_key=q_data['question_key']
+                    ).first()
+                    if not q:
+                        q = TemplateQuestion(project_type_id=pt.id, **q_data)
+                        db.session.add(q)
+                        print(f'  + question: {q_data["question_key"]}')
+                    else:
+                        for k, v in q_data.items():
+                            setattr(q, k, v)
+                        print(f'  ~ question: {q_data["question_key"]}')
 
         db.session.commit()
         print('Seed complete.')

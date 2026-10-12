@@ -15,12 +15,14 @@ depends_on    = None
 
 
 def upgrade():
+    if 'master_quote_configs' in sa.inspect(op.get_bind()).get_table_names():
+        return
     op.create_table(
         'master_quote_configs',
         sa.Column('id', sa.Integer(), primary_key=True),
         sa.Column('tenant_id', sa.Integer(), sa.ForeignKey('tenants.id'), nullable=False),
         sa.Column('quotation_id', sa.Integer(), sa.ForeignKey('quotations.id'), nullable=True),
-        sa.Column('sections_json', sa.Text(), nullable=False, server_default='{}'),
+        sa.Column('sections_json', sa.Text(), nullable=False),
         sa.Column('updated_by', sa.Integer(), sa.ForeignKey('users.id'), nullable=True),
         sa.Column('created_at', sa.DateTime(), nullable=False),
         sa.Column('updated_at', sa.DateTime(), nullable=False),

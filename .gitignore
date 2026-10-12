@@ -1,3 +1,12 @@
 logs/
 venv/
 app.zip
+models/
+# Python cache & compiled files
+__pycache__/
+*.py[cod]
+.pytest_tmp/
+
+# Generated CAD files & Renders
+step_generator/output/
+uploads/
