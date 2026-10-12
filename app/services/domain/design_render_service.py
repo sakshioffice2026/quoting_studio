@@ -774,6 +774,195 @@ def _pil_marks(draw, px: float, py: float, pw: float, ph: float, opening: str) -
         _dashed(draw, a, b, _INK, 3)
 
 
+def _pil_stops(gloss: float, metallic: bool) -> list:
+    spec = min(0.8, gloss * 1.1)
+    shade = 0.12 + 0.10 * gloss
+    white, black = (255, 255, 255), (0, 0, 0)
+    if metallic:
+        return [
+            (0.0, white, 0.45), (0.20, white, 0.10), (0.38, black, 0.18),
+            (0.55, white, 0.50), (0.78, black, 0.12), (1.0, black, 0.34),
+        ]
+    return [
+        (0.0, white, spec * 0.55), (0.28, white, spec), (0.44, white, spec * 0.10),
+        (0.75, black, shade * 0.30), (1.0, black, shade),
+    ]
+
+
+def _pil_stop_at(stops: list, t: float):
+    t = min(1.0, max(0.0, t))
+    for (o0, c0, a0), (o1, c1, a1) in zip(stops, stops[1:]):
+        if t <= o1:
+            f = 0.0 if o1 == o0 else (t - o0) / (o1 - o0)
+            col = tuple(int(c0[i] + (c1[i] - c0[i]) * f) for i in range(3))
+            return col, a0 + (a1 - a0) * f
+    return stops[-1][1], stops[-1][2]
+
+
+def _pil_sheen_layer(w: int, h: int, vertical: bool, gloss: float, metallic: bool):
+    from PIL import Image, ImageDraw
+
+    stops = _pil_stops(gloss, metallic)
+    rgb = Image.new("RGB", (w, h), (255, 255, 255))
+    alpha = Image.new("L", (w, h), 0)
+    rd, ad = ImageDraw.Draw(rgb), ImageDraw.Draw(alpha)
+    n = w if vertical else h
+    for i in range(n):
+        col, a = _pil_stop_at(stops, i / max(n - 1, 1))
+        line = [(i, 0), (i, h)] if vertical else [(0, i), (w, i)]
+        rd.line(line, fill=col)
+        ad.line(line, fill=int(255 * a))
+    return rgb, alpha
+
+
+def _pil_apply_sheen(page, mask, box: tuple, vertical: bool, gloss: float, metallic: bool) -> None:
+    from PIL import ImageChops
+
+    x, y, w, h = box
+    if w < 2 or h < 2:
+        return
+    rgb, alpha = _pil_sheen_layer(w, h, vertical, gloss, metallic)
+    alpha = ImageChops.multiply(alpha, mask.crop((x, y, x + w, y + h)))
+    page.paste(rgb, (x, y), alpha)
+
+
+def _pil_wood_texture(w: int, h: int, wood: tuple, vertical: bool):
+    import random
+    from PIL import Image, ImageDraw, ImageFilter
+
+    _label, base, dark, light, _along, _across, pore, rings, seed = wood
+    gw, gh = (h, w) if vertical else (w, h)
+    rng = random.Random(seed + (1 if vertical else 0))
+    img = Image.new("RGB", (gw, gh), _rgb(base))
+    d = ImageDraw.Draw(img)
+
+    for y in range(gh):
+        wave = (math.sin(y * 0.11 + seed) + math.sin(y * 0.037 + seed * 0.7)) / 4 + 0.5
+        shade = (wave - 0.5) * rings * 1.4 + (rng.random() - 0.5) * 0.5
+        amount = min(1.0, abs(shade))
+        tone = _mix_hex(base, dark, amount) if shade > 0 else _mix_hex(base, light, amount)
+        d.line([(0, y), (gw, y)], fill=_rgb(tone))
+
+    pore_tone = _rgb(_mix_hex(base, dark, 0.65))
+    for _ in range(int(gw * gh / 900 * pore)):
+        x = rng.randrange(max(gw, 1))
+        y = rng.randrange(max(gh, 1))
+        d.line([(x, y), (x + rng.randint(4, 28), y)], fill=pore_tone)
+
+    img = img.filter(ImageFilter.GaussianBlur(0.7))
+    if vertical:
+        img = img.rotate(90, expand=True)
+    return img
+
+
+def _pil_paint_frame(page, outer: list, inner: list, ox: float, oy: float, W: float, H: float,
+                     bar: float, shape: str, finish, frame_hex: str) -> None:
+    """Finish over the frame band: wood grain, textured grain, paint / metallic sheen."""
+    if not finish:
+        return
+    from PIL import Image, ImageChops, ImageDraw
+
+    x0, y0 = int(ox), int(oy)
+    x1, y1 = int(math.ceil(ox + W)), int(math.ceil(oy + H))
+    bw, bh = x1 - x0, y1 - y0
+    if bw < 4 or bh < 4:
+        return
+
+    size = page.size
+    band = Image.new("L", size, 0)
+    bd = ImageDraw.Draw(band)
+    bd.polygon(outer, fill=255)
+    bd.polygon(inner, fill=0)
+
+    rect = shape in ("rectangle", "rect", "")
+    hmask, vmask = band, band
+    if rect:
+        b = bar
+        hmask = Image.new("L", size, 0)
+        vmask = Image.new("L", size, 0)
+        hd, vd = ImageDraw.Draw(hmask), ImageDraw.Draw(vmask)
+        hd.polygon([(ox, oy), (ox + W, oy), (ox + W - b, oy + b), (ox + b, oy + b)], fill=255)
+        hd.polygon([(ox, oy + H), (ox + W, oy + H), (ox + W - b, oy + H - b), (ox + b, oy + H - b)], fill=255)
+        vd.polygon([(ox, oy), (ox + b, oy + b), (ox + b, oy + H - b), (ox, oy + H)], fill=255)
+        vd.polygon([(ox + W, oy), (ox + W - b, oy + b), (ox + W - b, oy + H - b), (ox + W, oy + H)], fill=255)
+
+    kind = finish["kind"]
+    region_box = (x0, y0, x1, y1)
+
+    if kind == "wood":
+        page.paste(_pil_wood_texture(bw, bh, finish["wood"], False), (x0, y0), hmask.crop(region_box))
+        if rect:
+            page.paste(_pil_wood_texture(bw, bh, finish["wood"], True), (x0, y0), vmask.crop(region_box))
+    elif kind == "textured":
+        region = page.crop(region_box)
+        noise = Image.effect_noise((bw, bh), 18).convert("RGB")
+        page.paste(ImageChops.add(region, noise, 1.0, -128), (x0, y0), band.crop(region_box))
+
+    metallic = kind == "metallic"
+    gloss = finish["gloss"]
+    if rect:
+        b = max(int(round(bar)), 2)
+        _pil_apply_sheen(page, hmask, (x0, y0, bw, b), False, gloss, metallic)
+        _pil_apply_sheen(page, hmask, (x0, y1 - b, bw, b), False, gloss, metallic)
+        _pil_apply_sheen(page, vmask, (x0, y0, b, bh), True, gloss, metallic)
+        _pil_apply_sheen(page, vmask, (x1 - b, y0, b, bh), True, gloss, metallic)
+        if kind == "wood":
+            mitre = _rgb(finish["wood"][2])
+            md = ImageDraw.Draw(page)
+            md.line([(ox, oy), (ox + bar, oy + bar)], fill=mitre, width=1)
+            md.line([(ox + W, oy), (ox + W - bar, oy + bar)], fill=mitre, width=1)
+            md.line([(ox, oy + H), (ox + bar, oy + H - bar)], fill=mitre, width=1)
+            md.line([(ox + W, oy + H), (ox + W - bar, oy + H - bar)], fill=mitre, width=1)
+    else:
+        _pil_apply_sheen(page, band, (x0, y0, bw, bh), False, gloss, metallic)
+
+
+def _pil_glass_texture(layer, texture, px: float, py: float, pw: float, ph: float) -> None:
+    import random
+    from PIL import Image, ImageChops, ImageDraw
+
+    key = re.sub(r"[\s\-]+", "_", str(texture or "").strip().lower())
+    if not key or key == "clear":
+        return
+    x0, y0 = int(px), int(py)
+    w, h = int(pw), int(ph)
+    if w < 4 or h < 4:
+        return
+
+    region = layer.crop((x0, y0, x0 + w, y0 + h))
+    white = Image.new("RGB", (w, h), (255, 255, 255))
+    amount = {
+        "satin": 0.35, "frosted": 0.55, "stippolyte": 0.28,
+        "cotswold": 0.22, "reeded": 0.12, "charcoal_sticks": 0.20,
+    }.get(key, 0.25)
+    out = Image.blend(region, white, amount)
+
+    if key in ("satin", "frosted", "stippolyte", "cotswold"):
+        noise = Image.effect_noise((w, h), 22 if key == "frosted" else 14).convert("RGB")
+        out = ImageChops.add(out, noise, 1.0, -128)
+
+    d = ImageDraw.Draw(out)
+    rng = random.Random(len(key) * 31 + w)
+    if key == "reeded":
+        for x in range(0, w, 6):
+            d.line([(x, 0), (x, h)], fill=(255, 255, 255))
+            d.line([(x + 3, 0), (x + 3, h)], fill=(190, 205, 215))
+    elif key == "charcoal_sticks":
+        for _ in range(int(w * h / 700)):
+            x, y = rng.randrange(w), rng.randrange(h)
+            d.line([(x, y), (x, y + rng.randint(8, 26))], fill=(31, 36, 40))
+    elif key == "stippolyte":
+        for _ in range(int(w * h / 500)):
+            x, y = rng.randrange(w), rng.randrange(h)
+            d.ellipse([x, y, x + 2, y + 2], fill=(246, 249, 251))
+    elif key == "cotswold":
+        for _ in range(int(w * h / 600)):
+            x, y = rng.randrange(w), rng.randrange(h)
+            d.line([(x, y), (x + rng.randint(-10, 10), y + rng.randint(2, 8))], fill=(235, 242, 246))
+
+    layer.paste(out, (x0, y0))
+
+
 def _draw_unit(page, design: dict, width_mm: float, height_mm: float, box: tuple) -> None:
     from PIL import Image, ImageDraw
 
@@ -804,6 +993,7 @@ def _draw_unit(page, design: dict, width_mm: float, height_mm: float, box: tuple
 
     ix, iy, iw, ih = ox + bar, oy + bar, W - 2 * bar, H - 2 * bar
     inner = _outline(shape, ix, iy, iw, ih, max(rise - bar, 6))
+    _pil_paint_frame(page, _outline(shape, ox, oy, W, H, rise), inner, ox, oy, W, H, bar, shape, finish, frame_hex)
 
     layer = Image.new("RGB", page.size, (220, 235, 245))
     ld = ImageDraw.Draw(layer)
@@ -828,6 +1018,8 @@ def _draw_unit(page, design: dict, width_mm: float, height_mm: float, box: tuple
         fill = (220, 235, 245) if infill in ("glass", "") else (232, 228, 218)
 
         ld.rectangle([px, py, px + pw, py + ph], fill=fill, outline=sash, width=5)
+        if infill in ("glass", ""):
+            _pil_glass_texture(layer, pane.get("texture"), px + 5, py + 5, pw - 10, ph - 10)
         if opening.lower() != "fixed":
             ld.rectangle([px + 7, py + 7, px + pw - 7, py + ph - 7], outline=sash, width=2)
         _pil_marks(ld, px, py, pw, ph, opening)

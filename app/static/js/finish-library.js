@@ -434,9 +434,75 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /*  Swatch previews (pure CSS, used by the finish and glass pickers)   */
+  /* ------------------------------------------------------------------ */
+  function swatchStyle(finishKey, hex, woodKey) {
+    const key = norm(finishKey);
+    const col = hex || '#C5C7C4';
+    if (key === 'wood') {
+      const w = WOODS[norm(woodKey)] || WOODS.natural_oak;
+      return 'background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(0,0,0,.24)),' +
+        'repeating-linear-gradient(0deg,' + w.dark + ' 0px,' + w.base + ' 2px,' + w.light + ' 4px,' +
+        w.base + ' 7px,' + w.dark + ' 9px);';
+    }
+    if (key === 'metallic') {
+      return 'background:linear-gradient(135deg,rgba(255,255,255,.75) 0%,rgba(255,255,255,0) 28%,' +
+        'rgba(0,0,0,.28) 52%,rgba(255,255,255,.55) 74%,rgba(0,0,0,.32) 100%),' + col + ';';
+    }
+    if (key === 'textured') {
+      return 'background:radial-gradient(rgba(0,0,0,.30) 1px,transparent 1.4px) 0 0/4px 4px,' +
+        'radial-gradient(rgba(255,255,255,.35) 1px,transparent 1.4px) 2px 2px/4px 4px,' + col + ';';
+    }
+    const def = FINISHES[key];
+    if (def) {
+      const g = Math.min(0.8, def.gloss * 1.6 + 0.05).toFixed(2);
+      return 'background:linear-gradient(135deg,rgba(255,255,255,' + g + ') 0%,rgba(255,255,255,0) 46%,' +
+        'rgba(0,0,0,.20) 100%),' + col + ';';
+    }
+    return 'background:' + col + ';';
+  }
+
+  function glassSwatchStyle(name) {
+    const key = norm(name);
+    const base = 'linear-gradient(160deg,#e6f3fa,#a9c9d8)';
+    switch (key) {
+      case 'satin':
+        return 'background:radial-gradient(rgba(255,255,255,.55) 1px,transparent 1.5px) 0 0/3px 3px,' + base + ';';
+      case 'frosted':
+        return 'background:radial-gradient(rgba(255,255,255,.8) 1px,transparent 1.6px) 0 0/3px 3px,' +
+          'linear-gradient(rgba(255,255,255,.55),rgba(255,255,255,.55)),' + base + ';';
+      case 'stippolyte':
+        return 'background:radial-gradient(rgba(255,255,255,.9) 1.6px,transparent 2px) 0 0/7px 7px,' + base + ';';
+      case 'cotswold':
+        return 'background:repeating-radial-gradient(circle at 30% 40%,rgba(255,255,255,.55) 0px,' +
+          'rgba(255,255,255,0) 5px,rgba(90,120,135,.25) 9px),' + base + ';';
+      case 'reeded':
+        return 'background:repeating-linear-gradient(90deg,rgba(255,255,255,.75) 0px,rgba(255,255,255,.75) 3px,' +
+          'rgba(110,145,160,.40) 3px,rgba(110,145,160,.40) 6px),' + base + ';';
+      case 'charcoal_sticks':
+        return 'background:repeating-linear-gradient(90deg,rgba(31,36,40,0) 0px,rgba(31,36,40,0) 6px,' +
+          'rgba(31,36,40,.8) 6px,rgba(31,36,40,.8) 7px),' + base + ';';
+      case 'pyramid':
+        return 'background:linear-gradient(45deg,rgba(255,255,255,.6) 25%,transparent 25%) 0 0/8px 8px,' +
+          'linear-gradient(-45deg,rgba(90,120,135,.35) 25%,transparent 25%) 0 0/8px 8px,' + base + ';';
+      case 'georgian_wired':
+        return 'background:linear-gradient(rgba(60,70,76,.75) 1px,transparent 1px) 0 0/14px 14px,' +
+          'linear-gradient(90deg,rgba(60,70,76,.75) 1px,transparent 1px) 0 0/14px 14px,' + base + ';';
+      case 'none':
+      case 'clear':
+        return 'background:' + base + ';';
+      default:
+        /* any other obscure level: treat as a frosted look */
+        return glassSwatchStyle('frosted');
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
   /*  Public API                                                         */
   /* ------------------------------------------------------------------ */
   root.QSFinish = {
+    swatchStyle: swatchStyle,
+    glassSwatchStyle: glassSwatchStyle,
     RAL: RAL,
     WOODS: WOODS,
     FINISHES: FINISHES,

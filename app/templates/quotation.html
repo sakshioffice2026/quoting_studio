@@ -95,10 +95,10 @@
         <div class="row-label">Total</div>
         <div class="row-value">{{ quotation.currency_symbol ~ '{:,.2f}'.format(quotation.grand_total|float) if quotation.grand_total is not none else '—' }}</div>
       </div>
-    </div>
+    <!-- </div>
 
     <a class="btn btn-secondary" href="{{ url_for('public_share.quotation_pdf', token=link.token) }}">Download PDF</a>
-  </div>
+  </div> -->
 
   {% set items = quotation.line_items %}
   <div class="card">

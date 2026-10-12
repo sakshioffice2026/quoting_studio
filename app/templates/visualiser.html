@@ -151,15 +151,11 @@ input[type=range] { width:100%;accent-color:var(--copper); }
       &nbsp;/&nbsp;Visualiser
     </div>
     <div class="flex gap-8">
-      <button class="btn btn-ghost btn-sm" id="btnDraw" onclick="toggleDrawMode()"
-              title="Click-drag on the photo to place a new window opening">✏ Draw window</button>
-      <button class="btn btn-ghost btn-sm" onclick="resetCorners()">Reset placement</button>
-      <button class="btn btn-ghost btn-sm" id="btnFree" onclick="toggleFreeCorners()"
-              title="Off: simple move + resize. On: drag each corner freely for angled walls">◇ Perspective</button>
-      <button class="btn btn-ghost btn-sm" onclick="straightenCorners()"
-              title="Square the placement from the current top-left / bottom-right">⊞ Straighten</button>
-      <button class="btn btn-ghost btn-sm" id="btnLife" onclick="toggleLife()"
-              title="One click: realistic glass, depth, sill, lighting and grain matched to your photo">✨ Bring to Life</button>
+      <button class="btn btn-secondary" id="btnRealistic"
+                style="width:100%;justify-content:center;margin-bottom:8px;"
+                onclick="makeRealistic()">Bring it to Life</button>
+      <!-- <button class="btn btn-ghost btn-sm" id="btnLife" onclick="toggleLife()"
+              title="One click: realistic glass, depth, sill, lighting and grain matched to your photo">✨ Bring to Life</button> -->
       <button class="btn btn-ghost btn-sm" onclick="toggleBeforeAfter()" id="btnBA">Before / After</button>
       <a href="{{ url_for('editor.edit', project_id=project.id, window_id=window.id) }}"
          class="btn btn-ghost btn-sm">← Editor</a>
@@ -228,6 +224,27 @@ input[type=range] { width:100%;accent-color:var(--copper); }
         <button class="btn btn-ghost btn-sm" style="width:100%;justify-content:center;margin-bottom:12px;"
                 onclick="applyDesignToAll()">Apply this design to all openings</button>
 
+                 <div class="divider"></div>
+
+        <div class="sec-head">Realistic render</div>
+       
+        <label class="life-row">
+          <input type="checkbox" id="realEnhance" checked>
+          AI enhance (slower, uses cloud GPU)
+        </label>
+        <div class="st-item" id="stRealistic">○ Not rendered</div>
+
+        <div class="divider"></div>
+
+        <div class="sec-head">Corner positions (px)</div>
+        <div class="corner-grid">
+          <div class="corner-cell" id="cTL">TL —</div>
+          <div class="corner-cell" id="cTR">TR —</div>
+          <div class="corner-cell" id="cBL">BL —</div>
+          <div class="corner-cell" id="cBR">BR —</div>
+        </div>
+
+
         <div class="divider"></div>
 
         <div class="sec-head">Design source</div>
@@ -270,7 +287,7 @@ input[type=range] { width:100%;accent-color:var(--copper); }
         <button class="btn btn-secondary" style="width:100%;justify-content:center;margin-bottom:12px;"
                 onclick="matchDaylight()">☀ Match daylight</button>
 
-        <div class="divider"></div>
+        <!-- <div class="divider"></div>
 
         <div class="sec-head">Bring to Life</div>
         <button class="btn btn-secondary" style="width:100%;justify-content:center;margin-bottom:10px;"
@@ -279,34 +296,13 @@ input[type=range] { width:100%;accent-color:var(--copper); }
           <label>Realism <span id="lifeVal">70%</span></label>
           <input type="range" min="0" max="100" value="70" id="lifeSlider"
                  oninput="onLifeInput(this.value)">
-        </div>
+        </div> -->
         <label class="life-row">
           <input type="checkbox" id="lifeHideOld" checked onchange="onLifeHideOld(this.checked)">
           Hide existing window behind the new one
         </label>
 
-        <div class="divider"></div>
-
-        <div class="sec-head">Realistic render</div>
-        <button class="btn btn-secondary" id="btnRealistic"
-                style="width:100%;justify-content:center;margin-bottom:8px;"
-                onclick="makeRealistic()">Make realistic</button>
-        <label class="life-row">
-          <input type="checkbox" id="realEnhance" checked>
-          AI enhance (slower, uses cloud GPU)
-        </label>
-        <div class="st-item" id="stRealistic">○ Not rendered</div>
-
-        <div class="divider"></div>
-
-        <div class="sec-head">Corner positions (px)</div>
-        <div class="corner-grid">
-          <div class="corner-cell" id="cTL">TL —</div>
-          <div class="corner-cell" id="cTR">TR —</div>
-          <div class="corner-cell" id="cBL">BL —</div>
-          <div class="corner-cell" id="cBR">BR —</div>
-        </div>
-
+       
         <div class="divider"></div>
 
         <div class="sec-head">Open another window</div>

@@ -306,13 +306,152 @@ const clipPlane = new THREE.Plane(new THREE.Vector3(-1,0,0), 0);
 
 /* ── frame colour from Jinja (hex → THREE.Color) ─────────────────────── */
 const FRAME_HEX = '{{ window.frame_colour_hex | default("#555a60") }}';
+function ensureUV(geom){
+  if (!geom || !geom.attributes || !geom.attributes.position || geom.attributes.uv) return;
+  geom.computeBoundingBox();
+  const bb = geom.boundingBox;
+  const size = new THREE.Vector3();
+  bb.getSize(size);
+  const axes = [['x', size.x], ['y', size.y], ['z', size.z]].sort((a, b) => b[1] - a[1]);
+  const a1 = axes[0][0], a2 = axes[1][0];
+  const pos = geom.attributes.position;
+  const uv = new Float32Array(pos.count * 2);
+  const k = 1 / 400;                         /* one texture tile per 400 mm */
+  for (let i = 0; i < pos.count; i++){
+    const p = { x: pos.getX(i), y: pos.getY(i), z: pos.getZ(i) };
+    uv[i * 2]     = (p[a1] - bb.min[a1]) * k;  /* grain runs along the longest side */
+    uv[i * 2 + 1] = (p[a2] - bb.min[a2]) * k;
+  }
+  geom.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
 function frameColor(){
-  const c = new THREE.Color(FRAME_HEX);
+  const hex = (FINISH_KEY === 'wood' && WOODS_3D[WOOD_KEY]) ? WOODS_3D[WOOD_KEY][0] : FRAME_HEX;
+  const c = new THREE.Color(hex);
   /* boost very dark colours so they're visible on dark background */
   const hsl = {};
   c.getHSL(hsl);
   if (hsl.l < 0.18) { c.setHSL(hsl.h, hsl.s, 0.28); }
   return c;
+}
+
+/* ── frame finish / wood from design_json (same keys the editor saves) ── */
+const DESIGN_RAW = {{ (window.design_json or '{}') | tojson }};
+const FRAME_DESIGN = (function(){
+  try {
+    const d = typeof DESIGN_RAW === 'string' ? JSON.parse(DESIGN_RAW) : DESIGN_RAW;
+    return (d && d.frame) || {};
+  } catch (e) { return {}; }
+})();
+const FINISH_KEY = String(FRAME_DESIGN.finish || '').trim().toLowerCase();
+const WOOD_KEY   = String(FRAME_DESIGN.wood || 'natural_oak').trim().toLowerCase();
+
+/* key -> [base, dark, light, seed] */
+const WOODS_3D = {
+  golden_oak:  ['#B07A3B','#7E4F22','#D29C57',3],
+  natural_oak: ['#C79A5E','#946A35','#E2BC82',5],
+  light_oak:   ['#D8B787','#B08A55','#EBD3AA',8],
+  dark_oak:    ['#6B4423','#3F2512','#8D6238',13],
+  walnut:      ['#5A3A24','#321D10','#7A5337',21],
+  rosewood:    ['#6E2F25','#3E160F','#924638',34],
+  mahogany:    ['#5B2A1F','#331510','#7C3D2C',55],
+  teak:        ['#A06A3A','#6F4520','#C38E58',89],
+  cherry:      ['#8A4A32','#5C2D1B','#AE6A4A',144],
+  black_ash:   ['#2A2522','#120F0D','#443C37',233],
+  grey_oak:    ['#8A8379','#5C564E','#B0A89B',377]
+};
+
+/* finish -> { rough, metal, tex } */
+const FINISH_3D = {
+  painted_smooth: { rough:0.28, metal:0.10, tex:false },
+  painted_satin:  { rough:0.48, metal:0.10, tex:false },
+  painted_matt:   { rough:0.80, metal:0.05, tex:false },
+  textured:       { rough:0.88, metal:0.08, tex:true  },
+  wood:           { rough:0.62, metal:0.02, tex:false },
+  metallic:       { rough:0.30, metal:0.85, tex:false }
+};
+
+function seeded(seed){
+  let s = seed >>> 0;
+  return function(){
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function woodTexture(key){
+  const spec = WOODS_3D[key] || WOODS_3D.natural_oak;
+  const base = new THREE.Color(spec[0]), dark = new THREE.Color(spec[1]), light = new THREE.Color(spec[2]);
+  const rnd = seeded(spec[3]);
+  const W = 512, H = 512;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  for (let y = 0; y < H; y++){
+    const wave = (Math.sin(y * 0.11 + spec[3]) + Math.sin(y * 0.037 + spec[3] * 0.7)) / 4 + 0.5;
+    const shade = (wave - 0.5) * 0.8 + (rnd() - 0.5) * 0.5;
+    const c = base.clone().lerp(shade > 0 ? dark : light, Math.min(1, Math.abs(shade)));
+    g.fillStyle = '#' + c.getHexString();
+    g.fillRect(0, y, W, 1);
+  }
+  g.strokeStyle = 'rgba(0,0,0,0.22)';
+  g.lineWidth = 1;
+  for (let i = 0; i < 260; i++){
+    const x = rnd() * W, y = rnd() * H, len = 6 + rnd() * 40;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + len, y); g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 1);
+  if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+  return tex;
+}
+
+function noiseTexture(){
+  const S = 256;
+  const cv = document.createElement('canvas');
+  cv.width = S; cv.height = S;
+  const g = cv.getContext('2d');
+  const img = g.createImageData(S, S);
+  const rnd = seeded(7);
+  for (let i = 0; i < S * S; i++){
+    const v = 118 + Math.floor(rnd() * 40);
+    img.data[i * 4] = v; img.data[i * 4 + 1] = v; img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6, 6);
+  return tex;
+}
+
+function frameMaterial(fc){
+  const f = FINISH_3D[FINISH_KEY];
+  if (!f){
+    /* no finish saved: original flat-colour material */
+    return new THREE.MeshStandardMaterial({
+      color: fc, metalness:0.18, roughness:0.55,
+      emissive: fc.clone().multiplyScalar(0.16),
+      side:THREE.DoubleSide, clippingPlanes:[] });
+  }
+  if (FINISH_KEY === 'wood'){
+    const tex = woodTexture(WOOD_KEY);
+    return new THREE.MeshStandardMaterial({
+      color: 0xffffff, map: tex, metalness: f.metal, roughness: f.rough,
+      emissive: new THREE.Color(0x1a1208),
+      side:THREE.DoubleSide, clippingPlanes:[] });
+  }
+  const mat = new THREE.MeshStandardMaterial({
+    color: fc, metalness: f.metal, roughness: f.rough,
+    emissive: fc.clone().multiplyScalar(0.12),
+    side:THREE.DoubleSide, clippingPlanes:[] });
+  if (f.tex){
+    const n = noiseTexture();
+    mat.bumpMap = n;
+    mat.bumpScale = 1.2;
+    mat.roughnessMap = n;
+  }
+  return mat;
 }
 
 /* ── resize ──────────────────────────────────────────────────────────── */
@@ -368,12 +507,9 @@ function reload(){
           transparent:true, opacity:0.38, side:THREE.DoubleSide,
           clippingPlanes:[] });
       } else {
-        /* low metalness + slight emissive floor — a dark anthracite frame
-           stays visibly grey instead of collapsing to black on unlit faces */
-        o.material = new THREE.MeshStandardMaterial({
-          color: fc, metalness:0.18, roughness:0.55,
-          emissive: fc.clone().multiplyScalar(0.16),
-          side:THREE.DoubleSide, clippingPlanes:[] });
+        /* finish-aware frame material (flat colour when no finish saved) */
+        ensureUV(o.geometry);
+        o.material = frameMaterial(fc);
       }
     });
 

@@ -46,7 +46,7 @@
     { name:'Obscure Level 3',                          spec:'Obscure', std:true },
     { name:'Solar Control Neutral',                    spec:'Solar control', std:false, solar:true },
   ];
-  const GLASS_TEXTURES = ['None','Clear','Obscure Lvl 3','Obscure Lvl 5','Stippolyte','Cotswold'];
+  const GLASS_TEXTURES = ['None','Clear','Satin','Frosted','Stippolyte','Cotswold','Reeded','Charcoal Sticks','Pyramid','Obscure Lvl 3','Obscure Lvl 5'];
   const SPACER_BARS    = ['Warm Edge Black','Warm Edge White','Aluminium Silver','Anthracite'];
 
   /* ---------- modal shell ---------- */
@@ -72,6 +72,62 @@
   function closeModal() {
     const m = document.getElementById('p2modal');
     if (m) m.remove();
+    _revertLive();
+  }
+
+  /* ---------- live preview (changes show on the canvas before Apply) ---------- */
+  const _FIN_KEYS = ['color','colorName','ral','sashColor','sashColorName','cillColor','cillColorName',
+                     'finish','wood','paintColor','paintName'];
+  let _finSnap = null;
+  let _glassSnap = null;
+  function _snapFinish() {
+    const fr = window.model.frame;
+    _finSnap = {};
+    _FIN_KEYS.forEach(k => { _finSnap[k] = fr[k]; });
+  }
+  function _restoreFinSnap(render) {
+    if (!_finSnap) return;
+    const fr = window.model.frame;
+    _FIN_KEYS.forEach(k => {
+      if (_finSnap[k] === undefined) delete fr[k]; else fr[k] = _finSnap[k];
+    });
+    if (render && window.dc) window.dc.render();
+  }
+  function _snapGlass() {
+    const p = selectedPane();
+    _glassSnap = p ? { pane: p, texture: p.texture, glazing: p.glazing, spacer: p.spacer } : null;
+  }
+  function _restoreGlassSnap(render) {
+    if (!_glassSnap) return;
+    const s = _glassSnap, p = s.pane;
+    ['texture', 'glazing', 'spacer'].forEach(k => {
+      if (s[k] === undefined) delete p[k]; else p[k] = s[k];
+    });
+    if (render && window.dc) window.dc.render();
+  }
+  function _revertLive() {
+    if (_finSnap)   { _restoreFinSnap(true);   _finSnap = null; }
+    if (_glassSnap) { _restoreGlassSnap(true); _glassSnap = null; }
+  }
+  function _liveFinish() {
+    const f = _pendingFinish;
+    if (!f || !window.dc || !_finSnap) return;
+    const fr = window.model.frame;
+    if (window.QSFinish && _finishTarget === 'frame') {
+      const toWood = _finKey === 'wood' && f.wood;
+      if (toWood && !fr.paintColor) { fr.paintColor = _finSnap.color; fr.paintName = _finSnap.colorName || ''; }
+      fr.finish = _finKey;
+      if (toWood) fr.wood = f.wood;
+    }
+    const key = _finishKey(_finishTarget);
+    fr[key] = f.hex;
+    fr[key + 'Name'] = f.name;
+    window.dc.render();
+  }
+  function _swatch(finKey, hex, woodKey) {
+    return (window.QSFinish && window.QSFinish.swatchStyle)
+      ? window.QSFinish.swatchStyle(finKey, hex, woodKey)
+      : 'background:' + (hex || '#ccc') + ';';
   }
 
   function selectedPane() {
@@ -242,6 +298,7 @@
     document.getElementById('sameBoth').addEventListener('change', function(){
       document.getElementById('sameBothLbl').textContent = this.checked ? 'Yes' : 'No';
     });
+    _snapFinish();
     _buildColourGrid();
   }
   // pendingFinish is pre-seeded with the current colour for each part so
@@ -268,7 +325,7 @@
         return `
         <div class="p2-colour-card ${k===wk?'sel':''}" data-wood="${k}"
              onclick="QSPhase2._pickWood('${k}')">
-          <div class="p2-colour-sw" style="background:linear-gradient(90deg,${t.dark},${t.base} 45%,${t.light} 70%,${t.base})"></div>
+          <div class="p2-colour-sw" style="${_swatch('wood', t.base, k)}"></div>
           <div class="p2-colour-nm">${t.name}</div>
           <div class="p2-colour-ral">Woodgrain foil</div>
         </div>`;
@@ -288,7 +345,7 @@
     grid.innerHTML = list.map(c => `
       <div class="p2-colour-card ${c.hex===curEntry.hex?'sel':''}" data-hex="${c.hex}"
            onclick="QSPhase2._pickFinish('${c.hex}','${c.name}','${c.ral}')">
-        <div class="p2-colour-sw" style="background:${c.hex}"></div>
+        <div class="p2-colour-sw" style="${_swatch(_finKey, c.hex)}"></div>
         <div class="p2-colour-nm">${c.name}</div>
         <div class="p2-colour-ral">${c.ral}</div>
       </div>`).join('');
@@ -297,10 +354,12 @@
     _pendingFinish = { hex, name, ral };
     document.querySelectorAll('.p2-colour-card').forEach(c =>
       c.classList.toggle('sel', c.dataset.hex === hex));
+    _liveFinish();
   }
   function _finishType(v) {
     _finKey = v || '';
     _buildColourGrid();
+    _liveFinish();
   }
   function _pickWood(k) {
     const t = window.QSFinish && window.QSFinish.WOODS[k];
@@ -308,10 +367,12 @@
     _pendingFinish = { hex: t.base, name: t.name, ral: '', wood: k };
     document.querySelectorAll('.p2-colour-card').forEach(c =>
       c.classList.toggle('sel', c.dataset.wood === k));
+    _liveFinish();
   }
   function _applyFinish(scope) {
     const f = _pendingFinish;
     if (!f) { closeModal(); return; }
+    _restoreFinSnap(false);   /* undo the live preview, then apply for real */
 
     // finish type (painted / textured / woodgrain / metallic) lives on the frame
     if (window.QSFinish && (scope === 'all' || _finishTarget === 'frame')) {
@@ -338,6 +399,7 @@
       if (_finishTarget === 'frame') window.model.frame.ral = f.ral;
     }
     _pendingFinish = null;
+    _finSnap = null;
     commit(); closeModal();
   }
 
@@ -359,6 +421,8 @@
        <button class="p2-btn primary" onclick="QSPhase2._applyGlass('selected')">Apply to Selected</button>
        <button class="p2-btn primary" onclick="QSPhase2._applyGlass('all')">Apply to All</button>`
     );
+    _pendingGlass = _pendingTex = _pendingSpacer = null;
+    _snapGlass();
     _glassTab('panes');
   }
   let _pendingGlass = null, _pendingTex = null, _pendingSpacer = null;
