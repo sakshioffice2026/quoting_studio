@@ -34,7 +34,7 @@ html, body { overflow: hidden; height: 100%; margin: 0; }
   flex: 1 1 0%;
   min-width: 0;
   position: relative;
-  background: #20262e;
+  background: #F5F3EE;
   overflow: hidden;
 }
 #m3dCanvas { display:block; width:100%; height:100%; }
@@ -43,8 +43,8 @@ html, body { overflow: hidden; height: 100%; margin: 0; }
 .m3d-loading {
   position:absolute; inset:0; display:flex; align-items:center;
   justify-content:center; flex-direction:column; gap:14px;
-  color:#9AA4B8; font-family:var(--font-mono); font-size:13px;
-  background:#20262e; z-index:10;
+    color:#6B7686; font-family:var(--font-mono); font-size:13px;
+  background:#F5F3EE; z-index:10;
 }
 .spinner {
   width:38px; height:38px; border:3px solid rgba(255,255,255,.12);
@@ -233,27 +233,11 @@ input[type=range] { width:100%; accent-color:var(--copper); }
 
         <div class="divider"></div>
         <div class="sec-head">Export</div>
-        <a class="dl-btn" href="#" onclick="return dl3d('glb')">
-          ⬇ GLB (web / Blender)</a>
-        <a class="dl-btn" href="#" onclick="return dl3d('stl')">
-          ⬇ STL (3D print / mesh CAD)</a>
-        <a class="dl-btn" href="#" onclick="return dl3d('step')">
+                <a class="dl-btn" href="#" onclick="return dl3d('step')">
           ⬇ STEP (SolidWorks / Fusion)</a>
-        <a class="dl-btn" href="#"
-           onclick="window.location.href=`${API}/windows/${QS_WINDOW_ID}/engineering.dxf`;return false;">
-          📐 Engineering drawing (DXF)</a>
-        <a class="dl-btn" href="#"
-           onclick="window.location.href=`${API}/windows/${QS_WINDOW_ID}/orthographic.dxf`;return false;">
-          📐 Orthographic views (DXF)</a>
         <a class="dl-btn" href="#"
            onclick="window.location.href=`${API}/windows/${QS_WINDOW_ID}/draft-views.fcstd`;return false;">
           ⬇ FreeCAD Document (.FCStd)</a>
-        <div class="hint">Engineering DXF: elevation + plan strip + vertical section,
-          fully dimensioned. Orthographic DXF: true front/top/side projections
-          with hidden lines. FreeCAD Document: native .FCStd containing the 3D
-          model plus Draft_Front_View / Draft_Top_View / Draft_Side_View —
-          open directly in FreeCAD to inspect the full tree.
-          STEP requires the cadquery kernel on the server.</div>
 
       </div><!-- /panel-scroll -->
     </div><!-- /m3d-panel -->
@@ -278,7 +262,7 @@ renderer.localClippingEnabled = true;
 renderer.outputEncoding = (typeof THREE.sRGBEncoding !== 'undefined') ? THREE.sRGBEncoding : 3001;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x1e2530);
+scene.background = new THREE.Color(0xF5F3EE);
 
 let cameraP = new THREE.PerspectiveCamera(45, 1, 1, 200000);
 let cameraO = new THREE.OrthographicCamera(-1,1,1,-1,-100000,100000);
@@ -504,23 +488,39 @@ function clearModel(){
 function reload(){
   loaderEl.style.display = 'flex';
   clearModel();
-   const url = QS_FILE_URL ? QS_FILE_URL : `${API}/windows/${QS_WINDOW_ID}/3d/glb?method=${currentMethod()}`;
+  const url = QS_FILE_URL ? QS_FILE_URL : `${API}/windows/${QS_WINDOW_ID}/3d/glb?method=${currentMethod()}`;
   new THREE.GLTFLoader().load(url, (gltf)=>{
     modelGroup = gltf.scene;
     const fc = frameColor();
+    const LAYER_COLORS = [0xE6194B,0x3CB44B,0x4363D8,0xF58231,0x911EB4,
+                          0x00A6A6,0xF032E6,0x9A6324,0x808000,0x000075];
+    let layerIdx = 0;
 
-    modelGroup.traverse(o=>{
+        modelGroup.traverse(o=>{
       if (!o.isMesh) return;
+      if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
       /* classify: glass vs frame */
-      const isGlass = /glass/i.test(o.name) ||
+      let isGlass = /glass/i.test(o.name) ||
         (o.material && o.material.transparent && o.material.opacity < 0.85);
+      if (!isGlass && QS_FILE_URL){
+        /* STEP / FCStd lose names: thin + wide solid = glass pane */
+        const sz = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3());
+        const d = [sz.x, sz.y, sz.z].sort((a, b)=> a - b);
+        isGlass = d[0] <= 12 && d[1] >= 150;
+      }
       o.userData.isGlass = isGlass;
 
       if (isGlass){
         o.material = new THREE.MeshPhysicalMaterial({
           color: 0x6ab3c8, metalness:0.05, roughness:0.06,
           transparent:true, opacity:0.38, side:THREE.DoubleSide,
-          clippingPlanes:[] });
+          depthWrite:false, clippingPlanes:[] });
+      } else if (QS_FILE_URL){
+        /* stored file: one distinct colour per layer */
+        const lc = new THREE.Color(LAYER_COLORS[layerIdx++ % LAYER_COLORS.length]);
+        o.material = new THREE.MeshStandardMaterial({
+          color: lc, metalness:0.1, roughness:0.6, flatShading:true,
+          side:THREE.DoubleSide, clippingPlanes:[] });
       } else {
         /* finish-aware frame material (flat colour when no finish saved) */
         ensureUV(o.geometry);
@@ -544,7 +544,7 @@ function reload(){
     setEdges(document.getElementById('tEdges').checked);
     setWireframe(document.getElementById('tWire').checked);
     setSection(document.getElementById('tSec').checked);
-        buildLayers();
+    buildLayers();
     loaderEl.style.display = 'none';
     resize();
     fitCamera();
@@ -565,7 +565,7 @@ function buildEdges(){
       const ln = new THREE.LineSegments(eg,
         new THREE.LineBasicMaterial({ color:0x0a0f14, clippingPlanes:[] }));
       ln.applyMatrix4(o.matrixWorld);
-            ln.userData.src = o;
+      ln.userData.src = o;
       edgeGroup.add(ln);
     }
   });
@@ -586,6 +586,10 @@ function buildLayers(){
     lb.textContent = label;
     lb.title = label;
     lb.htmlFor = 'ly' + i;
+    if (m.material && m.material.color){
+      lb.style.borderLeft = '10px solid #' + m.material.color.getHexString();
+      lb.style.paddingLeft = '8px';
+    }
     const cb = document.createElement('input');
     cb.type = 'checkbox';
     cb.id = 'ly' + i;

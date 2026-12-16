@@ -78,13 +78,12 @@ lin = float(os.environ.get("QS_LIN", "0.2"))
 
 doc = FreeCAD.openDocument(src)
 parts = []
+hidden = []
 for obj in doc.Objects:
     shape = getattr(obj, "Shape", None)
     if shape is None or shape.isNull():
         continue
     if not shape.Solids:
-        continue
-    if getattr(obj, "Visibility", True) is False:
         continue
     try:
         verts, tris = shape.tessellate(lin)
@@ -92,11 +91,17 @@ for obj in doc.Objects:
         continue
     if not verts or not tris:
         continue
-    parts.append({
+    item = {
         "name": obj.Label or obj.Name,
         "v": [[v.x, v.y, v.z] for v in verts],
         "f": [list(t) for t in tris],
-    })
+    }
+    if getattr(obj, "Visibility", True) is False:
+        hidden.append(item)
+    else:
+        parts.append(item)
+if not parts:
+    parts = hidden
 
 with open(out, "w") as fh:
     json.dump({"parts": parts}, fh)

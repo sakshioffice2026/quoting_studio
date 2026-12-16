@@ -1049,15 +1049,23 @@ else:
     if {need_step} or {need_techdraw} or {need_views}:
         seen_labels = {{}}
         use_view_shapes = {need_views} or {need_techdraw}
-        for label, s in all_solids:
+                _LAYER_PALETTE = ["#E6194B", "#3CB44B", "#4363D8", "#F58231", "#911EB4",
+                          "#00A6A6", "#F032E6", "#9A6324", "#808000", "#000075"]
+        for _li, (label, s) in enumerate(all_solids):
             n = seen_labels.get(label, 0)
             seen_labels[label] = n + 1
             obj_name = label if n == 0 else f"{{label}}{{n}}"
             feat = doc.addObject("Part::Feature", obj_name)
             feat.Label = obj_name
             feat.Shape = view_override[label] if (use_view_shapes and label in view_override) else s
+            _hexc = "#6AB3C8" if "glass" in label.lower() else _LAYER_PALETTE[_li % len(_LAYER_PALETTE)]
+            feat.addProperty("App::PropertyString", "LayerColor", "Layer")
+            feat.LayerColor = _hexc
+            try:
+                feat.ViewObject.ShapeColor = tuple(int(_hexc[_k:_k + 2], 16) / 255.0 for _k in (1, 3, 5))
+            except Exception:
+                pass
             step_objs.append(feat)
-        doc.recompute()
 
     if {need_step}:
         Part.export(step_objs, r"{spath}")

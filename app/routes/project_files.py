@@ -18,8 +18,8 @@ to Admin and Engineer / Designer.
 """
 import mimetypes
 
-from flask import (Blueprint, abort, current_app, jsonify, request, send_file,
-                   url_for)
+from flask import (Blueprint, abort, current_app, jsonify, render_template,
+                   request, send_file, url_for)
 from flask_login import current_user, login_required
 
 from ..models import FileCategory, Project, UserRole, Window
@@ -58,8 +58,11 @@ def _deny_write():
 def _file_dict(pf) -> dict:
     pid, fid = pf.project_id, pf.id
     view_url = None
-    if pf.is_viewable_3d and pf.window_id:
-        view_url = url_for('model3d.view', project_id=pid, window_id=pf.window_id, file=fid)
+    if pf.is_viewable_3d:
+        if pf.window_id:
+            view_url = url_for('model3d.view', project_id=pid, window_id=pf.window_id, file=fid)
+        else:
+            view_url = url_for('project_files.viewer', project_id=pid, file_id=fid)
     return {
         'id': fid,
         'name': pf.name,
@@ -147,6 +150,20 @@ def model_glb(project_id, file_id):
         return jsonify({'error': str(exc)}), 422
     return send_file(path, mimetype='model/gltf-binary', max_age=0)
 
+
+@project_files_bp.route('/projects/<int:project_id>/files/<int:file_id>/viewer')
+@login_required
+def viewer(project_id, file_id):
+    project = _own_project(project_id)
+    pf = _own_file(project_id, file_id)
+    if not pf.is_viewable_3d:
+        abort(404)
+    return render_template(
+        'projects/file_viewer.html',
+        project=project,
+        f=_file_dict(pf),
+        preview_url=url_for('project_files.model_glb',
+                            project_id=project_id, file_id=file_id))
 
 # ------------------------------------------------------------------ #
 #  Download / inline
