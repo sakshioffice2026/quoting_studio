@@ -13,8 +13,8 @@ Project Gallery / Files Manager endpoints.
 3D files linked to a unit open in the existing 3D page
 (model3d.view: /projects/<id>/windows/<wid>/3d).
 
-Read access follows the 'projects' section (app/access.py). Writing is limited
-to Admin and Engineer / Designer.
+Admin and Engineer: full access. Sales: read; upload images, visuals and PDFs;
+delete their own uploads. Installer: read only, projects with an installation.
 """
 import base64
 import mimetypes
@@ -24,6 +24,8 @@ from flask import (Blueprint, abort, current_app, jsonify, render_template,
 from flask_login import current_user, login_required
 
 from ..models import FileCategory, Project, UserRole, Window
+from ..models.installation import Installation
+from ..models.order import Order
 from ..services import project_file_service as pfs
 
 project_files_bp = Blueprint('project_files', __name__)
@@ -32,24 +34,70 @@ project_files_bp = Blueprint('project_files', __name__)
 # ------------------------------------------------------------------ #
 #  Helpers
 # ------------------------------------------------------------------ #
+_SALES_ROLES = (UserRole.SALES, UserRole.MEMBER)
+_SALES_CATEGORIES = (FileCategory.IMAGE, FileCategory.VISUAL, FileCategory.DOCUMENT)
+_INSTALLER_CATEGORIES = (FileCategory.IMAGE, FileCategory.VISUAL,
+                         FileCategory.DOCUMENT, FileCategory.DRAWING)
+
+
+def _is_full_access() -> bool:
+    return current_user.is_admin or current_user.role == UserRole.ENGINEER
+
+
+def _is_sales() -> bool:
+    return current_user.role in _SALES_ROLES
+
+
+def _has_installation(project_id: int) -> bool:
+    return (Installation.query
+            .join(Order, Installation.order_id == Order.id)
+            .filter(Installation.tenant_id == current_user.tenant_id,
+                    Order.project_id == project_id)
+            .first()) is not None
+
+
 def _own_project(project_id: int) -> Project:
     project = Project.query.filter_by(
         id=project_id, tenant_id=current_user.tenant_id).first()
     if project is None:
         abort(404)
-    return project
+    if _is_full_access() or _is_sales():
+        return project
+    if current_user.role == UserRole.INSTALLER and _has_installation(project_id):
+        return project
+    abort(403)
+
+
+def _can_read(pf) -> bool:
+    if current_user.role == UserRole.INSTALLER:
+        return pf.category in _INSTALLER_CATEGORIES
+    return True
 
 
 def _own_file(project_id: int, file_id: int):
     _own_project(project_id)
     pf = pfs.get_file(current_user.tenant_id, project_id, file_id)
-    if pf is None:
+    if pf is None or not _can_read(pf):
         abort(404)
     return pf
 
 
 def _can_write() -> bool:
-    return current_user.is_admin or current_user.role == UserRole.ENGINEER
+    return _is_full_access() or _is_sales()
+
+
+def _can_upload(filename: str) -> bool:
+    if _is_full_access():
+        return True
+    _, ext = pfs.split_name(filename)
+    return pfs.category_for(ext) in _SALES_CATEGORIES
+
+
+def _can_delete(pf) -> bool:
+    if _is_full_access():
+        return True
+    return (_is_sales() and pf.created_by == current_user.id
+            and pf.category in _SALES_CATEGORIES)
 
 
 def _deny_write():
@@ -96,6 +144,7 @@ def list_files(project_id):
     category = request.args.get('category') or None
     q = (request.args.get('q') or '').strip() or None
     items = pfs.list_files(current_user.tenant_id, project_id, category=category, q=q)
+    items = [pf for pf in items if _can_read(pf)]
     return jsonify({
         'can_write': _can_write(),
         'categories': FileCategory.LABELS,
@@ -124,6 +173,8 @@ def upload(project_id):
     saved, errors = [], []
     for f in request.files.getlist('files'):
         try:
+            if not _can_upload(f.filename):
+                raise pfs.ProjectFileError('Your role can upload only images and PDFs.')
             pf = pfs.save_upload(
                 tenant_id=current_user.tenant_id, project_id=project_id,
                 file_storage=f, window_id=window_id or None,
@@ -262,8 +313,8 @@ def raw(project_id, file_id):
 @project_files_bp.route('/projects/<int:project_id>/files/<int:file_id>/delete', methods=['POST'])
 @login_required
 def delete(project_id, file_id):
-    if not _can_write():
-        return _deny_write()
     pf = _own_file(project_id, file_id)
+    if not _can_delete(pf):
+        return _deny_write()
     pfs.soft_delete(pf)
     return jsonify({'ok': True})

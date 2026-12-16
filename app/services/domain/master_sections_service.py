@@ -40,7 +40,11 @@ SECTIONS = [
     {'key': 'progress',      'label': 'Live progress',
      'help': 'Customer follows order, payment, production and delivery.',
      'default': True,  'required': False},
+         {'key': 'annexure',      'label': 'Annexure: attached images and documents',
+     'help': 'Attached images are printed in the PDF. Attached PDFs are listed with a customer link.',
+     'default': True,  'required': False},
 ]
+
 
 KEYS = [s['key'] for s in SECTIONS]
 REQUIRED = {s['key'] for s in SECTIONS if s['required']}

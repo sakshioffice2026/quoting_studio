@@ -126,6 +126,66 @@ def _resolve_sections(quotation, sections=None) -> dict:
         return defaults()
 
 
+def _annexure_image(path):
+    """Resized JPEG bytes and pixel size; transparency is flattened onto white."""
+    import io
+
+    from PIL import Image, ImageOps
+
+    from ..quote_visuals import JPEG_QUALITY, MAX_SIDE
+
+    try:
+        with Image.open(path) as source:
+            img = ImageOps.exif_transpose(source).convert("RGBA")
+        img.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)
+        flat = Image.new("RGB", img.size, (255, 255, 255))
+        flat.paste(img, mask=img.getchannel("A"))
+        buf = io.BytesIO()
+        flat.save(buf, "JPEG", quality=JPEG_QUALITY, optimize=True)
+        return buf.getvalue(), flat.size
+    except (OSError, ValueError):
+        return None
+
+
+def _annexure(quotation, sec) -> dict:
+    """Attached images (embedded) and PDFs (linked) of this quotation. Never raises."""
+    result = {"images": [], "documents": []}
+    if not sec.get("annexure"):
+        return result
+    try:
+        import base64
+
+        from .quotation_attachment_service import frozen_abs_path, list_attachments
+
+        documents = []
+        for a in list_attachments(quotation.tenant_id, quotation.id):
+            if not a.is_embed:
+                documents.append(a)
+                continue
+            path = frozen_abs_path(a)
+            data = _annexure_image(path) if path else None
+            if data is None:
+                logger.warning("Annexure image skipped: attachment=%s", a.id)
+                continue
+            jpeg, (width, height) = data
+            result["images"].append({
+                "caption": a.display_name,
+                "jpeg":    jpeg,
+                "uri":     "data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii"),
+                "width":   width,
+                "height":  height,
+            })
+
+        if documents:
+            base = _resolve_visual_url(quotation)
+            result["documents"] = [{
+                "title": a.display_name,
+                "url":   f"{base}/attachment/{a.id}" if base else None,
+            } for a in documents]
+    except Exception:
+        logger.exception("Annexure not added to master quote PDF: quotation=%s", quotation.id)
+    return result
+
 logger = logging.getLogger(__name__)
 
 _DATE_FMT = "%d %b %Y"
@@ -325,6 +385,8 @@ _TEMPLATE_SRC = r"""
   .pipeline span { display: inline-block; background: #F1F3F6; border-radius: 8pt; padding: 2pt 7pt; margin: 0 2pt 3pt 0; }
   .terms p { margin-bottom: 4pt; }
   .section { page-break-inside: avoid; }
+    .annexure-item { page-break-inside: avoid; margin-bottom: 10pt; text-align: center; }
+  .annexure-item img { max-width: 100%; max-height: 180mm; }
 </style>
 </head>
 <body>
@@ -484,6 +546,26 @@ _TEMPLATE_SRC = r"""
 </div>
 {% endif %}
 
+{# ---------- Annexure ---------- #}
+{% if annexure.images or annexure.documents %}
+<h2>Annexure</h2>
+{% for i in annexure.images %}
+<div class="annexure-item">
+  <img src="{{ i.uri }}" alt="{{ i.caption }}">
+  <div class="note">{{ i.caption }}</div>
+</div>
+{% endfor %}
+{% if annexure.documents %}
+<div class="section">
+  <p><strong>Documents</strong></p>
+  <ol class="steps">
+    {% for d in annexure.documents %}
+    <li>{{ d.title }}{% if d.url %} — <a href="{{ d.url }}" style="color:#C97B3D;">Open document</a>{% endif %}</li>
+    {% endfor %}
+  </ol>
+</div>
+{% endif %}
+{% endif %}
 </body>
 </html>
 """
@@ -528,6 +610,7 @@ def generate_master_quote_pdf(
         manufacturing=_manufacturing_section(quotation),
         visual_url=visual_url,
         qr=_qr_data_uri(visual_url) if visual_url else None,
+        annexure=_annexure(quotation, sec),
     )
 
     try:
@@ -559,7 +642,7 @@ def _generate_with_reportlab(quotation, project, tenant, use_llm: bool, currency
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
-    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from reportlab.platypus import Image as RLImage, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
     # Built-in PDF fonts have no rupee glyph.
     code = (tenant.currency_code if tenant is not None and getattr(tenant, "currency_code", None) else "INR")
@@ -736,7 +819,27 @@ def _generate_with_reportlab(quotation, project, tenant, use_llm: bool, currency
         if s.get("amc_tier") and s["amc_tier"] != "Not offered":
             amc = text(s["amc_tier"]) + (f" ({text(s['amc_price'])})" if s.get("amc_price") else "")
             story.append(Paragraph(f"<b>AMC:</b> {amc}", body))
-
+    # ---- Annexure ----
+    annexure = _annexure(quotation, sec)
+    if annexure["images"] or annexure["documents"]:
+        story.append(Paragraph("Annexure", h2))
+        max_w, max_h = 174 * mm, 110 * mm
+        for image in annexure["images"]:
+            scale = min(max_w / image["width"], max_h / image["height"])
+            story.append(KeepTogether([
+                RLImage(io.BytesIO(image["jpeg"]),
+                        width=image["width"] * scale, height=image["height"] * scale),
+                Paragraph(text(image["caption"]), note),
+                Spacer(1, 8),
+            ]))
+        if annexure["documents"]:
+            story.append(Paragraph("<b>Documents</b>", body))
+            for document in annexure["documents"]:
+                label = text(document["title"])
+                if document["url"]:
+                    label = (f'{label}: <link href="{text(document["url"])}" color="#C97B3D">'
+                             f'Open document</link>')
+                story.append(Paragraph(label, body))
     number = s.get("quotation_number", "")
 
     def _footer(canvas, doc):

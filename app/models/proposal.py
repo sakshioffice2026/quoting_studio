@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 
 from ..extensions import db
@@ -23,7 +24,7 @@ class Proposal(db.Model):
     template_name  = db.Column(db.String(255), nullable=True)
     copy_source    = db.Column(db.String(20),  nullable=True)   # llm / fallback
     grand_total    = db.Column(db.Numeric(12, 2), nullable=True)
-
+    attachments_json = db.Column(db.Text, nullable=True)
     created_by     = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
     created_at     = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
@@ -32,6 +33,14 @@ class Proposal(db.Model):
         backref=db.backref('proposals', lazy='dynamic', cascade='all, delete-orphan'),
     )
 
+    @property
+    def attachments(self) -> list:
+        """What this revision used (see quotation_attachment_service.to_dicts)."""
+        try:
+            data = json.loads(self.attachments_json) if self.attachments_json else []
+        except (TypeError, ValueError):
+            return []
+        return data if isinstance(data, list) else []
     @staticmethod
     def next_revision(quotation_id: int) -> int:
         last = (Proposal.query
@@ -52,6 +61,7 @@ class Proposal(db.Model):
             'copy_source':       self.copy_source,
             'grand_total':       float(self.grand_total) if self.grand_total is not None else None,
             'created_at':        self.created_at.isoformat() if self.created_at else None,
+            'attachments':       self.attachments,
         }
 
     def __repr__(self):

@@ -10,7 +10,7 @@ from ...models import Project, Window, DesignApproval
 from ...models.design_approval import DesignApprovalStatus
 from ...models.quotation import Quotation, QuotationStatus
 from ..domain.pricing import calculate_price
-
+from . import quotation_attachment_service
 
 def _tenant_currency(tenant_id):
     from ...models.tenant import Tenant
@@ -243,7 +243,10 @@ def create_indicative_quotation(
     db.session.commit()
     return quotation
 
-
+    db.session.commit()
+    if parent_id:
+        quotation_attachment_service.copy_all_safe(tenant_id, parent_id, quotation)
+    return quotation
 # ------------------------------------------------------------------ #
 #  Create quotation
 # ------------------------------------------------------------------ #
@@ -344,7 +347,10 @@ def create_quotation(
     db.session.commit()
     return quotation
 
-
+    db.session.commit()
+    if parent_id:
+        quotation_attachment_service.copy_all_safe(tenant_id, parent_id, quotation)
+    return quotation
 # ------------------------------------------------------------------ #
 #  Discount approval
 # ------------------------------------------------------------------ #
@@ -1041,6 +1047,8 @@ def merge_quotations(tenant_id: int, user_id: int, ids,
 
     db.session.commit()
 
+    if not target_id:
+        quotation_attachment_service.copy_all_safe(tenant_id, primary.id, result)
     if source_action == MERGE_DELETE:
         for s in others:
             try:

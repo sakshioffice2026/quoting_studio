@@ -5,7 +5,10 @@ import io
 import re
 
 from docx import Document
-
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Mm, Pt
 TOKEN_RE = re.compile(r"\{\{\s*([a-zA-Z0-9_]+)\s*\}\}")
 
 ITEM_ANCHOR = "{{item_label}}"
@@ -150,7 +153,63 @@ def build_mapping(context: dict, copy_data: dict) -> dict:
     mapping["commercial_notes"] = _as_text(copy_data.get("commercial_notes"))
     mapping["next_steps"] = _as_text(copy_data.get("next_steps"))
     return mapping
+# ------------------------------------------------------------------ #
+#  Annexure (attached images and documents)
+# ------------------------------------------------------------------ #
 
+def _add_hyperlink(paragraph, url: str, label: str) -> None:
+    rel_id = paragraph.part.relate_to(url, RT.HYPERLINK, is_external=True)
+
+    link = OxmlElement("w:hyperlink")
+    link.set(qn("r:id"), rel_id)
+
+    colour = OxmlElement("w:color")
+    colour.set(qn("w:val"), "C97B3D")
+    underline = OxmlElement("w:u")
+    underline.set(qn("w:val"), "single")
+    props = OxmlElement("w:rPr")
+    props.append(colour)
+    props.append(underline)
+
+    text = OxmlElement("w:t")
+    text.text = label
+
+    run = OxmlElement("w:r")
+    run.append(props)
+    run.append(text)
+    link.append(run)
+    paragraph._p.append(link)
+
+
+def _append_annexure(doc, annexure: dict | None) -> None:
+    if not annexure or not (annexure.get("images") or annexure.get("documents")):
+        return
+
+    section = doc.sections[-1]
+    max_w = section.page_width - section.left_margin - section.right_margin
+    max_h = Mm(180)
+
+    doc.add_page_break()
+    title = doc.add_paragraph().add_run("Annexure")
+    title.bold = True
+    title.font.size = Pt(14)
+
+    for image in annexure.get("images") or []:
+        scale = min(max_w / image["width"], max_h / image["height"])
+        picture = doc.add_paragraph()
+        picture.paragraph_format.keep_with_next = True
+        picture.add_run().add_picture(
+            io.BytesIO(image["jpeg"]), width=int(image["width"] * scale))
+        doc.add_paragraph(image["caption"])
+
+    documents = annexure.get("documents") or []
+    if documents:
+        doc.add_paragraph().add_run("Documents").bold = True
+        for index, document in enumerate(documents, start=1):
+            line = doc.add_paragraph(f"{index}. {document['title']}")
+            if document.get("url"):
+                line.add_run(": ")
+                _add_hyperlink(line, document["url"], "Open document")
 
 def fill_docx_template(template_path: str, context: dict, copy_data: dict) -> bytes:
     """
@@ -167,6 +226,7 @@ def fill_docx_template(template_path: str, context: dict, copy_data: dict) -> by
     _drop_discount_row_if_empty(doc, context["scalars"])
 
     _replace_everywhere(doc, mapping)
+    _append_annexure(doc, context.get("annexure"))
 
     buf = io.BytesIO()
     doc.save(buf)

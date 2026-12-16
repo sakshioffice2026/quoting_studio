@@ -1,5 +1,5 @@
 from __future__ import annotations
-
+import json
 import logging
 import os
 import re
@@ -15,7 +15,8 @@ from .proposal_context_service import build_proposal_context
 from .proposal_copy_service import generate_proposal_copy
 from .proposal_docx_service import fill_docx_template
 from .proposal_template_store import resolve_template_path
-
+from .master_quote_pdf import _annexure
+from .quotation_attachment_service import list_attachments, to_dicts
 logger = logging.getLogger(__name__)
 
 OUTPUT_DIR = "proposals"
@@ -74,6 +75,7 @@ def generate_proposal_docx(
     """
     context = build_proposal_context(quotation, project, tenant, currency_symbol)
     copy_data = generate_proposal_copy(context["llm_input"], use_llm=use_llm)
+    context["annexure"] = _annexure(quotation, {"annexure": True})
     template_path = resolve_template_path(quotation.tenant_id, template_filename)
 
     docx_bytes = fill_docx_template(template_path, context, copy_data)
@@ -246,6 +248,7 @@ def create_proposal(
         copy_source=docx_result["copy_source"],
         grand_total=quotation.grand_total,
         created_by=user_id,
+        attachments_json=json.dumps(to_dicts(list_attachments(quotation.tenant_id, quotation.id))),
     )
     db.session.add(proposal)
     db.session.commit()

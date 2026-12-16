@@ -21,6 +21,7 @@ from ..services.domain import (
     visual_feedback_service,
     master_acceptance_service,
     master_sections_service,
+    quotation_attachment_service,
 )
 from ..services.domain.pdf_quotation import generate_quotation_pdf
 from ..services.domain import design_render_service
@@ -101,6 +102,7 @@ def view(token):
             'public_share/quotation.html',
             link=link, quotation=q, project=q.project, tenant=tenant,
             QuotationStatus=QuotationStatus,
+            attachments=_public_attachments(token, q),
         )
 
     if link.resource_type == ShareLinkType.DESIGN_APPROVAL:
@@ -157,6 +159,9 @@ def view(token):
             design=master_acceptance_service.design_status(link.tenant_id, q),
             pay_status=master_acceptance_service.payment_status(link.tenant_id, q),
             QuotationStatus=QuotationStatus,
+            attachments=(_public_attachments(token, q)
+            if master_sections_service.get_sections(link.tenant_id, q.id).get('annexure')
+            else []),
         )
 
     abort(404)
@@ -633,7 +638,50 @@ def quotation_reject(token):
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('public_share.view', token=token))
+# ------------------------------------------------------------------ #
+#  Quotation attachments (only files attached to the linked quotation)
+# ------------------------------------------------------------------ #
+_ATTACHMENT_MIME = {
+    'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg',
+    'webp': 'image/webp', 'pdf': 'application/pdf',
+}
 
+
+def _public_attachments(token: str, q) -> list[dict]:
+    return [{
+        'title':    a.display_name,
+        'is_image': a.is_embed,
+        'url':      url_for('public_share.attachment', token=token, attachment_id=a.id),
+    } for a in quotation_attachment_service.list_attachments(q.tenant_id, q.id)]
+
+
+@public_share_bp.route('/<token>/attachment/<int:attachment_id>')
+def attachment(token, attachment_id):
+    link, err = _resolve(token)
+    if err:
+        return err
+    if link.resource_type not in (ShareLinkType.QUOTATION, ShareLinkType.MASTER_QUOTE,
+                                  ShareLinkType.VISUALISER):
+        abort(404)
+
+    q = quotation_service.get_quotation(link.tenant_id, link.resource_id)
+    if not q:
+        abort(404)
+    if (link.resource_type != ShareLinkType.VISUALISER
+            and q.status in (QuotationStatus.DRAFT, QuotationStatus.PENDING_DISCOUNT_APPROVAL)):
+        abort(404)
+
+    try:
+        a = quotation_attachment_service.get_attachment(link.tenant_id, q.id, attachment_id)
+    except LookupError:
+        abort(404)
+
+    path = quotation_attachment_service.frozen_abs_path(a)
+    mime = _ATTACHMENT_MIME.get(a.ext)
+    if not mime or not path or not os.path.isfile(path):
+        abort(404)
+    return send_file(path, mimetype=mime, as_attachment=False,
+                     download_name=f'{a.name}.{a.ext}')
 
 @public_share_bp.route('/<token>/quotation/pdf')
 def quotation_pdf(token):

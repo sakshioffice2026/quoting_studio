@@ -154,6 +154,33 @@
     </div>
   </div>
 
+  {% if attachments %}
+    <div class="card">
+      <h2>Drawings &amp; documents</h2>
+
+      {% set attached_images = attachments|selectattr('is_image')|list %}
+      {% if attached_images %}
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;">
+          {% for a in attached_images %}
+            <figure style="margin:0;">
+              <a href="{{ a.url }}" target="_blank" rel="noopener">
+                <img src="{{ a.url }}" alt="{{ a.title }}" loading="lazy"
+                     style="width:100%;height:180px;object-fit:contain;border:1px solid var(--line);border-radius:10px;display:block;">
+              </a>
+              <figcaption class="muted" style="margin-top:4px;word-break:break-word;">{{ a.title }}</figcaption>
+            </figure>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      {% for a in attachments if not a.is_image %}
+        <div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px;">
+          <span style="word-break:break-word;">{{ a.title }}</span>
+          <a href="{{ a.url }}" target="_blank" rel="noopener" style="white-space:nowrap;">Open PDF</a>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
   {% if quotation.payment_terms_template or quotation.warranty_months or quotation.warranty_terms_text %}
     <div class="card">
       <h2>Terms</h2>

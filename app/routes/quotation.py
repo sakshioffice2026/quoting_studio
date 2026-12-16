@@ -1,14 +1,19 @@
 import os
 import io
 import json
+import mimetypes
 from flask import (Blueprint, render_template, request, redirect, url_for, jsonify,
                     flash, send_file, current_app, abort)
 from flask_login import login_required, current_user
 
+from ..extensions import db
 from ..models import Project
 from ..models.quotation import QuotationStatus
 from ..models.amc import AmcTier
-from ..services.domain import quotation_service, master_sections_service
+from ..models.user import UserRole
+from ..services import project_file_service
+from ..services.domain import (quotation_service, master_sections_service,
+                               quotation_attachment_service)
 from ..services.domain.pdf_quotation import generate_quotation_pdf
 
 quotation_bp = Blueprint('quotation', __name__)
@@ -423,3 +428,175 @@ def merge_run():
         'status':           q.status,
         'url':              url_for('quotation.detail', quotation_id=q.id),
     })
+
+
+# ================================================================== #
+#  QUOTATION ATTACHMENTS
+# ================================================================== #
+_ATTACHMENT_WRITE_ROLES = (UserRole.SALES, UserRole.MEMBER)
+
+
+def _can_edit_attachments() -> bool:
+    return current_user.is_admin or current_user.role in _ATTACHMENT_WRITE_ROLES
+
+
+def _attachment_quotation(quotation_id):
+    q = quotation_service.get_quotation(current_user.tenant_id, quotation_id)
+    if not q:
+        raise LookupError('Quotation not found')
+    return q
+
+
+def _attachment_payload() -> dict:
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
+def _attachment_dict(a) -> dict:
+    return {
+        'id':              a.id,
+        'project_file_id': a.project_file_id,
+        'name':            a.name,
+        'ext':             a.ext,
+        'filename':        f'{a.name}.{a.ext}',
+        'category':        a.category,
+        'mode':            a.mode,
+        'caption':         a.caption,
+        'sort_order':      a.sort_order,
+        'size_bytes':      a.size_bytes,
+        'is_image':        a.is_image,
+        'preview_url':     url_for('quotation.attachment_preview',
+                                   quotation_id=a.quotation_id, attachment_id=a.id),
+    }
+
+
+def _attachment_state(q) -> dict:
+    items = quotation_attachment_service.list_attachments(current_user.tenant_id, q.id)
+    attached = {a.project_file_id: a.id for a in items}
+    editable = bool(q.is_editable and _can_edit_attachments())
+
+    files = []
+    if editable:
+        files = quotation_attachment_service.attachable_files(current_user.tenant_id, q.project_id)
+        for f in files:
+            f['attached'] = f['id'] in attached
+            f['attachment_id'] = attached.get(f['id'])
+            f['preview_url'] = url_for('quotation.attachment_file_preview',
+                                       quotation_id=q.id, file_id=f['id'])
+
+    return {
+        'editable':    editable,
+        'max':         quotation_attachment_service.MAX_ATTACHMENTS,
+        'attachments': [_attachment_dict(a) for a in items],
+        'files':       files,
+    }
+
+
+def _attachment_change(quotation_id, action):
+    """Run one change with the shared role / ownership / status checks."""
+    if not _can_edit_attachments():
+        return jsonify({'error': 'You do not have permission to change attachments.'}), 403
+    try:
+        q = _attachment_quotation(quotation_id)
+        if not q.is_editable:
+            return jsonify({'error': 'Attachments can only be changed while the quotation is a draft. '
+                                     'Create a new version to change it.'}), 409
+        action(q)
+        return jsonify(_attachment_state(q))
+    except LookupError as exc:
+        return jsonify({'error': str(exc)}), 404
+    except ValueError as exc:
+        return jsonify({'error': str(exc)}), 400
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception('attachment change failed quotation=%s', quotation_id)
+        return jsonify({'error': 'Could not update the attachments. Please try again.'}), 500
+
+
+def _send_attachment_file(path, ext, filename):
+    if not path or not os.path.isfile(path):
+        abort(404)
+    mime = mimetypes.guess_type(f'x.{ext}')[0] or 'application/octet-stream'
+    return send_file(path, mimetype=mime, as_attachment=False, download_name=filename)
+
+
+@quotation_bp.route('/quotations/<int:quotation_id>/attachments')
+@login_required
+def attachments_list(quotation_id):
+    try:
+        return jsonify(_attachment_state(_attachment_quotation(quotation_id)))
+    except LookupError as exc:
+        return jsonify({'error': str(exc)}), 404
+
+
+@quotation_bp.route('/quotations/<int:quotation_id>/attachments/add', methods=['POST'])
+@login_required
+def attachment_add(quotation_id):
+    def action(q):
+        data = _attachment_payload()
+        try:
+            file_id = int(data.get('project_file_id'))
+        except (TypeError, ValueError):
+            raise ValueError('Select a file to attach.')
+        quotation_attachment_service.attach(
+            current_user.tenant_id, q.id, file_id,
+            user_id=current_user.id, caption=str(data.get('caption') or ''))
+    return _attachment_change(quotation_id, action)
+
+
+@quotation_bp.route('/quotations/<int:quotation_id>/attachments/<int:attachment_id>/remove',
+                    methods=['POST'])
+@login_required
+def attachment_remove(quotation_id, attachment_id):
+    def action(q):
+        quotation_attachment_service.remove(current_user.tenant_id, q.id, attachment_id)
+    return _attachment_change(quotation_id, action)
+
+
+@quotation_bp.route('/quotations/<int:quotation_id>/attachments/reorder', methods=['POST'])
+@login_required
+def attachment_reorder(quotation_id):
+    def action(q):
+        ids = _attachment_payload().get('ids')
+        if not isinstance(ids, list):
+            raise ValueError('A list of attachment ids is required.')
+        quotation_attachment_service.reorder(current_user.tenant_id, q.id, ids)
+    return _attachment_change(quotation_id, action)
+
+
+@quotation_bp.route('/quotations/<int:quotation_id>/attachments/<int:attachment_id>/caption',
+                    methods=['POST'])
+@login_required
+def attachment_caption(quotation_id, attachment_id):
+    def action(q):
+        quotation_attachment_service.set_caption(
+            current_user.tenant_id, q.id, attachment_id,
+            str(_attachment_payload().get('caption') or ''))
+    return _attachment_change(quotation_id, action)
+
+
+@quotation_bp.route('/quotations/<int:quotation_id>/attachments/<int:attachment_id>/preview')
+@login_required
+def attachment_preview(quotation_id, attachment_id):
+    try:
+        a = quotation_attachment_service.get_attachment(
+            current_user.tenant_id, quotation_id, attachment_id)
+    except LookupError:
+        abort(404)
+    return _send_attachment_file(
+        quotation_attachment_service.frozen_abs_path(a), a.ext, f'{a.name}.{a.ext}')
+
+
+@quotation_bp.route('/quotations/<int:quotation_id>/attachments/files/<int:file_id>/preview')
+@login_required
+def attachment_file_preview(quotation_id, file_id):
+    if not _can_edit_attachments():
+        abort(403)
+    q = quotation_service.get_quotation(current_user.tenant_id, quotation_id)
+    if not q:
+        abort(404)
+    pf = project_file_service.get_file(current_user.tenant_id, q.project_id, file_id)
+    if pf is None or not project_file_service.is_attachable(pf):
+        abort(404)
+    return _send_attachment_file(
+        project_file_service.file_abs_path(pf), pf.ext, f'{pf.name}.{pf.ext}')

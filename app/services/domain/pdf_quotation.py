@@ -166,7 +166,7 @@ _PDF_TEMPLATE = r"""
 </table>
 
 {% if visuals %}
-<div class="section-title">Your windows, visualised</div>
+<div class="section-title">{{ 'Attached images' if visuals[0].attached else 'Your windows, visualised' }}</div>
 {% for v in visuals %}
 <div class="visual">
   <div class="visual-label">{{ v.label }}</div>
@@ -178,8 +178,7 @@ _PDF_TEMPLATE = r"""
     </div>
     {% endif %}
     <div class="visual-cell">
-      <img src="{{ v.after_uri }}">
-      <div class="visual-cap">With new windows</div>
+      <img src="{{ v.after_uri }}">      {% if not v.attached %}<div class="visual-cap">With new windows</div>{% endif %}   <div class="visual-cap">With new windows</div>
     </div>
   </div>
 </div>
@@ -353,11 +352,13 @@ def _generate_with_reportlab(quotation, project, tenant) -> bytes:
     visuals = _load_visuals(quotation)
     if visuals:
         from reportlab.platypus import Image as RLImage, KeepTogether
-        story.append(Paragraph('YOUR WINDOWS, VISUALISED', section))
+        from xml.sax.saxutils import escape
+        story.append(Paragraph(
+            'ATTACHED IMAGES' if visuals[0].get('attached') else 'YOUR WINDOWS, VISUALISED', section))
         for v in visuals:
             pairs = [(data, cap) for data, cap in (
                 (v.get('before_jpeg'), 'Before'),
-                (v.get('after_jpeg'), 'With new windows'),
+                (v.get('after_jpeg'), '' if v.get('attached') else 'With new windows'),
             ) if data]
             if not pairs:
                 continue
@@ -377,7 +378,7 @@ def _generate_with_reportlab(quotation, project, tenant) -> bytes:
                 ('LEFTPADDING', (0, 0), (-1, -1), 0),
             ]))
             story.append(KeepTogether([
-                Paragraph(f"<b>{v['label']}</b>", styles['Normal']),
+                Paragraph(f"<b>{escape(str(v['label']))}</b>", styles['Normal']),
                 Spacer(1, 3),
                 vis_table,
                 Spacer(1, 8),
