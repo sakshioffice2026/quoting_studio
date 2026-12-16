@@ -8,7 +8,7 @@ from ...extensions import db
 from ...models import Window
 from ...services.window_overlay_png import render_overlay_png
 from ._helpers import _own_window
-from .visualisation import _latest_visualisation, _new_version
+from .visualisation import _hub_register, _latest_visualisation, _new_version
 
 btl_compose_bp = Blueprint('api_v1_btl_compose', __name__)
 
@@ -207,7 +207,7 @@ def btl_compose(window_id):
             new_vis = _new_version(window_id, vis)
             new_vis.rendered_path = rel_path
             db.session.commit()
-
+            _hub_register(window_id, new_vis)
         return jsonify({
             'status':       'ok',
             'vis_id':       new_vis.id,

@@ -7,16 +7,27 @@ class FileCategory:
     IMAGE   = 'image'
     CAD     = 'cad'
     DRAWING = 'drawing'
+class FileCategory:
+    IMAGE    = 'image'
+    CAD      = 'cad'
+    DRAWING  = 'drawing'
+    VISUAL   = 'visual'
+    DOCUMENT = 'document'
 
-    ALL = (IMAGE, CAD, DRAWING)
+    ALL = (IMAGE, CAD, DRAWING, VISUAL, DOCUMENT)
 
     LABELS = {
-        IMAGE:   'Images',
-        CAD:     '3D / CAD',
-        DRAWING: 'Drawings / Docs',
+        IMAGE:    'Images',
+        CAD:      '3D / CAD',
+        DRAWING:  'Drawings',
+        VISUAL:   'Visuals',
+        DOCUMENT: 'Documents',
     }
 
-    # extension -> category
+    # Categories a customer-facing quotation may use (images embed, PDFs link)
+    ATTACHABLE = (IMAGE, VISUAL, DOCUMENT)
+
+    # extension -> default category (feeders may override, e.g. renders -> VISUAL)
     BY_EXT = {
         'png':   IMAGE,
         'jpg':   IMAGE,
@@ -29,13 +40,14 @@ class FileCategory:
         'stl':   CAD,
         'dxf':   DRAWING,
         'dwg':   DRAWING,
-        'pdf':   DRAWING,
+        'pdf':   DOCUMENT,
     }
 
 
 class FileSource:
     GENERATED = 'generated'
     UPLOADED  = 'uploaded'
+    SNAPSHOT  = 'snapshot'
 
 
 class PreviewStatus:
@@ -56,7 +68,7 @@ class ProjectFile(db.Model):
     tenant_id      = db.Column(db.Integer, db.ForeignKey('tenants.id'), nullable=False, index=True)
     project_id     = db.Column(db.Integer, db.ForeignKey('projects.id'), nullable=False, index=True)
     window_id      = db.Column(db.Integer, db.ForeignKey('windows.id'), nullable=True, index=True)
-
+    source_file_id = db.Column(db.Integer, db.ForeignKey('project_files.id'), nullable=True, index=True)
     category       = db.Column(db.String(20), nullable=False)
     ext            = db.Column(db.String(10), nullable=False)
     name           = db.Column(db.String(200), nullable=False)
@@ -85,7 +97,7 @@ class ProjectFile(db.Model):
 
     @property
     def is_image(self) -> bool:
-        return self.category == FileCategory.IMAGE
+               return self.ext in ('png', 'jpg', 'jpeg', 'webp')
 
     def __repr__(self):
         return f'<ProjectFile {self.id} {self.name}.{self.ext}>'

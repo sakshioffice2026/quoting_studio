@@ -89,7 +89,20 @@ def _new_version(window_id, base):
     db.session.flush()
     return vis
 
-
+def _hub_register(window_id, vis):
+    """Copy the render into the project hub as a Visual. Best effort: a hub
+    problem must never break saving the render."""
+    try:
+        from ...services import project_file_service as pfs
+        w = Window.query.filter_by(id=window_id, tenant_id=current_user.tenant_id).first()
+        if w is None or not vis.rendered_path:
+            return
+        pfs.register_render(
+            tenant_id=current_user.tenant_id, project_id=w.project_id,
+            window_id=w.id, window_label=getattr(w, 'label', None),
+            vis_id=vis.id, rel_path=vis.rendered_path, user_id=current_user.id)
+    except Exception:
+        current_app.logger.exception('hub register failed window=%s', window_id)
 # POST /api/v1/windows/<id>/render
 @vis_bp.route('/windows/<int:window_id>/render', methods=['POST'])
 @login_required
@@ -128,7 +141,7 @@ def save_render(window_id):
         vis = _new_version(window_id, previous)
         vis.rendered_path = f'renders/{filename}'
         db.session.commit()
-
+        _hub_register(window_id, vis)
         current_app.logger.info('save_render: window=%d version=%d saved %d bytes',
                                 window_id, version, len(img_bytes))
         return jsonify({
@@ -377,7 +390,7 @@ def enhance_render(window_id):
             new_vis = _new_version(window_id, vis)
             new_vis.rendered_path = rel_path
             db.session.commit()
-
+            _hub_register(window_id, new_vis)
         return jsonify({
             'status':     'ok',
             'vis_id':     new_vis.id,

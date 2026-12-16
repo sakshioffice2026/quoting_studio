@@ -93,7 +93,9 @@ def category_for(ext: str) -> str:
 
 def save_bytes(*, tenant_id: int, project_id: int, data: bytes, name: str, ext: str,
                window_id: int | None = None, source: str = FileSource.GENERATED,
-               user_id: int | None = None, replace_generated: bool = True) -> ProjectFile:
+               user_id: int | None = None, replace_generated: bool = True,
+               category: str | None = None,
+               source_file_id: int | None = None) -> ProjectFile:
     """Write data to the project file store and record it.
 
     For generated files, an existing generated file of the same project /
@@ -107,7 +109,7 @@ def save_bytes(*, tenant_id: int, project_id: int, data: bytes, name: str, ext: 
     if len(data) > MAX_UPLOAD_BYTES:
         raise ProjectFileError('File is larger than 50 MB')
 
-    category = category_for(ext)
+    category = category if category in FileCategory.ALL else category_for(ext)
     name = (name or 'file')[:200]
 
     pf = None
@@ -130,7 +132,7 @@ def save_bytes(*, tenant_id: int, project_id: int, data: bytes, name: str, ext: 
         pf = ProjectFile(
             tenant_id=tenant_id, project_id=project_id, window_id=window_id,
             category=category, ext=ext, name=name, storage_path=rel,
-            source=source, created_by=user_id,
+            source=source, created_by=user_id, source_file_id=source_file_id,
         )
         db.session.add(pf)
 
@@ -162,21 +164,51 @@ def save_upload(*, tenant_id: int, project_id: int, file_storage,
 
 
 def save_generated(*, tenant_id: int, project_id: int, window_id: int | None,
-                   data: bytes, filename: str, user_id: int | None = None) -> ProjectFile | None:
-    """Best-effort save of an export (STEP/FCStd/GLB/STL/DXF ...). Never raises:
-    a storage problem must not break the user's download."""
+                   data: bytes, filename: str, user_id: int | None = None,
+                   category: str | None = None, source: str = FileSource.GENERATED,
+                   source_file_id: int | None = None,
+                   name: str | None = None) -> ProjectFile | None:
+    """Best-effort save of a generated file (STEP/FCStd/GLB/STL/DXF, renders,
+    snapshots ...). Never raises: a storage problem must not break the
+    user's download."""
     try:
-        name, ext = split_name(filename)
+        base, ext = split_name(filename)
         return save_bytes(
-            tenant_id=tenant_id, project_id=project_id, data=data, name=name, ext=ext,
-            window_id=window_id, source=FileSource.GENERATED, user_id=user_id,
+            tenant_id=tenant_id, project_id=project_id, data=data,
+            name=name or base, ext=ext, window_id=window_id,
+            source=source, user_id=user_id,
+            category=category, source_file_id=source_file_id,
         )
     except Exception:
         logger.exception('save_generated failed: %s', filename)
         db.session.rollback()
         return None
 
-
+def register_render(*, tenant_id: int, project_id: int, window_id: int,
+                    window_label: str | None, vis_id: int, rel_path: str,
+                    user_id: int | None = None) -> ProjectFile | None:
+    """Copy a visualiser / Bring-to-Life render into the project hub as a
+    Visual. The copy is independent of the render cache. Never raises."""
+    try:
+        src = abs_path(rel_path)
+        if not src or not os.path.isfile(src):
+            return None
+        ext = rel_path.rsplit('.', 1)[-1].lower()
+        if ext not in ('png', 'jpg', 'jpeg', 'webp'):
+            return None
+        with open(src, 'rb') as fh:
+            data = fh.read()
+        label = window_label or f'Unit {window_id}'
+        return save_bytes(
+            tenant_id=tenant_id, project_id=project_id, data=data,
+            name=f'Render {label} #{vis_id}', ext=ext, window_id=window_id,
+            source=FileSource.GENERATED, user_id=user_id,
+            category=FileCategory.VISUAL, replace_generated=False,
+        )
+    except Exception:
+        logger.exception('register_render failed: window=%s vis=%s', window_id, vis_id)
+        db.session.rollback()
+        return None
 # ══════════════════════════════════════════════════════════════════════
 # QUERY
 # ══════════════════════════════════════════════════════════════════════
@@ -201,6 +233,12 @@ def get_file(tenant_id: int, project_id: int, file_id: int) -> ProjectFile | Non
             .first())
 
 
+
+def is_attachable(pf: ProjectFile) -> bool:
+    """Customer-safe files only: images, renders, snapshots and PDFs.
+    CAD exports and DXF/DWG are never attachable to a quotation."""
+    return (pf.category in FileCategory.ATTACHABLE
+            and pf.ext in ('png', 'jpg', 'jpeg', 'webp', 'pdf'))
 # ══════════════════════════════════════════════════════════════════════
 # PREVIEW
 # ══════════════════════════════════════════════════════════════════════

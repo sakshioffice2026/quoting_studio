@@ -16,6 +16,7 @@ Project Gallery / Files Manager endpoints.
 Read access follows the 'projects' section (app/access.py). Writing is limited
 to Admin and Engineer / Designer.
 """
+import base64
 import mimetypes
 
 from flask import (Blueprint, abort, current_app, jsonify, render_template,
@@ -71,6 +72,9 @@ def _file_dict(pf) -> dict:
         'category': pf.category,
         'size_bytes': pf.size_bytes,
         'source': pf.source,
+        'source_file_id': pf.source_file_id,
+        'attachable': pfs.is_attachable(pf),
+        'category_label': FileCategory.LABELS.get(pf.category, pf.category),
         'unit': (pf.window.label if pf.window is not None else None),
         'window_id': pf.window_id,
         'created_at': pf.created_at.strftime('%d %b %Y, %H:%M') if pf.created_at else '',
@@ -134,7 +138,64 @@ def upload(project_id):
     status = 200 if saved else 400
     return jsonify({'saved': saved, 'errors': errors}), status
 
+# ------------------------------------------------------------------ #
+#  3D snapshot  (PNG captured from the 3D viewer canvas)
+# ------------------------------------------------------------------ #
+MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
+PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
 
+
+@project_files_bp.route('/projects/<int:project_id>/files/snapshot', methods=['POST'])
+@login_required
+def snapshot(project_id):
+    if not (current_user.is_admin
+            or current_user.role in (UserRole.ENGINEER, UserRole.SALES, UserRole.MEMBER)):
+        return _deny_write()
+    _own_project(project_id)
+
+    payload = request.get_json(silent=True) or {}
+    view = (str(payload.get('view') or 'view')).strip()[:30] or 'view'
+
+    window = None
+    window_id = payload.get('window_id')
+    if window_id:
+        window = Window.query.filter_by(
+            id=window_id, project_id=project_id,
+            tenant_id=current_user.tenant_id).first()
+        if window is None:
+            return jsonify({'error': 'Unit not found in this project.'}), 404
+
+    source_file_id = None
+    if payload.get('source_file_id'):
+        src = pfs.get_file(current_user.tenant_id, project_id, payload['source_file_id'])
+        if src is None:
+            return jsonify({'error': 'Source model file not found.'}), 404
+        source_file_id = src.id
+
+    b64 = payload.get('image') or ''
+    if ',' in b64:
+        b64 = b64.split(',', 1)[1]
+    try:
+        raw = base64.b64decode(b64)
+    except Exception:
+        return jsonify({'error': 'Invalid image data.'}), 400
+    if not raw.startswith(PNG_SIGNATURE):
+        return jsonify({'error': 'Snapshot must be a PNG image.'}), 400
+    if len(raw) > MAX_SNAPSHOT_BYTES:
+        return jsonify({'error': 'Snapshot is too large.'}), 413
+
+    label = (window.label if window is not None and window.label else
+             (f'Unit {window.id}' if window is not None else 'Project'))
+    pf = pfs.save_generated(
+        tenant_id=current_user.tenant_id, project_id=project_id,
+        window_id=window.id if window is not None else None,
+        data=raw, filename='snapshot.png', user_id=current_user.id,
+        category=FileCategory.VISUAL, source='snapshot',
+        source_file_id=source_file_id, name=f'3D snapshot {label} - {view}',
+    )
+    if pf is None:
+        return jsonify({'error': 'Could not save the snapshot.'}), 500
+    return jsonify({'saved': _file_dict(pf)})
 # ------------------------------------------------------------------ #
 #  Web-3D mesh (.glb) of a stored STEP / FCStd — used by the 3D page
 # ------------------------------------------------------------------ #

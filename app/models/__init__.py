@@ -38,6 +38,7 @@ from .visual_feedback import VisualFeedback, VisualFeedbackKind, VisualFeedbackS
 from .proposal import Proposal
 from .master_quote_config import MasterQuoteConfig
 from .project_file import ProjectFile, FileCategory, FileSource, PreviewStatus
+from .quotation_attachment import QuotationAttachment, AttachMode
 __all__ = [
     'Tenant',
     'TeamInvite',
@@ -76,5 +77,6 @@ __all__ = [
     'VisualFeedback', 'VisualFeedbackKind', 'VisualFeedbackStatus',
     'Proposal',
     'ProjectFile', 'FileCategory', 'FileSource', 'PreviewStatus',
+        'QuotationAttachment', 'AttachMode',
     'MasterQuoteConfig',
 ]

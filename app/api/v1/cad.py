@@ -11,8 +11,10 @@ from ...services.domain import design_approval_service
 
 
 def _store_export(window, data, fname):
-    """Save a generated export into the project file store (never raises)."""
+    """Save a generated export into the project file store (never raises).
+    TechDraw / engineering PDFs belong to Drawings, not Documents."""
     from ...services import project_file_service as pfs
+    from ...models import FileCategory
     pfs.save_generated(
         tenant_id=current_user.tenant_id,
         project_id=window.project_id,
@@ -20,6 +22,7 @@ def _store_export(window, data, fname):
         data=data,
         filename=fname,
         user_id=current_user.id,
+        category=FileCategory.DRAWING if fname.lower().endswith('.pdf') else None,
     )
 cad_bp = Blueprint('api_v1_cad', __name__)
 

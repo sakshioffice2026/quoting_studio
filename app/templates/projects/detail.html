@@ -141,6 +141,8 @@
     .pf-modal-head { display:flex; justify-content:space-between; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); font-size:13px; font-weight:600; }
     .pf-modal-body { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; background:#F5F3EE; }
     .pf-modal-body img { max-width:100%; max-height:100%; }
+        .pf-modal-body { overflow:auto; }
+    .pf-modal-body iframe { width:100%; height:100%; border:0; background:#fff; }
   </style>
 
   <div id="pfPanel" style="margin-top:32px;margin-bottom:32px;">
@@ -163,10 +165,12 @@
 
     <div class="pf-bar">
       <select id="pfCategory">
-        <option value="">All files</option>
-        <option value="image">Images</option>
+               <option value="">All files</option>
+        <option value="drawing">Drawings</option>
         <option value="cad">3D / CAD</option>
-        <option value="drawing">Drawings / Docs</option>
+        <option value="visual">Visuals</option>
+        <option value="document">Documents</option>
+        <option value="image">Images</option>
       </select>
       <input type="text" id="pfSearch" placeholder="Search by file name">
       <span id="pfMsg" style="font-size:12px;color:var(--steel);"></span>
@@ -179,7 +183,7 @@
       <tbody id="pfBody"></tbody>
     </table>
     <div id="pfEmpty" style="font-size:13px;color:var(--steel);padding:16px 0;">
-      No files yet. Generated STEP / FCStd exports and uploads appear here.
+         No files yet. Generated exports, renders, 3D snapshots and uploads appear here.
     </div>
   </div>
 
@@ -237,13 +241,13 @@
       var rows = files.map(function (f) {
         var acts = '';
         if (f.view_url) acts += '<a class="pf-act" target="_blank" href="' + f.view_url + '">View 3D</a>';
-        else if (f.raw_url && f.category === 'image') acts += '<button type="button" class="pf-act" data-act="img" data-id="' + f.id + '">Preview</button>';
-        else if (f.raw_url) acts += '<a class="pf-act" target="_blank" href="' + f.raw_url + '">Preview</a>';
+                else if (f.raw_url && f.ext === 'pdf') acts += '<button type="button" class="pf-act" data-act="pdf" data-id="' + f.id + '">View</button>';
+        else if (f.raw_url) acts += '<button type="button" class="pf-act" data-act="img" data-id="' + f.id + '">View</button>';
         acts += '<a class="pf-act" href="' + f.download_url + '">Download</a>';
         if (canWrite) acts += '<button type="button" class="pf-act danger" data-act="del" data-id="' + f.id + '">Delete</button>';
         return '<tr>' +
           '<td>' + esc(f.filename) + '</td>' +
-          '<td><span class="pf-badge">' + esc(f.ext.toUpperCase()) + '</span></td>' +
+                    '<td><span class="pf-badge">' + esc(f.ext.toUpperCase()) + '</span> <span style="font-size:11px;color:var(--steel);">' + esc(f.category_label || '') + '</span></td>' +
           '<td>' + esc(f.unit || '—') + '</td>' +
           '<td>' + esc(f.source) + '</td>' +
           '<td>' + fmtSize(f.size_bytes) + '</td>' +
@@ -275,11 +279,26 @@
       var b = e.target.closest('[data-act]'); if (!b) return;
       var f = findFile(b.getAttribute('data-id')); if (!f) return;
       var act = b.getAttribute('data-act');
-      if (act === 'img') {
+            if (act === 'img') {
         var im = document.createElement('img');
         im.src = f.raw_url;
+        im.title = 'Click to zoom';
+        im.style.cursor = 'zoom-in';
+        im.addEventListener('click', function () {
+          var zoomed = im.getAttribute('data-zoom') === '1';
+          im.setAttribute('data-zoom', zoomed ? '0' : '1');
+          im.style.maxWidth = zoomed ? '100%' : 'none';
+          im.style.maxHeight = zoomed ? '100%' : 'none';
+          im.style.cursor = zoomed ? 'zoom-in' : 'zoom-out';
+        });
         openModal(f.filename, im);
+      } else if (act === 'pdf') {
+        var fr = document.createElement('iframe');
+        fr.src = f.raw_url;
+        fr.title = f.filename;
+        openModal(f.filename, fr);
       } else if (act === 'del') {
+        if (!confirm('Delete ' + f.filename + ' from this project?')) return;
         if (!confirm('Delete ' + f.filename + ' from this project?')) return;
         fetch(f.delete_url, { method: 'POST', credentials: 'same-origin',
                               headers: { 'X-CSRFToken': CSRF_PF } })

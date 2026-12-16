@@ -240,6 +240,10 @@ input[type=range] { width:100%; accent-color:var(--copper); }
           ⬇ FreeCAD Document (.FCStd)</a>
 
       </div><!-- /panel-scroll -->
+              <div class="divider"></div>
+        <div class="sec-head">Snapshot for quotation</div>
+        <button class="dl-btn" id="btnSnap" type="button" onclick="saveSnapshot()">📸 Save snapshot to project</button>
+        <div class="hint" id="snapMsg">Choose the angle with the view buttons, then save. The image appears under Visuals in Files &amp; Gallery.</div>
     </div><!-- /m3d-panel -->
 
   </div><!-- /m3d-body -->
@@ -249,6 +253,10 @@ input[type=range] { width:100%; accent-color:var(--copper); }
 {% block scripts %}
 <script>
 const QS_WINDOW_ID = {{ window.id }};
+const QS_PROJECT_ID     = {{ project.id }};
+const QS_SOURCE_FILE_ID = {{ stored_file.id if stored_file else 'null' }};
+const QS_SNAPSHOT_URL   = {{ url_for('project_files.snapshot', project_id=project.id)|tojson }};
+const QS_CSRF           = document.querySelector('meta[name="csrf-token"]').content;
 const API = '/api/v1';
 const QS_FILE_URL  = {{ (url_for('project_files.model_glb', project_id=project.id, file_id=stored_file.id) if stored_file else '')|tojson }};
 /* ── scene setup ─────────────────────────────────────────────────────── */
@@ -691,6 +699,35 @@ function screenshot(){
   a.download = `QS-${QS_WINDOW_ID}-3d.png`;
   a.href = renderer.domElement.toDataURL('image/png');
   a.click();
+}
+async function saveSnapshot(){
+  const btn = document.getElementById('btnSnap');
+  const msg = document.getElementById('snapMsg');
+  const onBtn = document.querySelector('.vc-btn.on');
+  const view = onBtn ? onBtn.textContent.trim() : 'ISO';
+  if (btn) btn.disabled = true;
+  if (msg) msg.textContent = 'Saving…';
+  try {
+    renderer.render(scene, camera);
+    const res = await fetch(QS_SNAPSHOT_URL, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': QS_CSRF },
+      body: JSON.stringify({
+        image: renderer.domElement.toDataURL('image/png'),
+        window_id: QS_WINDOW_ID,
+        source_file_id: QS_SOURCE_FILE_ID,
+        view: view
+      })
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || 'Snapshot failed');
+    if (msg) msg.textContent = 'Saved to project files (Visuals).';
+  } catch (e) {
+    if (msg) msg.textContent = e.message || 'Snapshot failed';
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 async function dl3d(fmt){
   const url = `${API}/windows/${QS_WINDOW_ID}/3d/${fmt}?method=${currentMethod()}`;
