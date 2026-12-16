@@ -372,7 +372,7 @@ def export_step_generator(window_id):
 
         data, fname = sgs.generate_step(window)
         current_app.logger.info('step-generator export: window=%d bytes=%d', window_id, len(data))
-        store_export(window, data, fname)
+        _store_export(window, data, fname)
         return Response(data, mimetype='application/step',
                         headers={'Content-Disposition': f'attachment; filename={fname}'})
     except HTTPException:
@@ -404,7 +404,7 @@ def export_step_generator_fcstd(window_id):
 
         data, fname = generate_fcstd_from_sections(window)
         current_app.logger.info('step-generator fcstd export: window=%d bytes=%d', window_id, len(data))
-        store_export(window, data, fname)
+        _store_export(window, data, fname)
         return Response(data, mimetype='application/octet-stream',
                         headers={'Content-Disposition': f'attachment; filename={fname}'})
     except HTTPException:
