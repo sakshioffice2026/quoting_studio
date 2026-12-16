@@ -1467,12 +1467,8 @@ async function exportStepGenerator(){
       try{ const d=await r.json(); msg=d.message||d.error||msg; }catch(e){}
       showToast('✗ '+msg,'error'); return;
     }
-    const blob=await r.blob();
-    const url=URL.createObjectURL(blob);
-    const a=document.createElement('a'); a.href=url;
-    a.download=`QS-W${QS_WINDOW_ID}-sections.step`; document.body.appendChild(a); a.click();
-    setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},1500);
-    showToast('✓ STEP downloaded','ok');
+        showToast('✓ STEP ready','ok');
+    await showGeneratedActions('step');
   }catch(e){ showToast('✗ '+e.message,'error'); }
 }
 async function exportStepGeneratorFcstd(){
@@ -1488,12 +1484,27 @@ async function exportStepGeneratorFcstd(){
       try{ const d=await r.json(); msg=d.message||d.error||msg; }catch(e){}
       showToast('✗ '+msg,'error'); return;
     }
-    const blob=await r.blob();
-    const url=URL.createObjectURL(blob);
-    const a=document.createElement('a'); a.href=url;
-    a.download=`QS-W${QS_WINDOW_ID}-sections.FCStd`; document.body.appendChild(a); a.click();
-    setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},1500);
-    showToast('✓ FCStd downloaded','ok');
+        showToast('✓ FCStd ready','ok');
+    await showGeneratedActions('fcstd');
+  }catch(e){ showToast('✗ '+e.message,'error'); }
+}
+async function showGeneratedActions(ext){
+  try{
+    const r=await fetch(`/projects/${QS_PROJECT_ID}/files?category=cad`,{credentials:'same-origin'});
+    const d=await r.json();
+    const f=(d.files||[]).find(x=>x.window_id===QS_WINDOW_ID && x.ext===ext);
+    if(!f){ showToast('✗ File was not saved to the project','error'); return; }
+    const old=document.getElementById('qsGenBar'); if(old) old.remove();
+    const bar=document.createElement('div'); bar.id='qsGenBar';
+    bar.style.cssText='position:fixed;right:20px;bottom:24px;z-index:9998;display:flex;gap:14px;align-items:center;padding:10px 16px;background:#1B2430;color:#fff;border-radius:10px;font-size:13px;box-shadow:0 6px 24px rgba(0,0,0,.3);';
+    const lk='color:#F2B27A;text-decoration:none;font-weight:600;';
+    bar.innerHTML=`<span>${ext.toUpperCase()} ready</span>`+
+      `<a href="${f.view_url}" target="_blank" style="${lk}">View 3D</a>`+
+      `<a href="${f.download_url}" style="${lk}">Download</a>`+
+      `<a href="/projects/${QS_PROJECT_ID}" target="_blank" style="${lk}">Files</a>`+
+      `<button type="button" style="background:none;border:none;color:#fff;cursor:pointer;font-size:14px;" onclick="this.parentNode.remove()">✕</button>`;
+    document.body.appendChild(bar);
+    setTimeout(()=>{ if(bar.parentNode) bar.remove(); },30000);
   }catch(e){ showToast('✗ '+e.message,'error'); }
 }
 function showToast(msg,type){

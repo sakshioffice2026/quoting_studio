@@ -197,6 +197,21 @@ input[type=range] { width:100%; accent-color:var(--copper); }
         </div>
 
         <div class="divider"></div>
+        <div class="sec-head">Layers <span id="layerCount"></span></div>
+        <div class="tog-row">
+          <label>All layers</label>
+          <span>
+            <a href="#" onclick="setAllLayers(true);return false;" style="color:var(--copper);">On</a> ·
+            <a href="#" onclick="setAllLayers(false);return false;" style="color:var(--copper);">Off</a>
+          </span>
+        </div>
+        <div id="layerList" style="max-height:240px;overflow-y:auto;"></div>
+        {% if stored_file %}
+        <div class="hint">Showing stored file: {{ stored_file.name }}.{{ stored_file.ext|upper }}</div>
+        <a class="dl-btn" href="{{ url_for('project_files.download', project_id=project.id, file_id=stored_file.id) }}">
+          ⬇ Original {{ stored_file.ext|upper }}</a>
+        {% endif %}
+        <div class="divider"></div>
         <div class="sec-head">Section cut</div>
         <div class="tog-row">
           <label for="tSec">Enable section</label>
@@ -251,7 +266,7 @@ input[type=range] { width:100%; accent-color:var(--copper); }
 <script>
 const QS_WINDOW_ID = {{ window.id }};
 const API = '/api/v1';
-
+const QS_FILE_URL  = {{ (url_for('project_files.model_glb', project_id=project.id, file_id=stored_file.id) if stored_file else '')|tojson }};
 /* ── scene setup ─────────────────────────────────────────────────────── */
 const area     = document.getElementById('viewerArea');
 const canvas   = document.getElementById('m3dCanvas');
@@ -489,7 +504,7 @@ function clearModel(){
 function reload(){
   loaderEl.style.display = 'flex';
   clearModel();
-  const url = `${API}/windows/${QS_WINDOW_ID}/3d/glb?method=${currentMethod()}`;
+   const url = QS_FILE_URL ? QS_FILE_URL : `${API}/windows/${QS_WINDOW_ID}/3d/glb?method=${currentMethod()}`;
   new THREE.GLTFLoader().load(url, (gltf)=>{
     modelGroup = gltf.scene;
     const fc = frameColor();
@@ -529,7 +544,7 @@ function reload(){
     setEdges(document.getElementById('tEdges').checked);
     setWireframe(document.getElementById('tWire').checked);
     setSection(document.getElementById('tSec').checked);
-
+        buildLayers();
     loaderEl.style.display = 'none';
     resize();
     fitCamera();
@@ -550,12 +565,47 @@ function buildEdges(){
       const ln = new THREE.LineSegments(eg,
         new THREE.LineBasicMaterial({ color:0x0a0f14, clippingPlanes:[] }));
       ln.applyMatrix4(o.matrixWorld);
+            ln.userData.src = o;
       edgeGroup.add(ln);
     }
   });
   scene.add(edgeGroup);
 }
-
+/* ── layers ──────────────────────────────────────────────────────────── */
+function buildLayers(){
+  const box = document.getElementById('layerList');
+  if (!box || !modelGroup) return;
+  const meshes = [];
+  modelGroup.traverse(o=>{ if (o.isMesh) meshes.push(o); });
+  box.innerHTML = '';
+  meshes.forEach((m, i)=>{
+    const label = m.name || (m.parent && m.parent.name) || ('part_' + (i + 1));
+    const row = document.createElement('div');
+    row.className = 'tog-row';
+    const lb = document.createElement('label');
+    lb.textContent = label;
+    lb.title = label;
+    lb.htmlFor = 'ly' + i;
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.id = 'ly' + i;
+    cb.checked = m.visible;
+    cb.onchange = ()=> setLayer(m, cb.checked);
+    row.appendChild(lb);
+    row.appendChild(cb);
+    box.appendChild(row);
+  });
+  document.getElementById('layerCount').textContent = '(' + meshes.length + ')';
+}
+function setLayer(mesh, on){
+  mesh.visible = on;
+  if (edgeGroup) edgeGroup.children.forEach(e=>{ if (e.userData.src === mesh) e.visible = on; });
+}
+function setAllLayers(on){
+  if (!modelGroup) return;
+  modelGroup.traverse(o=>{ if (o.isMesh) setLayer(o, on); });
+  document.querySelectorAll('#layerList input').forEach(c=>{ c.checked = on; });
+}
 /* ── display toggles ─────────────────────────────────────────────────── */
 function setWireframe(on){
   if (!modelGroup) return;

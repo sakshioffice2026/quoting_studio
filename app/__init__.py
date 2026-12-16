@@ -58,6 +58,7 @@ def create_app(config_name=None):
     from .routes.dashboard import dashboard_bp
     from .routes.home import home_bp
     from .routes.projects import projects_bp
+    from .routes.project_files import project_files_bp
     from .routes.editor import editor_bp
     from .routes.visualiser import visualiser_bp
     from .routes.visual_scene import visual_scene_bp
@@ -89,6 +90,7 @@ def create_app(config_name=None):
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(home_bp)
     app.register_blueprint(projects_bp)
+    app.register_blueprint(project_files_bp)
     app.register_blueprint(editor_bp)
     app.register_blueprint(visualiser_bp)
     app.register_blueprint(visual_scene_bp)

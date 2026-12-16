@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ f.filename }} — 3D Viewer — FenestraOne</title>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<style>
+  :root { --navy:#14213D; --copper:#C47A3D; --steel:#6B7686; --line:#E3DED3; --bg:#F5F3EE; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { display:flex; flex-direction:column; background:var(--bg); color:var(--navy);
+         font-family:-apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .bar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+         padding:10px 16px; background:#fff; border-bottom:1px solid var(--line); }
+  .title { font-size:14px; font-weight:600; }
+  .sub { font-size:12px; color:var(--steel); margin-left:8px; font-weight:400; }
+  .tools { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .btn { padding:6px 12px; border:1px solid var(--line); background:#fff; border-radius:6px;
+         font-size:13px; cursor:pointer; color:var(--navy); text-decoration:none; }
+  .btn:hover { border-color:var(--copper); }
+  .btn.on { background:var(--navy); color:#fff; border-color:var(--navy); }
+  .btn.primary { background:var(--copper); border-color:var(--copper); color:#fff; }
+  #stage { position:relative; flex:1; min-height:0; }
+  canvas { display:block; width:100%; height:100%; }
+  #status { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+            text-align:center; padding:24px; font-size:14px; color:var(--steel); pointer-events:none; }
+  #status.err { color:#B42318; }
+  .hint { position:absolute; left:12px; bottom:10px; font-size:11px; color:var(--steel); pointer-events:none; }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <div class="title">{{ f.filename }}<span class="sub">{{ project.customer_name }}{% if f.unit %} · {{ f.unit }}{% endif %}</span></div>
+    <div class="tools">
+      <button type="button" class="btn" id="btnFit">Fit to screen</button>
+      <button type="button" class="btn" id="btnReset">Reset camera</button>
+      <button type="button" class="btn" id="btnWire">Wireframe</button>
+      <a class="btn primary" href="{{ f.download_url }}">Download {{ f.ext|upper }}</a>
+    </div>
+  </div>
+
+  <div id="stage">
+    <div id="status">Preparing 3D preview… large models can take up to a minute the first time.</div>
+    <div class="hint">Drag: rotate · Right-drag: pan · Scroll: zoom</div>
+  </div>
+
+<script>
+(function () {
+  var PREVIEW_URL = {{ preview_url|tojson }};
+
+  var stage  = document.getElementById('stage');
+  var status = document.getElementById('status');
+
+  var renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(window.devicePixelRatio || 1);
+  renderer.setClearColor(0xF5F3EE, 1);
+  stage.insertBefore(renderer.domElement, stage.firstChild);
+
+  var scene  = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100000);
+  var controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 0.9));
+  var key = new THREE.DirectionalLight(0xffffff, 0.8);
+  key.position.set(1, 2, 3);
+  scene.add(key);
+  var fill = new THREE.DirectionalLight(0xffffff, 0.4);
+  fill.position.set(-2, -1, -2);
+  scene.add(fill);
+
+  var model = null, wire = false, home = null;
+
+  function resize() {
+    var w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function fit(keepDirection) {
+    if (!model) return;
+    var box = new THREE.Box3().setFromObject(model);
+    var size = box.getSize(new THREE.Vector3());
+    var center = box.getCenter(new THREE.Vector3());
+    var radius = Math.max(size.x, size.y, size.z) / 2 || 1;
+    var dist = radius / Math.tan((camera.fov * Math.PI / 180) / 2) * 1.5;
+    var dir = keepDirection
+      ? camera.position.clone().sub(controls.target).normalize()
+      : new THREE.Vector3(0.6, 0.45, 1).normalize();
+    camera.position.copy(center).add(dir.multiplyScalar(dist));
+    camera.near = Math.max(dist / 1000, 0.01);
+    camera.far = dist * 100;
+    camera.updateProjectionMatrix();
+    controls.target.copy(center);
+    controls.update();
+  }
+
+  function setWire(on) {
+    wire = on;
+    if (!model) return;
+    model.traverse(function (o) {
+      if (!o.isMesh) return;
+      var mats = Array.isArray(o.material) ? o.material : [o.material];
+      mats.forEach(function (m) { m.wireframe = on; });
+    });
+    document.getElementById('btnWire').classList.toggle('on', on);
+  }
+
+  function showError(text) {
+    status.className = 'err';
+    status.textContent = text;
+    status.style.display = 'flex';
+  }
+
+  function onLoaded(gltf) {
+    model = gltf.scene;
+    model.traverse(function (o) {
+      if (!o.isMesh) return;
+      var mats = Array.isArray(o.material) ? o.material : [o.material];
+      mats.forEach(function (m) {
+        m.side = THREE.DoubleSide;
+        if (m.metalness !== undefined) { m.metalness = 0.2; m.roughness = 0.6; }
+      });
+    });
+    scene.add(model);
+    fit(false);
+    home = { pos: camera.position.clone(), target: controls.target.clone() };
+    status.style.display = 'none';
+  }
+
+  fetch(PREVIEW_URL, { credentials: 'same-origin' })
+    .then(function (r) {
+      if (!r.ok) {
+        return r.json().catch(function () { return {}; }).then(function (d) {
+          throw new Error(d.error || ('Preview failed (' + r.status + ')'));
+        });
+      }
+      return r.arrayBuffer();
+    })
+    .then(function (buf) {
+      new THREE.GLTFLoader().parse(buf, '', onLoaded, function () {
+        showError('Could not read the 3D preview.');
+      });
+    })
+    .catch(function (e) {
+      showError(e.message + ' You can still download the original file.');
+    });
+
+  document.getElementById('btnFit').addEventListener('click', function () { fit(true); });
+  document.getElementById('btnReset').addEventListener('click', function () {
+    if (!home) return;
+    camera.position.copy(home.pos);
+    controls.target.copy(home.target);
+    controls.update();
+  });
+  document.getElementById('btnWire').addEventListener('click', function () { setWire(!wire); });
+
+  (function loop() {
+    requestAnimationFrame(loop);
+    controls.update();
+    renderer.render(scene, camera);
+  })();
+})();
+</script>
+</body>
+</html>

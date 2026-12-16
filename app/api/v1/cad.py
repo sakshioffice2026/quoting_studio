@@ -9,6 +9,18 @@ from ...services.cad.canonical_geometry import assert_legacy_panes_match, sync_l
 from ._helpers import _own_window, _validate_or_400
 from ...services.domain import design_approval_service
 
+
+def _store_export(window, data, fname):
+    """Save a generated export into the project file store (never raises)."""
+    from ...services import project_file_service as pfs
+    pfs.save_generated(
+        tenant_id=current_user.tenant_id,
+        project_id=window.project_id,
+        window_id=window.id,
+        data=data,
+        filename=fname,
+        user_id=current_user.id,
+    )
 cad_bp = Blueprint('api_v1_cad', __name__)
 
 
@@ -61,6 +73,8 @@ def export_dxf(window_id):
         fname = f'QS-{window_id}-{window.label.replace(" ","_")[:30]}.{fmt}'
         current_app.logger.info('Drawing export: window=%d fmt=%s bytes=%d',
                                  window_id, fmt, len(data))
+        
+        _store_export(window, data, fname)
         return Response(data, mimetype=mimes[fmt],
                         headers={'Content-Disposition': f'attachment; filename={fname}'})
     except Exception as exc:
@@ -94,6 +108,7 @@ def export_techdraw(window_id, fmt):
         fname = f'QS-{window_id}-{window.label.replace(" ","_")[:30]}.{fmt}'
         current_app.logger.info('TechDraw export: window=%d fmt=%s bytes=%d',
                                  window_id, fmt, len(data))
+        _store_export(window, data, fname)
         return Response(data, mimetype=mimes[fmt],
                         headers={'Content-Disposition': f'attachment; filename={fname}'})
     except Exception as exc:
@@ -133,11 +148,13 @@ def export_dwg(window_id):
         if dwg:
             fname = f'QS-{window_id}-{window.label.replace(" ","_")[:30]}.dwg'
             current_app.logger.info('DWG export: window=%d bytes=%d', window_id, len(dwg))
+            _store_export(window, dwg, fname)
             return Response(dwg, mimetype='application/acad',
                             headers={'Content-Disposition': f'attachment; filename={fname}'})
 
         fname = f'QS-{window_id}-{window.label.replace(" ","_")[:30]}.dxf'
         current_app.logger.info('DWG unavailable, serving DXF fallback window=%d', window_id)
+        _store_export(window, dxf, fname)
         return Response(dxf, mimetype='application/dxf',
                         headers={'Content-Disposition': f'attachment; filename={fname}',
                                  'X-DWG-Fallback': 'DXF (install ODA File Converter for DWG)'})
@@ -173,6 +190,7 @@ def export_engineering_dxf(window_id):
 
         fname = f'QS-{window_id}-{(window.label or "unit").replace(" ","_")[:30]}-ENG.dxf'
         current_app.logger.info('Engineering drawing: window=%d bytes=%d', window_id, len(data))
+        _store_export(window, data, fname)
         return Response(data, mimetype='application/dxf',
                         headers={'Content-Disposition': f'attachment; filename={fname}'})
     except Exception as exc:
@@ -207,8 +225,10 @@ def export_orthographic_dxf(window_id):
 
         fname = f'QS-{window_id}-{(window.label or "unit").replace(" ","_")[:30]}-ORTHO.dxf'
         current_app.logger.info('Orthographic drawing: window=%d bytes=%d', window_id, len(data))
+        _store_export(window, data, fname)
         return Response(data, mimetype='application/dxf',
                         headers={'Content-Disposition': f'attachment; filename={fname}'})
+    
     except Exception as exc:
         current_app.logger.exception('orthographic drawing error window=%d: %s', window_id, exc)
         return jsonify({'error': 'Orthographic drawing generation failed'}), 500
@@ -239,6 +259,7 @@ def export_draft_views_fcstd(window_id):
 
         fname = f'QS-{window_id}-{(window.label or "unit").replace(" ","_")[:30]}-DRAFT.fcstd'
         current_app.logger.info('Draft views document: window=%d bytes=%d', window_id, len(data))
+        _store_export(window, data, fname)
         return Response(data, mimetype='application/octet-stream',
                         headers={'Content-Disposition': f'attachment; filename={fname}'})
     except Exception as exc:
@@ -271,6 +292,7 @@ def export_techdraw_views_fcstd(window_id):
 
         fname = f'QS-{window_id}-{(window.label or "unit").replace(" ","_")[:30]}-TECHDRAW.fcstd'
         current_app.logger.info('TechDraw views document: window=%d bytes=%d', window_id, len(data))
+        _store_export(window, data, fname)
         return Response(data, mimetype='application/octet-stream',
                         headers={'Content-Disposition': f'attachment; filename={fname}'})
     except Exception as exc:
@@ -323,6 +345,7 @@ def export_3d(window_id, fmt):
         fname = f'QS-{window_id}-{window.label.replace(" ","_")[:30]}.{ext}'
         current_app.logger.info('3D export: window=%d fmt=%s method=%s bytes=%d',
                                  window_id, fmt, method, len(data))
+        _store_export(window, data, fname)
         return Response(data, mimetype=mimes[fmt],
                         headers={'Content-Disposition': f'attachment; filename={fname}'})
     except Exception as exc:
@@ -346,6 +369,7 @@ def export_step_generator(window_id):
 
         data, fname = sgs.generate_step(window)
         current_app.logger.info('step-generator export: window=%d bytes=%d', window_id, len(data))
+        store_export(window, data, fname)
         return Response(data, mimetype='application/step',
                         headers={'Content-Disposition': f'attachment; filename={fname}'})
     except HTTPException:
@@ -377,6 +401,7 @@ def export_step_generator_fcstd(window_id):
 
         data, fname = generate_fcstd_from_sections(window)
         current_app.logger.info('step-generator fcstd export: window=%d bytes=%d', window_id, len(data))
+        store_export(window, data, fname)
         return Response(data, mimetype='application/octet-stream',
                         headers={'Content-Disposition': f'attachment; filename={fname}'})
     except HTTPException:

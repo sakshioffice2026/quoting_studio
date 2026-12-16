@@ -58,6 +58,8 @@ SECTIONS = {
     'survey':             ('surveys',),
     'installation':       ('installations',),
     'calendar':           ('calendar',),
+
+    'project_files':      ('projects',),
 }
 
 # Hidden in Week 1: Admin and Sales only.

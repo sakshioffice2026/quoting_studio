@@ -1,7 +1,6 @@
 logs/
 venv/
 app.zip
-models/
 # Python cache & compiled files
 __pycache__/
 *.py[cod]

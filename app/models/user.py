@@ -5,9 +5,52 @@ from ..extensions import db, login_manager
 
 
 class UserRole:
-    ADMIN  = 'admin'
-    MEMBER = 'member'
+    ADMIN        = 'admin'
+    SALES        = 'sales'
+    ENGINEER     = 'engineer'
+    SURVEYOR     = 'surveyor'
+    MANUFACTURER = 'manufacturer'
+    LOGISTICS    = 'logistics'
+    INSTALLER    = 'installer'
+    ACCOUNTS     = 'accounts'
+    SERVICE      = 'service'
+    VENDOR       = 'vendor'
+    MEMBER       = 'member'   # legacy value, treated as Sales
 
+    ALL = (ADMIN, SALES, ENGINEER, SURVEYOR, MANUFACTURER,
+           LOGISTICS, INSTALLER, ACCOUNTS, SERVICE, VENDOR)
+
+    LABELS = {
+        ADMIN:        'Admin',
+        SALES:        'Sales Person',
+        ENGINEER:     'Engineer / Designer',
+        SURVEYOR:     'Surveyor',
+        MANUFACTURER: 'Manufacturer',
+        LOGISTICS:    'Delivery / Logistics',
+        INSTALLER:    'Installer',
+        ACCOUNTS:     'Accounts',
+        SERVICE:      'Service / AMC',
+        VENDOR:       'Vendor',
+        MEMBER:       'Sales Person',
+    }
+
+    _SALES = frozenset({
+        'dashboard', 'leads', 'customers', 'quotations',
+        'surveys', 'installations', 'calendar',
+    })
+
+    ACCESS = {
+        SALES:        _SALES,
+        MEMBER:       _SALES,
+        ENGINEER:     frozenset({'dashboard', 'projects', 'surveys', 'calendar'}),
+        SURVEYOR:     frozenset({'dashboard', 'surveys', 'calendar'}),
+        MANUFACTURER: frozenset({'dashboard', 'manufacturing', 'calendar'}),
+        LOGISTICS:    frozenset({'dashboard', 'delivery', 'calendar'}),
+        INSTALLER:    frozenset({'dashboard', 'installations', 'calendar'}),
+        ACCOUNTS:     frozenset({'dashboard', 'payments', 'quotations'}),
+        SERVICE:      frozenset({'dashboard', 'amc', 'calendar'}),
+        VENDOR:       frozenset({'dashboard'}),
+    }
 
 class User(UserMixin, db.Model):
     __tablename__ = 'users'
@@ -38,7 +81,15 @@ class User(UserMixin, db.Model):
     @property
     def is_admin(self) -> bool:
         return self.role == UserRole.ADMIN
+      
+    @property
+    def role_label(self) -> str:
+        return UserRole.LABELS.get(self.role, (self.role or '').title())
 
+    def can(self, section: str) -> bool:
+        if self.is_admin:
+            return True
+        return section in UserRole.ACCESS.get(self.role, ())
     @property
     def initials(self) -> str:
         parts = self.full_name.split()

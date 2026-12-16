@@ -37,6 +37,7 @@ from .share_link import ShareLink, ShareResource
 from .visual_feedback import VisualFeedback, VisualFeedbackKind, VisualFeedbackStatus
 from .proposal import Proposal
 from .master_quote_config import MasterQuoteConfig
+from .project_file import ProjectFile, FileCategory, FileSource, PreviewStatus
 __all__ = [
     'Tenant',
     'TeamInvite',
@@ -74,5 +75,6 @@ __all__ = [
     'ShareLink', 'ShareResource',
     'VisualFeedback', 'VisualFeedbackKind', 'VisualFeedbackStatus',
     'Proposal',
+    'ProjectFile', 'FileCategory', 'FileSource', 'PreviewStatus',
     'MasterQuoteConfig',
 ]

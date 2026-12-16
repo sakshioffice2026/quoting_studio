@@ -20,6 +20,7 @@
         Design: {{ latest_design_approval.status_label }}
       </a>
       {% endif %}
+      <a href="#pfPanel" class="btn btn-secondary btn-sm">📁 Files</a>
       <a href="{{ url_for('projects.edit', project_id=project.id) }}" class="btn btn-secondary btn-sm">Edit project</a>
       <a href="{{ url_for('dashboard.index') }}" class="btn btn-secondary btn-sm">← Dashboard</a>
     </div>
@@ -126,6 +127,199 @@
     <p>No windows added yet. Use the form above to add the first one.</p>
   </div>
   {% endif %}
+  {# ---- Files / Gallery ---- #}
+  <style>
+    .pf-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+    .pf-bar select, .pf-bar input[type=text] { padding:6px 10px; border:1px solid var(--line); border-radius:6px; font-size:13px; background:#fff; }
+    .pf-bar input[type=text] { min-width:180px; }
+    .pf-badge { display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; background:#EEF1F5; color:var(--steel); }
+    .pf-act { background:none; border:none; padding:0 6px; font-size:13px; color:var(--copper); cursor:pointer; text-decoration:none; }
+    .pf-act.danger { color:#B42318; }
+    .pf-overlay { position:fixed; inset:0; background:rgba(15,23,42,.6); display:none; align-items:center; justify-content:center; z-index:1100; padding:16px; }
+    .pf-overlay.open { display:flex; }
+    .pf-modal { background:#fff; width:100%; max-width:1000px; height:84vh; border-radius:10px; display:flex; flex-direction:column; overflow:hidden; }
+    .pf-modal-head { display:flex; justify-content:space-between; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); font-size:13px; font-weight:600; }
+    .pf-modal-body { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; background:#F5F3EE; }
+    .pf-modal-body img { max-width:100%; max-height:100%; }
+  </style>
+
+  <div id="pfPanel" style="margin-top:32px;margin-bottom:32px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+      <div style="font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--steel);font-weight:600;">
+        Files &amp; Gallery (<span id="pfCount">0</span>)
+      </div>
+      <div id="pfUploadWrap" style="display:none;gap:8px;align-items:center;">
+        <select id="pfUnit" style="padding:6px 10px;border:1px solid var(--line);border-radius:6px;font-size:13px;background:#fff;">
+          <option value="">Whole project</option>
+          {% for w in windows %}
+          <option value="{{ w.id }}">{{ w.label or ('Unit ' ~ w.id) }}</option>
+          {% endfor %}
+        </select>
+        <input type="file" id="pfInput" multiple
+               accept=".png,.jpg,.jpeg,.webp,.step,.stp,.fcstd,.glb,.stl,.dxf,.dwg,.pdf" style="display:none;">
+        <button type="button" class="btn btn-secondary btn-sm" id="pfUploadBtn">+ Upload files</button>
+      </div>
+    </div>
+
+    <div class="pf-bar">
+      <select id="pfCategory">
+        <option value="">All files</option>
+        <option value="image">Images</option>
+        <option value="cad">3D / CAD</option>
+        <option value="drawing">Drawings / Docs</option>
+      </select>
+      <input type="text" id="pfSearch" placeholder="Search by file name">
+      <span id="pfMsg" style="font-size:12px;color:var(--steel);"></span>
+    </div>
+
+    <table class="data-table" id="pfTable" style="display:none;">
+      <thead>
+        <tr><th>Name</th><th>Type</th><th>Unit</th><th>Source</th><th>Size</th><th>Added</th><th></th></tr>
+      </thead>
+      <tbody id="pfBody"></tbody>
+    </table>
+    <div id="pfEmpty" style="font-size:13px;color:var(--steel);padding:16px 0;">
+      No files yet. Generated STEP / FCStd exports and uploads appear here.
+    </div>
+  </div>
+
+  <div class="pf-overlay" id="pfOverlay">
+    <div class="pf-modal">
+      <div class="pf-modal-head">
+        <span id="pfModalTitle"></span>
+        <button type="button" class="pf-act" id="pfModalClose">Close ✕</button>
+      </div>
+      <div class="pf-modal-body" id="pfModalBody"></div>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    var LIST_URL   = "{{ url_for('project_files.list_files', project_id=project.id) }}";
+    var UPLOAD_URL = "{{ url_for('project_files.upload', project_id=project.id) }}";
+    var CSRF_PF    = "{{ csrf_token() }}";
+    var canWrite   = false;
+
+    function $(id) { return document.getElementById(id); }
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+        return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+      });
+    }
+    function fmtSize(b) {
+      if (b < 1024) return b + ' B';
+      if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+      return (b / 1048576).toFixed(1) + ' MB';
+    }
+    function msg(t, bad) {
+      var m = $('pfMsg'); m.textContent = t || '';
+      m.style.color = bad ? '#B42318' : 'var(--steel)';
+    }
+
+    function load() {
+      var q = new URLSearchParams();
+      if ($('pfCategory').value) q.set('category', $('pfCategory').value);
+      if ($('pfSearch').value.trim()) q.set('q', $('pfSearch').value.trim());
+      fetch(LIST_URL + '?' + q.toString(), { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          canWrite = !!d.can_write;
+          $('pfUploadWrap').style.display = canWrite ? 'flex' : 'none';
+          render(d.files || []);
+        })
+        .catch(function () { msg('Could not load files.', true); });
+    }
+
+    function render(files) {
+      $('pfCount').textContent = files.length;
+      $('pfTable').style.display = files.length ? '' : 'none';
+      $('pfEmpty').style.display = files.length ? 'none' : '';
+      var rows = files.map(function (f) {
+        var acts = '';
+        if (f.view_url) acts += '<a class="pf-act" target="_blank" href="' + f.view_url + '">View 3D</a>';
+        else if (f.raw_url && f.category === 'image') acts += '<button type="button" class="pf-act" data-act="img" data-id="' + f.id + '">Preview</button>';
+        else if (f.raw_url) acts += '<a class="pf-act" target="_blank" href="' + f.raw_url + '">Preview</a>';
+        acts += '<a class="pf-act" href="' + f.download_url + '">Download</a>';
+        if (canWrite) acts += '<button type="button" class="pf-act danger" data-act="del" data-id="' + f.id + '">Delete</button>';
+        return '<tr>' +
+          '<td>' + esc(f.filename) + '</td>' +
+          '<td><span class="pf-badge">' + esc(f.ext.toUpperCase()) + '</span></td>' +
+          '<td>' + esc(f.unit || '—') + '</td>' +
+          '<td>' + esc(f.source) + '</td>' +
+          '<td>' + fmtSize(f.size_bytes) + '</td>' +
+          '<td>' + esc(f.created_at) + '</td>' +
+          '<td style="white-space:nowrap;text-align:right;">' + acts + '</td>' +
+          '</tr>';
+      });
+      $('pfBody').innerHTML = rows.join('');
+      $('pfBody')._files = files;
+    }
+
+    function findFile(id) {
+      var list = $('pfBody')._files || [];
+      for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) return list[i];
+      return null;
+    }
+
+    function openModal(title, node) {
+      $('pfModalTitle').textContent = title;
+      var body = $('pfModalBody'); body.innerHTML = ''; body.appendChild(node);
+      $('pfOverlay').classList.add('open');
+    }
+    function closeModal() {
+      $('pfOverlay').classList.remove('open');
+      $('pfModalBody').innerHTML = '';
+    }
+
+    $('pfBody').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-act]'); if (!b) return;
+      var f = findFile(b.getAttribute('data-id')); if (!f) return;
+      var act = b.getAttribute('data-act');
+      if (act === 'img') {
+        var im = document.createElement('img');
+        im.src = f.raw_url;
+        openModal(f.filename, im);
+      } else if (act === 'del') {
+        if (!confirm('Delete ' + f.filename + ' from this project?')) return;
+        fetch(f.delete_url, { method: 'POST', credentials: 'same-origin',
+                              headers: { 'X-CSRFToken': CSRF_PF } })
+          .then(function (r) { return r.json(); })
+          .then(function (d) { if (d.error) msg(d.error, true); else load(); })
+          .catch(function () { msg('Delete failed.', true); });
+      }
+    });
+
+    $('pfModalClose').addEventListener('click', closeModal);
+    $('pfOverlay').addEventListener('click', function (e) { if (e.target === this) closeModal(); });
+
+    $('pfUploadBtn').addEventListener('click', function () { $('pfInput').click(); });
+    $('pfInput').addEventListener('change', function () {
+      if (!this.files.length) return;
+      var fd = new FormData();
+      for (var i = 0; i < this.files.length; i++) fd.append('files', this.files[i]);
+      if ($('pfUnit').value) fd.append('window_id', $('pfUnit').value);
+      msg('Uploading…');
+      var input = this;
+      fetch(UPLOAD_URL, { method: 'POST', body: fd, credentials: 'same-origin',
+                          headers: { 'X-CSRFToken': CSRF_PF } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          var errs = (d.errors || []).join(' · ');
+          msg(errs || ('Uploaded ' + (d.saved || []).length + ' file(s).'), !!errs);
+          input.value = '';
+          load();
+        })
+        .catch(function () { msg('Upload failed.', true); input.value = ''; });
+    });
+
+    $('pfCategory').addEventListener('change', load);
+    var t = null;
+    $('pfSearch').addEventListener('input', function () { clearTimeout(t); t = setTimeout(load, 250); });
+
+    load();
+  })();
+  </script>
+
 
   {# ---- Danger zone ---- #}
   <div class="divider" style="margin-top:40px;"></div>
