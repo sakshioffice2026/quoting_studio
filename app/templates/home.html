@@ -160,9 +160,13 @@
           </div>
         </div>
         <div class="hm-hero-actions">
+                    {% if current_user.can('leads') %}
           <a href="{{ url_for('leads.new') }}" class="btn btn-primary">+ New Lead</a>
+          {% endif %}
+          {% if current_user.can('projects') %}
           <a href="{{ url_for('projects.new') }}" class="btn btn-ghost">+ New Project</a>
           <a href="{{ url_for('dashboard.index') }}" class="btn btn-ghost">All Projects →</a>
+          {% endif %}
         </div>
       </div>
 
@@ -203,7 +207,9 @@
         </div>
         {% endfor %}
       </div>
-      {% else %}
+              {% if current_user.can('leads') %}
+        <a href="{{ url_for('leads.new') }}" class="btn btn-primary">+ New Lead</a>
+        {% endif %}
       <div class="empty-state">
         <div class="icon">◱</div>
         <p>No projects yet. Start with a lead and watch it travel the journey.</p>
@@ -274,7 +280,7 @@
         <div class="hm-money">
           <div class="hm-money-label">Collected</div>
           <div class="hm-money-value">{{ money.collected }}</div>
-          <div class="hm-money-sub">{{ money.collected_pct }}% of confirmed orders</div>
+                    <div class="hm-money-sub"></div>
         </div>
         <div class="hm-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></div>
         <div class="hm-money is-key">

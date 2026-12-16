@@ -3,7 +3,7 @@ from flask import Blueprint, render_template, redirect, url_for, flash, request,
 from flask_login import login_user, logout_user, login_required, current_user
 
 from ..extensions import db
-from ..models import User, Tenant, UserRole, PricingRule, OpenerPricingRule, GlazingPricingRule
+from ..models import User, Tenant, UserRole, TeamInvite, PricingRule, OpenerPricingRule, GlazingPricingRule
 from ..validators import check_text, check_email, check_password
 
 auth_bp = Blueprint('auth', __name__, url_prefix='/auth')
@@ -16,7 +16,7 @@ log = lambda: current_app.logger
 @auth_bp.route('/login', methods=['GET', 'POST'])
 def login():
     if current_user.is_authenticated:
-        return redirect(url_for('dashboard.index'))
+                return redirect(url_for('home.index'))
 
     if request.method == 'POST':
         email    = request.form.get('email', '').strip().lower()
@@ -44,7 +44,7 @@ def login():
                 nxt = request.args.get('next')
                 if not nxt or not nxt.startswith('/') or nxt.startswith('//'):
                     nxt = None
-                return redirect(nxt or url_for('dashboard.index'))
+                return redirect(nxt or url_for('home.index'))
 
             current_app.logger.warning('Login failed for email: %s', email)
             flash('Invalid email or password.', 'error')
@@ -62,7 +62,7 @@ def login():
 @auth_bp.route('/register', methods=['GET', 'POST'])
 def register():
     if current_user.is_authenticated:
-        return redirect(url_for('dashboard.index'))
+                return redirect(url_for('home.index'))
 
     form_data = {}
 
@@ -129,7 +129,85 @@ def register():
 
     return render_template('auth/register.html', **form_data)
 
+# ------------------------------------------------------------------ #
+#  Join via invite link
+# ------------------------------------------------------------------ #
+@auth_bp.route('/join/<token>', methods=['GET', 'POST'])
+def join(token):
+    if current_user.is_authenticated:
+       
+        return redirect(url_for('home.index'))
+    invite = TeamInvite.query.filter_by(token=token).first()
+    if not invite or not invite.is_active or invite.role not in UserRole.ALL:
+        return render_template('auth/join.html', invalid=True), 404
 
+    tenant = Tenant.query.get(invite.tenant_id)
+    form_data = dict(
+        token=token,
+        company_name=tenant.name if tenant else '',
+        role_label=UserRole.LABELS.get(invite.role, invite.role),
+    )
+
+    if request.method == 'POST':
+        full_name = request.form.get('full_name', '').strip()
+        email     = request.form.get('email', '').strip().lower()
+        password  = request.form.get('password', '')
+        confirm   = request.form.get('confirm_password', '')
+
+        form_data.update(full_name=full_name, email=email)
+
+        errors = [e for e in (
+            check_text(full_name, 'Your name', required=True, min_len=2, max_len=100, letters=True),
+            check_email(email, 'Email address', required=True),
+            check_password(password),
+            None if password == confirm else 'Passwords do not match.',
+        ) if e]
+
+        try:
+            if not errors and User.query.filter_by(email=email).first():
+                errors.append('An account with this email already exists.')
+        except Exception as exc:
+            current_app.logger.exception('DB error checking duplicate email: %s', exc)
+            flash('A database error occurred. Please try again.', 'error')
+            return render_template('auth/join.html', **form_data)
+
+        if errors:
+            for e in errors:
+                flash(e, 'error')
+            return render_template('auth/join.html', **form_data)
+
+        try:
+            locked = (TeamInvite.query
+                      .filter_by(id=invite.id)
+                      .with_for_update()
+                      .first())
+            if not locked or not locked.is_active:
+                db.session.rollback()
+                return render_template('auth/join.html', invalid=True), 404
+
+            user = User(tenant_id=locked.tenant_id, email=email,
+                        full_name=full_name, role=locked.role)
+            user.set_password(password)
+            db.session.add(user)
+            db.session.flush()
+
+            locked.used_at = datetime.utcnow()
+            locked.used_by = user.id
+            db.session.commit()
+
+            current_app.logger.info('Invite used: %s role=%s tenant=%s',
+                                    email, locked.role, locked.tenant_id)
+            login_user(user)
+            flash(f'Welcome, {full_name}!', 'success')
+            return redirect(url_for('home.index'))
+
+        except Exception as exc:
+            db.session.rollback()
+            current_app.logger.exception('Join failed for %s: %s', email, exc)
+            flash('Could not complete sign-up. Please try again.', 'error')
+            return render_template('auth/join.html', **form_data)
+
+    return render_template('auth/join.html', **form_data)
 # ------------------------------------------------------------------ #
 #  Logout
 # ------------------------------------------------------------------ #

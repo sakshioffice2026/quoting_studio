@@ -1,11 +1,12 @@
 import os, uuid
+from datetime import datetime
 from flask import (Blueprint, render_template, redirect, url_for,
                    flash, request, current_app)
 from flask_login import login_required, current_user
 from functools import wraps
 
 from ..extensions import db
-from ..models import (User, UserRole, PricingRule,
+from ..models import (User, UserRole, TeamInvite, PricingRule,
                        OpenerPricingRule, GlazingPricingRule)
 
 settings_bp = Blueprint('settings', __name__, url_prefix='/settings')
@@ -189,7 +190,13 @@ def team():
                .filter_by(tenant_id=current_user.tenant_id)
                .order_by(User.created_at)
                .all())
-    return render_template('settings/team.html', members=members)
+    invites = (TeamInvite.query
+               .filter_by(tenant_id=current_user.tenant_id)
+               .order_by(TeamInvite.created_at.desc())
+               .limit(20)
+               .all())
+    return render_template('settings/team.html', members=members,
+                           invites=invites, roles=UserRole)
 
 
 @settings_bp.route('/team/invite', methods=['POST'])
@@ -199,14 +206,14 @@ def invite():
     try:
         full_name = request.form.get('full_name', '').strip()
         email     = request.form.get('email', '').strip().lower()
-        role      = request.form.get('role', UserRole.MEMBER)
+        role      = request.form.get('role', UserRole.SALES)
         password  = request.form.get('password', '').strip()
 
         errors = []
         if not full_name: errors.append('Name is required.')
         if not email or '@' not in email: errors.append('Valid email required.')
         if len(password) < 8: errors.append('Password must be at least 8 characters.')
-        if role not in [UserRole.ADMIN, UserRole.MEMBER]: role = UserRole.MEMBER
+        if role not in UserRole.ALL: role = UserRole.SALES
         if User.query.filter_by(email=email).first(): errors.append('Email already in use.')
 
         if errors:
@@ -261,14 +268,66 @@ def change_role(user_id):
             id=user_id, tenant_id=current_user.tenant_id
         ).first_or_404()
         new_role = request.form.get('role')
-        if new_role in [UserRole.ADMIN, UserRole.MEMBER]:
+        if new_role in UserRole.ALL:
             user.role = new_role
             db.session.commit()
-            flash(f'{user.full_name} is now {new_role}.', 'success')
+            flash(f'{user.full_name} is now {UserRole.LABELS.get(new_role, new_role)}.', 'success')
     except Exception as exc:
         db.session.rollback()
         current_app.logger.exception('change_role error uid=%d: %s', user_id, exc)
         flash('Could not update role.', 'error')
+    return redirect(url_for('settings.team'))
+
+
+@settings_bp.route('/team/invite-link', methods=['POST'])
+@login_required
+@admin_required
+def invite_link_create():
+    try:
+        role = request.form.get('role', UserRole.SALES)
+        if role not in UserRole.ALL or role == UserRole.ADMIN:
+            flash('Choose a valid role.', 'error')
+            return redirect(url_for('settings.team'))
+
+        try:
+            days = int(request.form.get('days', TeamInvite.DEFAULT_TTL_DAYS))
+        except (TypeError, ValueError):
+            days = TeamInvite.DEFAULT_TTL_DAYS
+        days = max(1, min(days, 30))
+
+        inv = TeamInvite(
+            tenant_id=current_user.tenant_id,
+            role=role,
+            token=TeamInvite.new_token(),
+            created_by=current_user.id,
+            expires_at=TeamInvite.default_expiry(days),
+        )
+        db.session.add(inv)
+        db.session.commit()
+        flash(f'Invite link created for {UserRole.LABELS.get(role, role)}. Copy it below.', 'success')
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.exception('invite_link_create error: %s', exc)
+        flash('Could not create invite link.', 'error')
+    return redirect(url_for('settings.team'))
+
+
+@settings_bp.route('/team/invite-link/<int:invite_id>/revoke', methods=['POST'])
+@login_required
+@admin_required
+def invite_link_revoke(invite_id):
+    try:
+        inv = TeamInvite.query.filter_by(
+            id=invite_id, tenant_id=current_user.tenant_id
+        ).first_or_404()
+        if inv.is_active:
+            inv.revoked_at = datetime.utcnow()
+            db.session.commit()
+            flash('Invite link revoked.', 'success')
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.exception('invite_link_revoke error id=%d: %s', invite_id, exc)
+        flash('Could not revoke invite link.', 'error')
     return redirect(url_for('settings.team'))
 
 

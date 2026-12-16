@@ -107,7 +107,9 @@ def create_app(config_name=None):
     app.register_blueprint(public_share_bp)
     app.register_blueprint(public_scene_bp)
     app.register_blueprint(api_v1_bp, url_prefix='/api/v1')
-
+    
+    from .access import init_access
+    init_access(app)
     csrf.exempt(template_bp)
 
     import os as _os

@@ -33,60 +33,67 @@ def _shift(y: int, m: int, delta: int) -> str:
 def _collect(tenant_id: int, start: date, end: date) -> list[dict]:
     events: list[dict] = []
 
+    can_ops = current_user.is_admin or current_user.can('quotations')
+
     def add(day, kind, label, url, tone):
         if day:
             events.append({'date': day, 'kind': kind, 'label': label, 'url': url, 'tone': tone})
 
-    for s in (Survey.query
-              .filter(Survey.tenant_id == tenant_id,
-                      Survey.scheduled_date.isnot(None),
-                      Survey.scheduled_date.between(start, end))
-              .all()):
-        who = s.lead.display_name if s.lead else f'#{s.id}'
-        add(s.scheduled_date, 'Survey', f'Survey · {who}',
-            url_for('survey.detail', survey_id=s.id), 'survey')
+    if current_user.can('surveys'):
+        for s in (Survey.query
+                  .filter(Survey.tenant_id == tenant_id,
+                          Survey.scheduled_date.isnot(None),
+                          Survey.scheduled_date.between(start, end))
+                  .all()):
+            who = s.lead.display_name if s.lead else f'#{s.id}'
+            add(s.scheduled_date, 'Survey', f'Survey · {who}',
+                url_for('survey.detail', survey_id=s.id), 'survey')
 
-    for d in (Delivery.query
-              .filter(Delivery.tenant_id == tenant_id,
-                      Delivery.scheduled_dispatch_date.isnot(None),
-                      Delivery.scheduled_dispatch_date.between(start, end))
-              .all()):
-        add(d.scheduled_dispatch_date, 'Delivery', f'Dispatch · {d.delivery_number}',
-            url_for('delivery.detail', delivery_id=d.id), 'delivery')
+    if can_ops:
+        for d in (Delivery.query
+                  .filter(Delivery.tenant_id == tenant_id,
+                          Delivery.scheduled_dispatch_date.isnot(None),
+                          Delivery.scheduled_dispatch_date.between(start, end))
+                  .all()):
+            add(d.scheduled_dispatch_date, 'Delivery', f'Dispatch · {d.delivery_number}',
+                url_for('delivery.detail', delivery_id=d.id), 'delivery')
 
-    for i in (Installation.query
-              .filter(Installation.tenant_id == tenant_id,
-                      Installation.scheduled_date.isnot(None),
-                      Installation.scheduled_date.between(start, end))
-              .all()):
-        add(i.scheduled_date, 'Installation', f'Install · {i.install_number}',
-            url_for('installation.detail', installation_id=i.id), 'install')
+    if current_user.can('installations'):
+        for i in (Installation.query
+                  .filter(Installation.tenant_id == tenant_id,
+                          Installation.scheduled_date.isnot(None),
+                          Installation.scheduled_date.between(start, end))
+                  .all()):
+            add(i.scheduled_date, 'Installation', f'Install · {i.install_number}',
+                url_for('installation.detail', installation_id=i.id), 'install')
 
-    for t in (ServiceTicket.query
-              .filter(ServiceTicket.tenant_id == tenant_id,
-                      ServiceTicket.scheduled_date.isnot(None),
-                      ServiceTicket.scheduled_date.between(start, end))
-              .all()):
-        add(t.scheduled_date, 'Service', f'Service · {t.ticket_number}',
-            url_for('amc.ticket_detail', ticket_id=t.id), 'service')
+    if can_ops:
+        for t in (ServiceTicket.query
+                  .filter(ServiceTicket.tenant_id == tenant_id,
+                          ServiceTicket.scheduled_date.isnot(None),
+                          ServiceTicket.scheduled_date.between(start, end))
+                  .all()):
+            add(t.scheduled_date, 'Service', f'Service · {t.ticket_number}',
+                url_for('amc.ticket_detail', ticket_id=t.id), 'service')
 
-    for o in (Order.query
-              .filter(Order.tenant_id == tenant_id,
-                      Order.status != OrderStatus.CANCELLED,
-                      Order.promised_delivery_date.isnot(None),
-                      Order.promised_delivery_date.between(start, end))
-              .all()):
-        add(o.promised_delivery_date, 'Promised', f'Promised · {o.order_number}',
-            url_for('order.detail', order_id=o.id), 'order')
+        for o in (Order.query
+                  .filter(Order.tenant_id == tenant_id,
+                          Order.status != OrderStatus.CANCELLED,
+                          Order.promised_delivery_date.isnot(None),
+                          Order.promised_delivery_date.between(start, end))
+                  .all()):
+            add(o.promised_delivery_date, 'Promised', f'Promised · {o.order_number}',
+                url_for('order.detail', order_id=o.id), 'order')
 
-    for q in (Quotation.query
-              .filter(Quotation.tenant_id == tenant_id,
-                      Quotation.status.in_([QuotationStatus.SENT, QuotationStatus.NEGOTIATION]),
-                      Quotation.validity_date.isnot(None),
-                      Quotation.validity_date.between(start, end))
-              .all()):
-        add(q.validity_date, 'Quote', f'Quote expires · {q.quotation_number}',
-            url_for('quotation.detail', quotation_id=q.id), 'quote')
+    if current_user.can('quotations'):
+        for q in (Quotation.query
+                  .filter(Quotation.tenant_id == tenant_id,
+                          Quotation.status.in_([QuotationStatus.SENT, QuotationStatus.NEGOTIATION]),
+                          Quotation.validity_date.isnot(None),
+                          Quotation.validity_date.between(start, end))
+                  .all()):
+            add(q.validity_date, 'Quote', f'Quote expires · {q.quotation_number}',
+                url_for('quotation.detail', quotation_id=q.id), 'quote')
 
     return events
 

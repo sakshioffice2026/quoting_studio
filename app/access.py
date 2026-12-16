@@ -1,0 +1,106 @@
+"""Role-based route guard.
+
+One global before_request hook checks the blueprint of every request against
+the logged-in user's role (UserRole.ACCESS in models/user.py).
+
+Rules
+  * Not logged in            -> pass (login_required / public links decide).
+  * PASS blueprints          -> pass (auth, public links, settings own checks).
+  * Mapped blueprint         -> user must hold ANY listed section.
+  * OPS blueprints           -> Admin and Sales only (order, payment, ...).
+  * Any other blueprint      -> pass (fail-open, never lock users out).
+"""
+from flask import request, redirect, url_for, flash, jsonify
+from flask_login import current_user
+
+# Blueprints that must never be blocked here.
+PASS = {
+    'auth', 'public_share', 'public_scene', 'share',
+    'settings',          # routes carry their own @admin_required
+    'static',
+}
+
+# Blueprint -> sections (user needs ANY one of them).
+SECTIONS = {
+    'home':               ('dashboard',),
+
+    'dashboard':          ('projects',),
+    'projects':           ('projects',),
+    'editor':             ('projects',),
+    'quote':              ('projects', 'quotations'),
+    'visualiser':         ('projects',),
+    'visual_scene':       ('projects',),
+    'model3d':            ('projects',),
+    'design_approval':    ('projects', 'quotations'),
+    'design_approval_api': ('projects', 'quotations'),
+
+    'api_v1':             ('projects',),
+    'api_v1_btl':         ('projects',),
+    'api_v1_btl_compose': ('projects',),
+    'api_v1_cad':         ('projects',),
+    'api_v1_scene':       ('projects',),
+    'api_v1_vis':         ('projects',),
+    'api_v1_windows':     ('projects',),
+
+    'leads':              ('leads',),
+    'leads_api':          ('leads',),
+    'presel':             ('leads',),
+    'presel_api':         ('leads',),
+    'customers':          ('customers',),
+
+    'quotation':          ('quotations',),
+    'quotation_flow':     ('quotations',),
+    'proposal':           ('quotations',),
+    'share_link':         ('quotations',),
+    'project_link':       ('projects', 'quotations'),
+    'template':           ('projects', 'quotations'),
+
+    'survey':             ('surveys',),
+    'installation':       ('installations',),
+    'calendar':           ('calendar',),
+}
+
+# Hidden in Week 1: Admin and Sales only.
+OPS = {'order', 'payment', 'manufacturing', 'delivery', 'amc', 'reports'}
+
+
+def _blueprint_name():
+    bp = request.blueprint or ''
+    return bp.split('.')[-1]
+
+
+def _wants_json():
+    return request.path.startswith('/api/') or request.is_json
+
+
+def _deny():
+    if _wants_json():
+        return jsonify({'error': 'You do not have access to this section.'}), 403
+    flash('You do not have access to that section.', 'error')
+    return redirect(url_for('home.index'))
+
+
+def enforce_role_access():
+    if not current_user.is_authenticated:
+        return None
+
+    bp = _blueprint_name()
+    if not bp or bp in PASS:
+        return None
+
+    sections = SECTIONS.get(bp)
+    if sections is not None:
+        if any(current_user.can(s) for s in sections):
+            return None
+        return _deny()
+
+    if bp in OPS:
+        if current_user.is_admin or current_user.can('quotations'):
+            return None
+        return _deny()
+
+    return None
+
+
+def init_access(app):
+    app.before_request(enforce_role_access)

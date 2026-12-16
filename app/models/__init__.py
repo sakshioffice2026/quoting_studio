@@ -1,5 +1,6 @@
 from .tenant import Tenant
 from .user import User, UserRole
+from .team_invite import TeamInvite
 from .project import Project, ProjectStatus
 from .window import Window
 from .pane import Pane
@@ -38,6 +39,7 @@ from .proposal import Proposal
 from .master_quote_config import MasterQuoteConfig
 __all__ = [
     'Tenant',
+    'TeamInvite',
     'User', 'UserRole',
     'Project', 'ProjectStatus',
     'Window',

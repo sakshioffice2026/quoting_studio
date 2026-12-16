@@ -40,7 +40,7 @@
             <td class="muted" style="font-size:12px;">{{ m.email }}</td>
             <td>
               {% if m.id == current_user.id %}
-                <span class="badge badge-{{ 'won' if m.is_admin else 'sent' }}">{{ m.role }}</span>
+                <span class="badge badge-{{ 'won' if m.is_admin else 'sent' }}">{{ m.role_label }}</span>
               {% else %}
               <form method="POST" action="{{ url_for('settings.change_role', user_id=m.id) }}"
                     style="display:inline;">
@@ -48,8 +48,9 @@
                 <select name="role" onchange="this.form.submit()"
                         style="border:1px solid var(--line);border-radius:4px;padding:3px 6px;
                                font-size:12px;background:white;cursor:pointer;">
-                  <option value="member" {{ 'selected' if m.role == 'member' }}>Member</option>
-                  <option value="admin"  {{ 'selected' if m.role == 'admin'  }}>Admin</option>
+                  {% for r in roles.ALL %}
+                  <option value="{{ r }}" {{ 'selected' if m.role == r or (r == roles.SALES and m.role == roles.MEMBER) }}>{{ roles.LABELS[r] }}</option>
+                  {% endfor %}
                 </select>
               </form>
               {% endif %}
@@ -77,6 +78,85 @@
       </table>
     </div>
 
+    <!-- Invite by link -->
+    <div style="background:white;border:1px solid var(--line);border-radius:6px;padding:24px;margin-bottom:24px;">
+      <div style="font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--steel);
+                  font-weight:600;margin-bottom:16px;">Invite by link</div>
+      <form method="POST" action="{{ url_for('settings.invite_link_create') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+          <div class="form-group" style="margin:0;">
+            <label class="form-label">Role</label>
+            <select class="form-control" name="role">
+              {% for r in roles.ALL %}
+                {% if r != roles.ADMIN %}
+                <option value="{{ r }}">{{ roles.LABELS[r] }}</option>
+                {% endif %}
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group" style="margin:0;">
+            <label class="form-label">Valid for (days)</label>
+            <input class="form-control" type="number" name="days" value="7" min="1" max="30">
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Generate link</button>
+        <span style="font-size:11px;color:var(--steel);margin-left:12px;">
+          One link works for one person and expires automatically.
+        </span>
+      </form>
+
+      {% if invites %}
+      <div class="divider" style="margin:20px 0;"></div>
+      <table class="data-table" style="margin:0;">
+        <thead>
+          <tr>
+            <th>Role</th>
+            <th>Link</th>
+            <th>Expires</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for inv in invites %}
+          <tr>
+            <td>{{ roles.LABELS.get(inv.role, inv.role) }}</td>
+            <td style="min-width:240px;">
+              {% if inv.is_active %}
+              <div style="display:flex;gap:6px;align-items:center;">
+                <input class="form-control mono" type="text" readonly
+                       id="invite-link-{{ inv.id }}"
+                       value="{{ url_for('auth.join', token=inv.token, _external=True) }}"
+                       style="font-size:11px;padding:4px 8px;"
+                       onclick="this.select()">
+                <button type="button" class="btn btn-secondary btn-sm"
+                        onclick="copyInviteLink('invite-link-{{ inv.id }}', this)">Copy</button>
+              </div>
+              {% else %}
+                <span class="muted" style="font-size:12px;">—</span>
+              {% endif %}
+            </td>
+            <td class="mono muted" style="font-size:11px;">{{ inv.expires_at.strftime('%d %b %Y') }}</td>
+            <td>
+              <span class="badge {{ 'badge-sent' if inv.is_active else 'badge-lost' }}">{{ inv.status_label }}</span>
+            </td>
+            <td style="text-align:right;">
+              {% if inv.is_active %}
+              <form method="POST" action="{{ url_for('settings.invite_link_revoke', invite_id=inv.id) }}"
+                    style="display:inline;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-secondary btn-sm">Revoke</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+    </div>
+
     <!-- Invite form -->
     <div style="background:white;border:1px solid var(--line);border-radius:6px;padding:24px;">
       <div style="font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--steel);
@@ -100,8 +180,9 @@
           <div class="form-group" style="margin:0;">
             <label class="form-label">Role</label>
             <select class="form-control" name="role">
-              <option value="member">Member</option>
-              <option value="admin">Admin</option>
+              {% for r in roles.ALL %}
+              <option value="{{ r }}" {{ 'selected' if r == roles.SALES }}>{{ roles.LABELS[r] }}</option>
+              {% endfor %}
             </select>
           </div>
         </div>
@@ -114,4 +195,24 @@
 
   </div>
 </div>
+
+<script>
+function copyInviteLink(inputId, btn) {
+  var el = document.getElementById(inputId);
+  if (!el) return;
+  el.select();
+  el.setSelectionRange(0, 99999);
+  var done = function () {
+    var old = btn.textContent;
+    btn.textContent = 'Copied';
+    setTimeout(function () { btn.textContent = old; }, 1500);
+  };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(el.value).then(done);
+  } else {
+    document.execCommand('copy');
+    done();
+  }
+}
+</script>
 {% endblock %}

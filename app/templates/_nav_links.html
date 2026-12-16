@@ -60,48 +60,61 @@
 {% set a_brand    = _ep == 'settings.company' %}
 {% set a_profile  = _ep == 'settings.profile' %}
 
+{% set u = current_user %}
+
+{% if u.can('dashboard') %}
 {{ item('home.index', 'Dashboard', 'dashboard', _bp == 'home') }}
+{% endif %}
+
+{% if u.can('projects') %}
 {{ item('dashboard.index', 'Projects', 'projects', _bp in ('dashboard', 'projects', 'editor', 'quote', 'visualiser', 'model3d')) }}
+{% endif %}
 
-{% call group('Sales', 'sales', a_leads or a_timeline or a_cust or a_quote or a_order or a_pay) %}
+{% if u.can('leads') or u.can('customers') or u.can('quotations') %}
+{% call group('Sales', 'sales', a_leads or a_cust or a_quote) %}
+  {% if u.can('leads') %}
   {{ item('leads.index', 'Leads', 'target', a_leads, true) }}
-  {{ item('leads.timeline_index', 'Timeline', 'clock', a_timeline, true) }}
+  {% endif %}
+  {% if u.can('customers') %}
   {{ item('customers.index', 'Customers', 'user', a_cust, true) }}
+  {% endif %}
+  {% if u.can('quotations') %}
   {{ item('quotation.index', 'Quotations', 'file', a_quote, true) }}
-  {{ item('order.index', 'Orders', 'check', a_order, true) }}
-  {{ item('payment.index', 'Payments', 'wallet', a_pay, true) }}
+  {% endif %}
 {% endcall %}
+{% endif %}
 
-{% call group('Survey & Drawing', 'pin', a_survey or a_design) %}
-  {{ item('survey.index', 'Surveys', 'pin', a_survey, true) }}
-  {{ item('design_approval.index', 'Design Approvals', 'pencil', a_design, true) }}
-{% endcall %}
+{% if u.can('surveys') %}
+{{ item('survey.index', 'Surveys', 'pin', a_survey) }}
+{% endif %}
 
-{% call group('Operations', 'briefcase', a_mfg or a_deliv or a_install) %}
-  {{ item('manufacturing.index', 'Manufacturing', 'briefcase', a_mfg, true) }}
-  {{ item('delivery.index', 'Deliveries', 'truck', a_deliv, true) }}
-  {{ item('installation.index', 'Installations', 'wrench', a_install, true) }}
-{% endcall %}
+{% if u.can('installations') %}
+{{ item('installation.index', 'Installations', 'wrench', a_install) }}
+{% endif %}
 
-{{ item('amc.index', 'AMC & Warranty', 'message', _bp == 'amc') }}
-{{ item('reports.index', 'Reports', 'chart', _bp == 'reports') }}
+{% if u.can('calendar') %}
 {{ item('calendar.index', 'Calendar', 'calendar', _bp == 'calendar') }}
+{% endif %}
 
-{% if current_user.is_admin %}
+{% if u.can('products') or u.can('team') %}
 <div class="nav-divider"></div>
+{% endif %}
 
+{% if u.can('products') %}
 {% call group('Products', 'package', a_prod_set) %}
   {{ item('settings.cad', 'CAD Profiles', 'dot', _ep == 'settings.cad', true) }}
   {{ item('settings.profiles_library', 'Profile Library', 'dot', _ep in ('settings.profiles_library', 'settings.create_profile', 'settings.upload_dxf'), true) }}
   {{ item('settings.profile_systems', 'Profile Systems', 'dot', _ep in ('settings.profile_systems', 'settings.edit_profile_system'), true) }}
   {{ item('settings.glass_library', 'Glass Units', 'dot', _ep in ('settings.glass_library', 'settings.create_glass'), true) }}
 {% endcall %}
+{% endif %}
 
+{% if u.can('team') %}
 {{ item('settings.team', 'Team Setup', 'sales', a_team) }}
 {% endif %}
 
 {% call group('Settings & Support', 'settings', a_brand or a_profile) %}
-  {% if current_user.is_admin %}
+  {% if u.can('branding') %}
   {{ item('settings.company', 'Branding', 'dot', a_brand, true) }}
   {% endif %}
   {{ item('settings.profile', 'My Profile', 'dot', a_profile, true) }}

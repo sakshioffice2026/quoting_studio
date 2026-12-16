@@ -61,9 +61,33 @@ def installed_opening_ids(tenant_id: int, order_id: int) -> set[int]:
     return {r[0] for r in rows}
 
 
-def pending_openings(tenant_id: int, order_id: int) -> list[DeliveryItem]:
-    """Delivered openings not yet assigned to an installation."""
+def pending_openings(tenant_id: int, order_id: int) -> list:
+    """Openings not yet assigned to an installation.
+
+    Direct mode: when the order has no manufacturing job and no delivery,
+    every window of the order's project is ready to install.
+    """
+    from types import SimpleNamespace
+    from ...models.window import Window
+
     taken = installed_opening_ids(tenant_id, order_id)
+
+    has_jobs = ManufacturingJob.query.filter_by(
+        tenant_id=tenant_id, order_id=order_id).first()
+    has_deliveries = Delivery.query.filter_by(
+        tenant_id=tenant_id, order_id=order_id).first()
+
+    if not has_jobs and not has_deliveries:
+        order = Order.query.filter_by(id=order_id, tenant_id=tenant_id).first()
+        if not order:
+            return []
+        windows = (Window.query
+                   .filter_by(project_id=order.project_id)
+                   .order_by(Window.id)
+                   .all())
+        return [SimpleNamespace(id=None, opening_id=w.id, opening=w)
+                for w in windows if w.id not in taken]
+
     return [i for i in delivered_items(tenant_id, order_id) if i.opening_id not in taken]
 
 

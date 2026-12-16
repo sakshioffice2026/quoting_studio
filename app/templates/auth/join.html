@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Join your team — FenestraOne</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/quoting-studio.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/form-validation.css') }}">
+</head>
+<body>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="flash-stack">
+      {% for cat, msg in messages %}
+        <div class="flash flash-{{ cat }}">{{ msg }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+
+<div class="auth-shell">
+  <div class="auth-card" style="max-width:460px;">
+    <div class="auth-logo">FenestraOne</div>
+
+    {% if invalid %}
+
+      <div class="auth-sub">Invite link</div>
+      <h2>This link is not valid</h2>
+      <p style="font-size:13px;color:var(--steel);margin-bottom:22px;">
+        The invite link is expired, already used or revoked. Ask your Admin for a new link.
+      </p>
+      <div class="auth-footer">
+        <a href="{{ url_for('auth.login') }}">Go to sign in</a>
+      </div>
+
+    {% else %}
+
+      <div class="auth-sub">You have been invited</div>
+      <h2>Join {{ company_name }}</h2>
+      <p style="font-size:13px;color:var(--steel);margin-bottom:22px;">
+        You are joining as <strong>{{ role_label }}</strong>.
+      </p>
+
+      <form method="POST" action="{{ url_for('auth.join', token=token) }}" data-validate novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="form-alert" data-form-alert role="alert"></div>
+
+        <div class="form-group">
+          <label class="form-label" for="full_name">Your full name</label>
+          <input class="form-control" type="text" id="full_name" name="full_name"
+                 value="{{ full_name or '' }}"
+                 data-rules="required|minlen:2|maxlen:100|letters" data-label="Your full name"
+                 maxlength="100" autocomplete="name" autofocus required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="email">Work email</label>
+          <input class="form-control" type="email" id="email" name="email"
+                 value="{{ email or '' }}"
+                 data-rules="required|email|maxlen:254" data-label="Work email"
+                 maxlength="254" autocomplete="email" required>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="form-group">
+          <label class="form-label" for="password">Password</label>
+          <input class="form-control" type="password" id="password" name="password"
+                 data-rules="required|strongpass|maxlen:128" data-label="Password" data-toggle-password
+                 maxlength="128" autocomplete="new-password" required>
+          <div class="form-hint">At least 8 characters, with a letter and a number.</div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="confirm_password">Confirm password</label>
+          <input class="form-control" type="password" id="confirm_password" name="confirm_password"
+                 data-rules="required|match:password" data-label="Confirm password"
+                 data-match-msg="Passwords do not match." data-toggle-password
+                 maxlength="128" autocomplete="new-password" required>
+        </div>
+
+        <button type="submit" class="btn btn-primary" data-loading="Joining…"
+                style="width:100%;justify-content:center;">
+          Join team →
+        </button>
+      </form>
+
+      <div class="auth-footer">
+        Already have an account?
+        <a href="{{ url_for('auth.login') }}">Sign in</a>
+      </div>
+
+    {% endif %}
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/form-validation.js') }}"></script>
+</body>
+</html>
