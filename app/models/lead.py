@@ -1,6 +1,7 @@
 from datetime import datetime
 from ..extensions import db
-
+from sqlalchemy import event
+from sqlalchemy.orm.attributes import set_committed_value
 
 class LeadStatus:
     NEW       = 'LEAD-NEW'
@@ -60,7 +61,7 @@ class Lead(db.Model):
     customer_id        = db.Column(db.Integer, db.ForeignKey('customers.id'), nullable=True, index=True)
     project_id         = db.Column(db.Integer, db.ForeignKey('projects.id'), nullable=True, index=True)
     project_type_id    = db.Column(db.Integer, db.ForeignKey('project_types.id'), nullable=True, index=True)
-
+    job_id             = db.Column(db.String(20), unique=True, nullable=True, index=True)
     # raw enquiry capture (kept even after dedup/merge into a Customer)
     source_channel     = db.Column(db.String(30), nullable=False, default=SourceChannel.WEBSITE)
     customer_name      = db.Column(db.String(200), nullable=False)
@@ -134,3 +135,14 @@ class Lead(db.Model):
 
     def __repr__(self):
         return f'<Lead {self.customer_name} {self.status}>'
+
+
+@event.listens_for(Lead, 'after_insert')
+def _set_lead_job_id(mapper, connection, target):
+    job_id = f'JOB-LD{target.id:04d}'
+    connection.execute(
+        Lead.__table__.update()
+        .where(Lead.__table__.c.id == target.id)
+        .values(job_id=job_id)
+    )
+    set_committed_value(target, 'job_id', job_id)

@@ -1,6 +1,7 @@
 from datetime import datetime
 from ..extensions import db
-
+from sqlalchemy import event
+from sqlalchemy.orm.attributes import set_committed_value
 
 class ProjectStatus:
     DRAFT = 'draft'
@@ -19,7 +20,7 @@ class ProjectStatus:
 
 class Project(db.Model):
     __tablename__ = 'projects'
-
+    job_id        = db.Column(db.String(20), unique=True, nullable=True, index=True)
     id            = db.Column(db.Integer, primary_key=True)
     tenant_id     = db.Column(db.Integer, db.ForeignKey('tenants.id'), nullable=False, index=True)
     created_by    = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
@@ -74,3 +75,14 @@ class Project(db.Model):
 
     def __repr__(self):
         return f'<Project {self.customer_name}>'
+
+
+@event.listens_for(Project, 'after_insert')
+def _set_project_job_id(mapper, connection, target):
+    job_id = target.job_id or f'JOB-PR{target.id:04d}'
+    connection.execute(
+        Project.__table__.update()
+        .where(Project.__table__.c.id == target.id)
+        .values(job_id=job_id)
+    )
+    set_committed_value(target, 'job_id', job_id)

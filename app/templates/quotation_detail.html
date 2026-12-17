@@ -273,6 +273,354 @@
     </div>
     {% endif %}
 
+    {# =================== 4a. ATTACHMENTS =================== #}
+    <style>
+      .qa-row { display:flex; gap:12px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line, #E5E7EB); flex-wrap:wrap; }
+      .qa-row:last-child { border-bottom:0; }
+      .qa-thumb { width:56px; height:56px; flex:0 0 56px; border:1px solid var(--line, #E5E7EB); border-radius:6px; background:#F5F3EE; display:flex; align-items:center; justify-content:center; overflow:hidden; font-size:11px; font-weight:700; text-decoration:none; color:inherit; }
+      .qa-thumb img { width:100%; height:100%; object-fit:cover; }
+      .qa-info { flex:1; min-width:200px; }
+      .qa-name { font-size:13px; font-weight:600; word-break:break-word; }
+      .qa-meta { font-size:11px; color:var(--muted, #6B7280); }
+      .qa-actions { display:flex; gap:6px; }
+      .qa-error { color:var(--error, #B91C1C); font-size:13px; margin:6px 0; }
+      .qa-overlay { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:1000; display:none; align-items:center; justify-content:center; padding:16px; }
+      .qa-overlay.open { display:flex; }
+      .qa-modal { background:#fff; width:100%; max-width:860px; max-height:90vh; display:flex; flex-direction:column; border-radius:10px; overflow:hidden; }
+      .qa-modal-head, .qa-modal-foot { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 16px; flex-wrap:wrap; }
+      .qa-modal-head { border-bottom:1px solid var(--line, #E5E7EB); }
+      .qa-modal-foot { border-top:1px solid var(--line, #E5E7EB); }
+      .qa-modal-body { overflow:auto; padding:8px 16px; flex:1; min-height:120px; }
+      .qa-group-title { font-size:12px; font-weight:700; text-transform:uppercase; color:var(--muted, #6B7280); margin:12px 0 6px; }
+      .qa-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:8px; }
+      .qa-pick { display:flex; gap:10px; align-items:center; border:1px solid var(--line, #E5E7EB); border-radius:8px; padding:8px; cursor:pointer; margin:0; }
+    </style>
+
+    <div class="ui-card" id="qa-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+        <div class="ui-card-title">Attachments <span class="qa-meta" id="qa-count"></span></div>
+        <button type="button" class="btn btn-secondary btn-sm" id="qa-open" style="display:none;">+ Add files</button>
+      </div>
+      <p class="muted" style="margin:6px 0;" id="qa-note"></p>
+      <div class="qa-error" id="qa-error" role="alert"></div>
+      <div id="qa-list"><p class="muted">Loading…</p></div>
+    </div>
+
+    <div class="qa-overlay" id="qa-overlay">
+      <div class="qa-modal" role="dialog" aria-modal="true" aria-labelledby="qa-title">
+        <div class="qa-modal-head">
+          <strong id="qa-title">Attach project files</strong>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <select class="form-control" id="qa-unit" aria-label="Filter by unit" style="min-width:160px;"></select>
+            <button type="button" class="btn btn-secondary btn-sm" data-qa-close>✕</button>
+          </div>
+        </div>
+        <div class="qa-modal-body" id="qa-files"></div>
+        <div class="qa-modal-foot">
+          <span class="qa-meta" id="qa-picked"></span>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-secondary btn-sm" data-qa-close>Cancel</button>
+            <button type="button" class="btn btn-primary btn-sm" id="qa-attach" disabled>Attach selected</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+    (function () {
+      var BASE = {{ url_for('quotation.attachments_list', quotation_id=quotation.id)|tojson }};
+      var CSRF = {{ csrf_token()|tojson }};
+      var GROUPS = [['image', 'Images'], ['visual', 'Visuals'], ['document', 'Documents']];
+      var NO_UNIT = '__none__';
+
+      var state = null;
+      var picked = [];
+      var queue = Promise.resolve();
+
+      function $(id) { return document.getElementById(id); }
+
+      function el(tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined) n.textContent = text;
+        return n;
+      }
+
+      function button(label, onClick, disabled) {
+        var b = el('button', 'btn btn-secondary btn-sm', label);
+        b.type = 'button';
+        b.disabled = !!disabled;
+        b.addEventListener('click', onClick);
+        return b;
+      }
+
+      function showError(msg) { $('qa-error').textContent = msg || ''; }
+
+      function sizeText(bytes) {
+        if (!bytes) return '';
+        return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB'
+                                : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+      }
+
+      function api(path, body) {
+        var opts = { credentials: 'same-origin', headers: { 'Accept': 'application/json' } };
+        if (body !== undefined) {
+          opts.method = 'POST';
+          opts.headers['Content-Type'] = 'application/json';
+          opts.headers['X-CSRFToken'] = CSRF;
+          opts.body = JSON.stringify(body);
+        }
+        return fetch(BASE + path, opts).then(function (res) {
+          return res.json().catch(function () { return null; }).then(function (data) {
+            if (!res.ok || !data) {
+              throw new Error((data && data.error) || 'Request failed. Please reload the page.');
+            }
+            return data;
+          });
+        });
+      }
+
+      // Changes run one at a time, in the order they were made.
+      function run(task) {
+        queue = queue.then(function () {
+          showError('');
+          return task();
+        }).catch(function (err) {
+          showError(err.message);
+          return api('').then(function (data) { state = data; render(); }).catch(function () {});
+        });
+        return queue;
+      }
+
+      function change(path, body) {
+        return run(function () {
+          return api(path, body).then(function (data) { state = data; render(); });
+        });
+      }
+
+      function thumb(item) {
+        var link = el('a', 'qa-thumb');
+        link.href = item.preview_url;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.title = 'Open';
+        if (item.is_image) {
+          var img = el('img');
+          img.src = item.preview_url;
+          img.alt = item.filename;
+          img.loading = 'lazy';
+          link.appendChild(img);
+        } else {
+          link.textContent = item.ext.toUpperCase();
+        }
+        return link;
+      }
+
+      function move(id, step) {
+        run(function () {
+          var ids = state.attachments.map(function (a) { return a.id; });
+          var from = ids.indexOf(id);
+          var to = from + step;
+          if (from < 0 || to < 0 || to >= ids.length) return Promise.resolve();
+          ids.splice(from, 1);
+          ids.splice(to, 0, id);
+          return api('/reorder', { ids: ids }).then(function (data) { state = data; render(); });
+        });
+      }
+
+      function render() {
+        var list = $('qa-list');
+        var items = state.attachments;
+        list.textContent = '';
+        $('qa-count').textContent = '(' + items.length + ' / ' + state.max + ')';
+        $('qa-note').textContent = state.editable
+          ? 'Images are embedded in the customer documents. PDFs are listed as links.'
+          : 'Attachments are read-only for this quotation.';
+        $('qa-open').style.display = state.editable ? '' : 'none';
+        $('qa-open').disabled = items.length >= state.max;
+
+        if (!items.length) {
+          list.appendChild(el('p', 'muted', 'No files attached.'));
+          return;
+        }
+
+        items.forEach(function (a, index) {
+          var row = el('div', 'qa-row');
+          row.appendChild(thumb(a));
+
+          var info = el('div', 'qa-info');
+          info.appendChild(el('div', 'qa-name', a.filename));
+          info.appendChild(el('div', 'qa-meta',
+            [a.mode === 'embed' ? 'Embedded' : 'Linked', sizeText(a.size_bytes)]
+              .filter(Boolean).join(' · ')));
+
+          if (state.editable) {
+            var input = el('input', 'form-control');
+            input.type = 'text';
+            input.maxLength = 200;
+            input.placeholder = 'Caption';
+            input.value = a.caption || '';
+            input.style.marginTop = '4px';
+            input.addEventListener('change', function () {
+              var value = input.value;
+              run(function () {
+                return api('/' + a.id + '/caption', { caption: value }).then(function (data) {
+                  state = data;
+                });
+              });
+            });
+            input.addEventListener('keydown', function (e) {
+              if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+            });
+            info.appendChild(input);
+          } else if (a.caption) {
+            info.appendChild(el('div', '', a.caption));
+          }
+          row.appendChild(info);
+
+          if (state.editable) {
+            var actions = el('div', 'qa-actions');
+            actions.appendChild(button('↑', function () { move(a.id, -1); }, index === 0));
+            actions.appendChild(button('↓', function () { move(a.id, 1); }, index === items.length - 1));
+            actions.appendChild(button('Remove', function () {
+              if (confirm('Remove this attachment?')) change('/' + a.id + '/remove', {});
+            }));
+            row.appendChild(actions);
+          }
+          list.appendChild(row);
+        });
+      }
+
+      function room() { return state.max - state.attachments.length; }
+
+      function updatePicked() {
+        $('qa-picked').textContent = picked.length + ' selected · ' + room() + ' slot(s) free';
+        $('qa-attach').disabled = !picked.length;
+      }
+
+      function fillUnits() {
+        var select = $('qa-unit');
+        var units = [];
+        var hasNoUnit = false;
+        state.files.forEach(function (f) {
+          if (!f.unit) hasNoUnit = true;
+          else if (units.indexOf(f.unit) === -1) units.push(f.unit);
+        });
+        select.textContent = '';
+        select.appendChild(new Option('All units', ''));
+        units.sort().forEach(function (u) { select.appendChild(new Option(u, u)); });
+        if (hasNoUnit) select.appendChild(new Option('Project (no unit)', NO_UNIT));
+      }
+
+      function renderFiles() {
+        var box = $('qa-files');
+        var unit = $('qa-unit').value;
+        box.textContent = '';
+
+        var files = state.files.filter(function (f) {
+          if (!unit) return true;
+          if (unit === NO_UNIT) return !f.unit;
+          return f.unit === unit;
+        });
+
+        GROUPS.forEach(function (group) {
+          var inGroup = files.filter(function (f) { return f.category === group[0]; });
+          if (!inGroup.length) return;
+          box.appendChild(el('div', 'qa-group-title', group[1]));
+          var grid = el('div', 'qa-grid');
+
+          inGroup.forEach(function (f) {
+            var card = el('label', 'qa-pick');
+            var check = el('input');
+            check.type = 'checkbox';
+            check.checked = f.attached || picked.indexOf(f.id) !== -1;
+            check.disabled = f.attached;
+            check.addEventListener('change', function () {
+              if (check.checked) {
+                if (picked.length >= room()) {
+                  check.checked = false;
+                  return;
+                }
+                picked.push(f.id);
+              } else {
+                picked = picked.filter(function (id) { return id !== f.id; });
+              }
+              updatePicked();
+            });
+            card.appendChild(check);
+            card.appendChild(thumb(f));
+
+            var info = el('div', 'qa-info');
+            info.style.minWidth = '0';
+            info.appendChild(el('div', 'qa-name', f.filename));
+            info.appendChild(el('div', 'qa-meta',
+              [f.unit, sizeText(f.size_bytes), f.attached ? 'Attached' : '']
+                .filter(Boolean).join(' · ')));
+            card.appendChild(info);
+            grid.appendChild(card);
+          });
+          box.appendChild(grid);
+        });
+
+        if (!box.childNodes.length) {
+          box.appendChild(el('p', 'muted', 'No attachable files (images, renders, snapshots or PDFs).'));
+        }
+      }
+
+      function closePicker() { $('qa-overlay').classList.remove('open'); }
+
+      $('qa-open').addEventListener('click', function () {
+        run(function () {
+          return api('').then(function (data) {
+            state = data;
+            picked = [];
+            render();
+            if (!state.editable) return;
+            fillUnits();
+            renderFiles();
+            updatePicked();
+            $('qa-overlay').classList.add('open');
+          });
+        });
+      });
+
+      $('qa-attach').addEventListener('click', function () {
+        var ids = picked.slice();
+        picked = [];
+        closePicker();
+        run(function () {
+          return ids.reduce(function (chain, id) {
+            return chain.then(function () {
+              return api('/add', { project_file_id: id }).then(function (data) {
+                state = data;
+                render();
+              });
+            });
+          }, Promise.resolve());
+        });
+      });
+
+      $('qa-unit').addEventListener('change', renderFiles);
+      Array.prototype.forEach.call(document.querySelectorAll('[data-qa-close]'), function (b) {
+        b.addEventListener('click', closePicker);
+      });
+      $('qa-overlay').addEventListener('click', function (e) {
+        if (e.target === this) closePicker();
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') closePicker();
+      });
+
+      api('').then(function (data) {
+        state = data;
+        render();
+      }).catch(function (err) {
+        $('qa-list').textContent = '';
+        showError(err.message);
+      });
+    })();
+    </script>
+
     {# =================== 4b. EDIT QUOTATION =================== #}
     {% if quotation.is_editable %}
     <div class="ui-card" id="edit-quotation">
