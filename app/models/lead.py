@@ -2,7 +2,9 @@ from datetime import datetime
 from ..extensions import db
 from sqlalchemy import event, inspect
 from sqlalchemy.orm.attributes import set_committed_value
-
+from flask import has_request_context
+from flask_login import current_user
+from .interaction import Interaction
 class LeadStatus:
     NEW       = 'LEAD-NEW'
     ASSIGNED  = 'LEAD-ASSIGNED'
@@ -177,3 +179,27 @@ def _lock_lead_job_id(mapper, connection, target):
     )
     if old_fup == FollowUpStatus.QUALIFIED:
         raise ValueError('Job ID is locked after the lead is Qualified')
+    
+
+@event.listens_for(Lead, 'after_update')
+def _log_lead_status_change(mapper, connection, target):
+    """Record every status change against the lead (PRD p10)."""
+    history = inspect(target).attrs.status.history
+    if not history.has_changes() or not history.deleted:
+        return
+    old, new = history.deleted[0], target.status
+    if old == new:
+        return
+    user_id = None
+    if has_request_context() and current_user.is_authenticated:
+        user_id = current_user.id
+    connection.execute(
+        Interaction.__table__.insert().values(
+            tenant_id=target.tenant_id,
+            lead_id=target.id,
+            created_by=user_id,
+            interaction_type='status_change',
+            notes=f'Status changed from {LeadStatus.LABELS.get(old, old)} '
+                  f'to {LeadStatus.LABELS.get(new, new)}',
+        )
+    )

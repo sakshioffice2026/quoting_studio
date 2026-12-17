@@ -187,6 +187,7 @@ def new():
                 source_channel=request.form.get('source_channel') or 'website',
                 project_city=request.form.get('project_city') or None,
                 product_interest=request.form.get('product_interest') or None,
+                property_type=request.form.get('property_type') or None,
             )
             flash(f'Lead captured ({lead.status_label}).', 'success')
             return redirect(url_for('leads.detail', lead_id=lead.id))

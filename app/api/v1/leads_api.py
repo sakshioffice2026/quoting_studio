@@ -113,7 +113,7 @@ def create_lead():
             source_channel=data.get('source_channel', 'website'),
             project_city=data.get('project_city'),
             project_address=data.get('project_address'),
-            product_interest=data.get('product_interest'),
+            property_type=data.get('property_type'),
             approx_quantity=data.get('approx_quantity'),
             budget_band=data.get('budget_band'),
         )
