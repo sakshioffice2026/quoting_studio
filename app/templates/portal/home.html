@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Customer portal — FenestraOne</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/quoting-studio.css') }}">
+</head>
+<body>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="flash-stack">
+      {% for cat, msg in messages %}
+        <div class="flash flash-{{ cat }}">{{ msg }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+
+<div class="auth-shell">
+  <div class="auth-card">
+    <div class="auth-logo">FenestraOne</div>
+    <div class="auth-sub">Customer portal</div>
+
+    <h2>Welcome, {{ current_user.full_name }}</h2>
+    <p style="font-size:13px;color:#566;">You are signed in as {{ current_user.email }}.</p>
+
+    <form method="POST" action="{{ url_for('customer_auth.logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;">
+        Log out
+      </button>
+    </form>
+  </div>
+</div>
+
+</body>
+</html>

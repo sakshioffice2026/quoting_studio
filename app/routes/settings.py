@@ -58,6 +58,7 @@ def company():
             address      = request.form.get('address', '').strip()
             phone        = request.form.get('phone', '').strip()
             quote_terms  = request.form.get('quote_terms', '').strip()
+            mail_sender_email = request.form.get('mail_sender_email', '').strip()
 
             if not name:
                 flash('Company name is required.', 'error')
@@ -74,6 +75,7 @@ def company():
             tenant.address       = address or None
             tenant.phone         = phone or None
             tenant.quote_terms   = quote_terms or None
+            tenant.mail_sender_email = mail_sender_email or None
             db.session.commit()
             current_app.logger.info('Tenant settings updated: id=%d', tenant.id)
             flash('Company settings saved.', 'success')

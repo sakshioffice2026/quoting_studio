@@ -12,7 +12,7 @@ Rules
 """
 from flask import request, redirect, url_for, flash, jsonify
 from flask_login import current_user
-
+from .models.user import UserRole
 # Blueprints that must never be blocked here.
 PASS = {
     'auth', 'public_share', 'public_scene', 'share',
@@ -78,6 +78,8 @@ def _wants_json():
 def _deny():
     if _wants_json():
         return jsonify({'error': 'You do not have access to this section.'}), 403
+    if current_user.is_authenticated and current_user.role == UserRole.CUSTOMER:
+        return redirect(url_for('customer_auth.home'))
     flash('You do not have access to that section.', 'error')
     return redirect(url_for('home.index'))
 
@@ -90,6 +92,8 @@ def enforce_role_access():
     if not bp or bp in PASS:
         return None
 
+    if current_user.role == UserRole.CUSTOMER and bp != 'customer_auth':
+        return _deny()
     sections = SECTIONS.get(bp)
     if sections is not None:
         if any(current_user.can(s) for s in sections):

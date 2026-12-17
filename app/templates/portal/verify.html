@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Enter login code — FenestraOne</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/quoting-studio.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/form-validation.css') }}">
+</head>
+<body>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="flash-stack">
+      {% for cat, msg in messages %}
+        <div class="flash flash-{{ cat }}">{{ msg }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+
+<div class="auth-shell">
+  <div class="auth-card">
+    <div class="auth-logo">FenestraOne</div>
+    <div class="auth-sub">Customer portal</div>
+
+    <h2>Enter login code</h2>
+    <p style="font-size:13px;color:#566;">We sent a 6-digit code to {{ email }}. It is valid for 30 minutes.</p>
+
+    <form method="POST" action="{{ url_for('customer_auth.verify') }}" data-validate novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="form-alert" data-form-alert role="alert"></div>
+
+      <div class="form-group">
+        <label class="form-label" for="code">Login code</label>
+        <input class="form-control" type="text" id="code" name="code"
+               inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+               data-rules="required" data-label="Login code"
+               autocomplete="one-time-code" autofocus required>
+      </div>
+
+      <button type="submit" class="btn btn-primary" data-loading="Verifying…"
+              style="width:100%;justify-content:center;">
+        Sign in
+      </button>
+    </form>
+
+    <form method="POST" action="{{ url_for('customer_auth.resend') }}" style="margin-top:12px;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn" style="width:100%;justify-content:center;">
+        Resend code
+      </button>
+    </form>
+
+    <div class="auth-footer">
+      <a href="{{ url_for('customer_auth.login') }}">Use a different email</a>
+    </div>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/form-validation.js') }}"></script>
+</body>
+</html>

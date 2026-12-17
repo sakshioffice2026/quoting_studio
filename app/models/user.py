@@ -61,7 +61,7 @@ class User(UserMixin, db.Model):
     id            = db.Column(db.Integer, primary_key=True)
     tenant_id     = db.Column(db.Integer, db.ForeignKey('tenants.id'), nullable=False, index=True)
     email         = db.Column(db.String(200), unique=True, nullable=False, index=True)
-    password_hash = db.Column(db.String(256), nullable=False)
+    password_hash = db.Column(db.String(256), nullable=True)
     full_name     = db.Column(db.String(150), nullable=False)
     role          = db.Column(db.String(20), default=UserRole.MEMBER, nullable=False)
     is_active     = db.Column(db.Boolean, default=True, nullable=False)
@@ -79,6 +79,8 @@ class User(UserMixin, db.Model):
         self.password_hash = generate_password_hash(password)
 
     def check_password(self, password: str) -> bool:
+        if not self.password_hash:
+            return False
         return check_password_hash(self.password_hash, password)
 
     @property

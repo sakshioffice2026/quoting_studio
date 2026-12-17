@@ -37,6 +37,10 @@
           <textarea class="form-control" name="quote_terms" rows="4">{{ tenant.quote_terms or '' }}</textarea>
         </div>
         <div class="form-group">
+          <label class="form-label">Sender email</label>
+          <input class="form-control" type="email" name="mail_sender_email" maxlength="200" value="{{ tenant.mail_sender_email or '' }}">
+        </div>
+        <div class="form-group">
           <label class="form-label">Brand colour
             <span style="font-size:10px;font-weight:400;color:var(--steel);">— used on quotes</span>
           </label>

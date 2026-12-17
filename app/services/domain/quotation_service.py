@@ -372,7 +372,22 @@ def approve_discount(tenant_id: int, quotation_id: int, approved_by: int) -> Quo
 # ------------------------------------------------------------------ #
 #  Send to customer  →  QUOTE-SENT
 # ------------------------------------------------------------------ #
-
+def _ensure_customer_account(q: Quotation) -> None:
+    from ...models.lead import Lead
+    from ...models.user import User, UserRole
+    lead = Lead.query.filter_by(tenant_id=q.tenant_id, project_id=q.project_id).first()
+    if not lead or not lead.email:
+        return
+    email = lead.email.strip().lower()
+    if User.query.filter(db.func.lower(User.email) == email).first():
+        return
+    db.session.add(User(
+        tenant_id=q.tenant_id,
+        email=email,
+        full_name=lead.customer_name,
+        role=UserRole.CUSTOMER,
+        password_hash=None,
+    ))
 def send_to_customer(tenant_id: int, quotation_id: int, sent_by: int) -> Quotation:
     q = get_quotation(tenant_id, quotation_id)
     if not q:
@@ -386,6 +401,7 @@ def send_to_customer(tenant_id: int, quotation_id: int, sent_by: int) -> Quotati
     q.sent_by     = sent_by
     q.sent_at     = now
     q.updated_at  = now
+    _ensure_customer_account(q)
     db.session.commit()
     return q
 

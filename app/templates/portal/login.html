@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Customer sign in — FenestraOne</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/quoting-studio.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/form-validation.css') }}">
+</head>
+<body>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="flash-stack">
+      {% for cat, msg in messages %}
+        <div class="flash flash-{{ cat }}">{{ msg }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+
+<div class="auth-shell">
+  <div class="auth-card">
+    <div class="auth-logo">FenestraOne</div>
+    <div class="auth-sub">Customer portal</div>
+
+    <h2>Sign in</h2>
+
+    <form method="POST" action="{{ url_for('customer_auth.login') }}" data-validate novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="form-alert" data-form-alert role="alert"></div>
+
+      <div class="form-group">
+        <label class="form-label" for="email">Email address</label>
+        <input class="form-control" type="email" id="email" name="email"
+               value="{{ request.form.get('email', '') }}"
+               data-rules="required|email|maxlen:254" data-label="Email address"
+               maxlength="254" autocomplete="email" autofocus required>
+      </div>
+
+      <button type="submit" class="btn btn-primary" data-loading="Sending code…"
+              style="width:100%;justify-content:center;">
+        Send login code
+      </button>
+    </form>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/form-validation.js') }}"></script>
+</body>
+</html>

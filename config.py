@@ -19,7 +19,7 @@ class Config:
     MAX_CONTENT_LENGTH = 16 * 1024 * 1024   # 16 MB
     PERMANENT_SESSION_LIFETIME = timedelta(days=30)
     WTF_CSRF_ENABLED = True
-
+    RESEND_API_KEY = os.environ.get('RESEND_API_KEY')
 
 class DevelopmentConfig(Config):
     DEBUG = True

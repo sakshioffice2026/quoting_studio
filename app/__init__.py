@@ -45,7 +45,7 @@ def create_app(config_name=None):
             Warranty, AmcContract, ServiceTicket,
             ProjectType, TemplateQuestion, TemplateResponse, TemplateUpload,
         )
-
+    from .routes.customer_auth import customer_auth_bp
     from .routes.auth import auth_bp
     from .routes.customers import customers_bp
     from .routes.leads import leads_bp
@@ -78,6 +78,7 @@ def create_app(config_name=None):
     from .routes.public_share import public_share_bp
     from .api.v1 import api_v1_bp
 
+    app.register_blueprint(customer_auth_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(customers_bp)
     app.register_blueprint(leads_bp)
