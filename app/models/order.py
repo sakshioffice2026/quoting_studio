@@ -1,5 +1,6 @@
 from datetime import datetime, date
 from ..extensions import db
+from sqlalchemy import event
 
 
 class OrderStatus:
@@ -30,6 +31,7 @@ class Order(db.Model):
     id                    = db.Column(db.Integer, primary_key=True)
     tenant_id             = db.Column(db.Integer, db.ForeignKey('tenants.id'),     nullable=False, index=True)
     project_id            = db.Column(db.Integer, db.ForeignKey('projects.id'),    nullable=False, index=True)
+    job_id                = db.Column(db.String(20), nullable=True, index=True)
     quotation_id          = db.Column(db.Integer, db.ForeignKey('quotations.id'),  nullable=False, index=True)
 
     order_number          = db.Column(db.String(40), unique=True, nullable=False)
@@ -144,3 +146,14 @@ class Order(db.Model):
 
     def __repr__(self):
         return f'<Order {self.order_number} {self.status}>'
+
+
+@event.listens_for(Order, 'before_insert')
+def _set_order_job_id(mapper, connection, target):
+    if target.job_id:
+        return
+    row = connection.execute(
+        db.text('SELECT job_id FROM projects WHERE id = :pid'),
+        {'pid': target.project_id},
+    ).fetchone()
+    target.job_id = row[0] if row else None

@@ -16,6 +16,7 @@ class UserRole:
     SERVICE      = 'service'
     VENDOR       = 'vendor'
     MEMBER       = 'member'   # legacy value, treated as Sales
+    CUSTOMER     = 'customer'  # PRD p.6 third role; separate portal login, not in ALL
 
     ALL = (ADMIN, SALES, ENGINEER, SURVEYOR, MANUFACTURER,
            LOGISTICS, INSTALLER, ACCOUNTS, SERVICE, VENDOR)
@@ -32,6 +33,7 @@ class UserRole:
         SERVICE:      'Service / AMC',
         VENDOR:       'Vendor',
         MEMBER:       'Sales Person',
+        CUSTOMER:     'Customer',
     }
 
     _SALES = frozenset({
@@ -50,6 +52,7 @@ class UserRole:
         ACCOUNTS:     frozenset({'dashboard', 'payments', 'quotations'}),
         SERVICE:      frozenset({'dashboard', 'amc', 'calendar'}),
         VENDOR:       frozenset({'dashboard'}),
+        CUSTOMER:     frozenset(),
     }
 
 class User(UserMixin, db.Model):

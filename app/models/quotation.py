@@ -1,5 +1,6 @@
 from datetime import datetime, date, timedelta
 from ..extensions import db
+from sqlalchemy import event
 
 
 class QuotationStatus:
@@ -40,6 +41,7 @@ class Quotation(db.Model):
     id                   = db.Column(db.Integer, primary_key=True)
     tenant_id            = db.Column(db.Integer, db.ForeignKey('tenants.id'),          nullable=False, index=True)
     project_id           = db.Column(db.Integer, db.ForeignKey('projects.id'),         nullable=False, index=True)
+    job_id               = db.Column(db.String(20), nullable=True, index=True)
     design_approval_id   = db.Column(db.Integer, db.ForeignKey('design_approvals.id'), nullable=True,  index=True)
     currency_code        = db.Column(db.String(3), nullable=False, default='INR')
 
@@ -245,3 +247,14 @@ class Quotation(db.Model):
 
     def __repr__(self):
         return f'<Quotation {self.quotation_number} v{self.quotation_version} {self.status}>'
+
+
+@event.listens_for(Quotation, 'before_insert')
+def _set_quotation_job_id(mapper, connection, target):
+    if target.job_id:
+        return
+    row = connection.execute(
+        db.text('SELECT job_id FROM projects WHERE id = :pid'),
+        {'pid': target.project_id},
+    ).fetchone()
+    target.job_id = row[0] if row else None

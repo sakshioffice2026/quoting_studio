@@ -1,5 +1,6 @@
 from datetime import datetime, date
 from ..extensions import db
+from sqlalchemy import event
 
 
 class InstallationStatus:
@@ -104,6 +105,7 @@ class Installation(db.Model):
     id                   = db.Column(db.Integer, primary_key=True)
     tenant_id            = db.Column(db.Integer, db.ForeignKey('tenants.id'), nullable=False, index=True)
     order_id             = db.Column(db.Integer, db.ForeignKey('orders.id'), nullable=False, index=True)
+    job_id               = db.Column(db.String(20), nullable=True, index=True)
 
     install_number       = db.Column(db.String(40), unique=True, nullable=False)
 
@@ -206,3 +208,18 @@ class Installation(db.Model):
 
     def __repr__(self):
         return f'<Installation {self.install_number} {self.status}>'
+
+
+@event.listens_for(Installation, 'before_insert')
+def _set_installation_job_id(mapper, connection, target):
+    if target.job_id:
+        return
+    row = connection.execute(
+        db.text(
+            'SELECT p.job_id FROM orders o '
+            'JOIN projects p ON p.id = o.project_id '
+            'WHERE o.id = :oid'
+        ),
+        {'oid': target.order_id},
+    ).fetchone()
+    target.job_id = row[0] if row else None

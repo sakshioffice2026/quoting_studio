@@ -55,6 +55,9 @@ def company():
             currency_code = request.form.get(
                 'currency_code', tenant.currency_code or 'INR'
             ).strip().upper()
+            address      = request.form.get('address', '').strip()
+            phone        = request.form.get('phone', '').strip()
+            quote_terms  = request.form.get('quote_terms', '').strip()
 
             if not name:
                 flash('Company name is required.', 'error')
@@ -68,6 +71,9 @@ def company():
             tenant.contact_email = email or tenant.contact_email
             tenant.brand_colour  = colour if colour.startswith('#') else tenant.brand_colour
             tenant.currency_code = currency_code
+            tenant.address       = address or None
+            tenant.phone         = phone or None
+            tenant.quote_terms   = quote_terms or None
             db.session.commit()
             current_app.logger.info('Tenant settings updated: id=%d', tenant.id)
             flash('Company settings saved.', 'success')

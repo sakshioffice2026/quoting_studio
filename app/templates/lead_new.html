@@ -15,9 +15,7 @@
     {% set _src = request.form.get('source_channel', 'website') %}
     {% set _int = request.form.get('product_interest', '') %}
 
-    <form method="POST" style="max-width:520px;" data-validate novalidate
-          data-require-one="phone,email"
-          data-require-one-msg="Enter a phone number or an email address.">
+    <form method="POST" style="max-width:520px;" data-validate novalidate>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
       <div class="form-alert" data-form-alert role="alert"></div>
@@ -42,16 +40,16 @@
         <label class="form-label" for="phone">Phone</label>
         <input class="form-control" type="tel" id="phone" name="phone"
                value="{{ request.form.get('phone', '') }}"
-               data-rules="phone|maxlen:20" data-label="Phone"
-               placeholder="+91 98765 43210" maxlength="20" inputmode="tel" autocomplete="off">
+               data-rules="required|phone|maxlen:20" data-label="Phone"
+               placeholder="+91 98765 43210" maxlength="20" inputmode="tel" autocomplete="off" required>
       </div>
 
       <div class="form-group">
         <label class="form-label" for="email">Email</label>
         <input class="form-control" type="email" id="email" name="email"
                value="{{ request.form.get('email', '') }}"
-               data-rules="email|maxlen:254" data-label="Email"
-               maxlength="254" autocomplete="off">
+               data-rules="required|email|maxlen:254" data-label="Email"
+               maxlength="254" autocomplete="off" required>
       </div>
 
       {% set _ptype = request.form.get('property_type', '') %}
