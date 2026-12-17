@@ -372,15 +372,16 @@ def approve_discount(tenant_id: int, quotation_id: int, approved_by: int) -> Quo
 # ------------------------------------------------------------------ #
 #  Send to customer  →  QUOTE-SENT
 # ------------------------------------------------------------------ #
-def _ensure_customer_account(q: Quotation) -> None:
+def _ensure_customer_account(q: Quotation):
     from ...models.lead import Lead
     from ...models.user import User, UserRole
     lead = Lead.query.filter_by(tenant_id=q.tenant_id, project_id=q.project_id).first()
     if not lead or not lead.email:
-        return
+        return None
     email = lead.email.strip().lower()
-    if User.query.filter(db.func.lower(User.email) == email).first():
-        return
+    user = User.query.filter(db.func.lower(User.email) == email).first()
+    if user:
+        return email if user.role == UserRole.CUSTOMER else None
     db.session.add(User(
         tenant_id=q.tenant_id,
         email=email,
@@ -388,6 +389,22 @@ def _ensure_customer_account(q: Quotation) -> None:
         role=UserRole.CUSTOMER,
         password_hash=None,
     ))
+    return email
+
+
+def _send_quote_email(q: Quotation, to_email: str) -> None:
+    from flask import url_for
+    from ...models.tenant import Tenant
+    from .email_service import send_email
+    tenant = db.session.get(Tenant, q.tenant_id)
+    link = url_for('customer_auth.login', _external=True)
+    send_email(
+        tenant,
+        to_email,
+        'Your FenestraOne quote is ready',
+        f'<p>Your quote {q.quotation_number} is ready.</p>'
+        f'<p>Log in to view and approve it: <a href="{link}">{link}</a></p>',
+    )
 def send_to_customer(tenant_id: int, quotation_id: int, sent_by: int) -> Quotation:
     q = get_quotation(tenant_id, quotation_id)
     if not q:
@@ -401,8 +418,14 @@ def send_to_customer(tenant_id: int, quotation_id: int, sent_by: int) -> Quotati
     q.sent_by     = sent_by
     q.sent_at     = now
     q.updated_at  = now
-    _ensure_customer_account(q)
-    db.session.commit()
+    customer_email = _ensure_customer_account(q)
+    try:
+        if customer_email:
+            _send_quote_email(q, customer_email)
+        db.session.commit()
+    except Exception as exc:
+        db.session.rollback()
+        raise ValueError(f'Quotation not sent, email failed: {exc}')
     return q
 
 
