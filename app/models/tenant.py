@@ -14,6 +14,7 @@ class Tenant(db.Model):
     address       = db.Column(db.String(500), nullable=True)
     phone         = db.Column(db.String(30), nullable=True)
     quote_terms   = db.Column(db.Text, nullable=True)
+    mail_sender_email = db.Column(db.String(200), nullable=True)
     brand_colour  = db.Column(db.String(7), default='#C97B3D')
     currency_code = db.Column(db.String(3), nullable=False, default='INR')
     is_active     = db.Column(db.Boolean, default=True, nullable=False)
