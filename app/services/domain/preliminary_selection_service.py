@@ -33,7 +33,9 @@ def _get_or_create_project_for_lead(tenant_id: int, lead, created_by: int) -> Pr
         project_name=lead.project_name or None,
         address=lead.project_address,
         status=ProjectStatus.DRAFT,
+        job_id=lead.job_id,
     )
+
     db.session.add(project)
     db.session.flush()
 

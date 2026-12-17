@@ -38,7 +38,7 @@ def find_open_duplicate(tenant_id: int, phone: str | None, email: str | None,
         Lead.query
         .filter(
             Lead.tenant_id == tenant_id,
-            Lead.status.notin_(['LEAD-DUPLICATE', 'LEAD-INVALID']),
+            Lead.status.notin_(['LEAD-DUPLICATE', 'LEAD-INVALID', 'LEAD-DISQUALIFIED']),
             db.or_(Lead.follow_up_status.is_(None),
                    Lead.follow_up_status != 'FUP-LOST'),
             db.or_(*contact),

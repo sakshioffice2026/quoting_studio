@@ -1,6 +1,6 @@
 from datetime import datetime
 from ..extensions import db
-from sqlalchemy import event
+from sqlalchemy import event, inspect
 from sqlalchemy.orm.attributes import set_committed_value
 
 class LeadStatus:
@@ -8,13 +8,18 @@ class LeadStatus:
     ASSIGNED  = 'LEAD-ASSIGNED'
     DUPLICATE = 'LEAD-DUPLICATE'
     INVALID   = 'LEAD-INVALID'
-
-    ALL = [NEW, ASSIGNED, DUPLICATE, INVALID]
+    CONTACTED    = 'LEAD-CONTACTED'
+    QUALIFIED    = 'LEAD-QUALIFIED'
+    DISQUALIFIED = 'LEAD-DISQUALIFIED'
+    ALL = [NEW, CONTACTED, QUALIFIED, DISQUALIFIED, ASSIGNED, DUPLICATE, INVALID]
     LABELS = {
         NEW:       'New',
         ASSIGNED:  'Assigned',
         DUPLICATE: 'Duplicate',
         INVALID:   'Invalid',
+        CONTACTED:    'Contacted',
+        QUALIFIED:    'Qualified',
+        DISQUALIFIED: 'Disqualified',
     }
 
 
@@ -51,7 +56,11 @@ class SourceChannel:
     SOCIAL    = 'social'
 
     ALL = [WEBSITE, CALL, WALK_IN, REFERRAL, ARCHITECT, EXHIBITION, SOCIAL]
+class PropertyType:
+    RESIDENTIAL = 'residential'
+    COMMERCIAL  = 'commercial'
 
+    ALL = [RESIDENTIAL, COMMERCIAL]
 
 class Lead(db.Model):
     __tablename__ = 'leads'
@@ -71,6 +80,8 @@ class Lead(db.Model):
     project_city       = db.Column(db.String(120), nullable=True)
     project_address    = db.Column(db.String(500), nullable=True)
     product_interest   = db.Column(db.String(20), nullable=True)
+    property_type      = db.Column(db.String(20), nullable=True)
+    estimated_dimensions = db.Column(db.String(200), nullable=True)
     approx_quantity    = db.Column(db.Integer, nullable=True)
     budget_band        = db.Column(db.String(60), nullable=True)
 
@@ -126,6 +137,8 @@ class Lead(db.Model):
             'product_interest':  self.product_interest,
             'approx_quantity':   self.approx_quantity,
             'budget_band':       self.budget_band,
+            'property_type':     self.property_type,
+            'estimated_dimensions': self.estimated_dimensions,
             'assigned_to':       self.assigned_to,
             'status':            self.status,
             'follow_up_status':  self.follow_up_status,
@@ -146,3 +159,21 @@ def _set_lead_job_id(mapper, connection, target):
         .values(job_id=job_id)
     )
     set_committed_value(target, 'job_id', job_id)
+
+
+@event.listens_for(Lead, 'before_update')
+def _lock_lead_job_id(mapper, connection, target):
+    """Job ID cannot change once the lead is Qualified (PRD p10)."""
+    state = inspect(target)
+    job_hist = state.attrs.job_id.history
+    if not job_hist.has_changes():
+        return
+    old_job_id = job_hist.deleted[0] if job_hist.deleted else None
+    if old_job_id is None:
+        return
+    fup_hist = state.attrs.follow_up_status.history
+    old_fup = fup_hist.deleted[0] if fup_hist.deleted else (
+        fup_hist.unchanged[0] if fup_hist.unchanged else None
+    )
+    if old_fup == FollowUpStatus.QUALIFIED:
+        raise ValueError('Job ID is locked after the lead is Qualified')

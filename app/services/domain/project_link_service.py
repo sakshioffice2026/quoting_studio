@@ -22,6 +22,7 @@ from ...models import (
     PreliminarySelection, DesignApproval,
 )
 from ...models.project import ProjectStatus
+from ...models.lead import FollowUpStatus
 from ...models.quotation import Quotation, QuotationStatus
 from ...repositories import customer_repo, lead_repo
 from . import quotation_flow_service as flow
@@ -92,7 +93,8 @@ def list_customer_projects(tenant_id: int, customer_id: int) -> list[Project]:
 
 def create_project_for_customer(tenant_id: int, customer_id: int, created_by: int,
                                 project_name: str | None = None,
-                                address: str | None = None) -> Project:
+                                address: str | None = None,
+                                job_id: str | None = None) -> Project:
     customer = customer_repo.get_by_id(tenant_id, customer_id)
     if not customer:
         raise LookupError('Customer not found')
@@ -105,6 +107,7 @@ def create_project_for_customer(tenant_id: int, customer_id: int, created_by: in
         project_name=(project_name or '').strip() or None,
         address=address or customer.address,
         status=ProjectStatus.DRAFT,
+        job_id=job_id,
     )
     db.session.add(project)
     db.session.commit()
@@ -139,7 +142,8 @@ def attach_lead_to_project(tenant_id: int, lead_id: int, created_by: int,
     lead = lead_repo.get_by_id(tenant_id, lead_id)
     if not lead:
         raise LookupError('Lead not found')
-
+    if lead.follow_up_status != FollowUpStatus.QUALIFIED:
+        raise ValueError('Lead must be Qualified before a Project can be created')
     customer_id = lead.customer_id
     if not customer_id:
         customer = get_or_create_customer(
@@ -149,17 +153,14 @@ def attach_lead_to_project(tenant_id: int, lead_id: int, created_by: int,
         )
         customer_id = customer.id
 
-    if project_id:
-        project = _get_project(tenant_id, project_id)
-        if project.customer_id and project.customer_id != customer_id:
-            raise ValueError('Selected project belongs to a different customer')
-        if not project.customer_id:
-            assign_customer_to_project(tenant_id, project.id, customer_id)
+        if project_id:
+             raise ValueError('A lead creates its own Project; linking to an existing Project is not allowed')
     else:
         project = create_project_for_customer(
             tenant_id, customer_id, created_by,
             project_name=new_project_name or lead.project_name,
             address=getattr(lead, 'project_address', None),
+            job_id=lead.job_id,
         )
 
     lead_repo.update(lead, project_id=project.id, customer_id=customer_id)
