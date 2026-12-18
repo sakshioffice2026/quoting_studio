@@ -2,12 +2,9 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required, current_user
 
 from ..models.order import Order, OrderStatus
-from ..models.payment import PaymentStatus, PaymentStage
 from ..models.manufacturing_job import JobStatus
-from ..models.delivery import DeliveryStatus
 from ..models.installation import InstallationStatus
-from ..models.amc import AmcStatus, AmcTier, WarrantyStatus
-from ..services.domain import order_service, payment_service
+from ..services.domain import order_service
 
 order_bp = Blueprint('order', __name__)
 
@@ -38,22 +35,12 @@ def detail(order_id):
     if not o:
         flash('Order not found.', 'error')
         return redirect(url_for('order.index'))
-    tid = current_user.tenant_id
     return render_template(
         'order_detail.html',
         order=o,
-        advance_unlocked=payment_service.is_order_released_for_manufacturing(tid, order_id),
-        unit_balances=payment_service.unit_balances(tid, order_id),
-        pay_summary=payment_service.order_payment_summary(tid, order_id),
         OrderStatus=OrderStatus,
-        PaymentStatus=PaymentStatus,
-        PaymentStage=PaymentStage,
         JobStatus=JobStatus,
-        DeliveryStatus=DeliveryStatus,
         InstallationStatus=InstallationStatus,
-        AmcStatus=AmcStatus,
-        AmcTier=AmcTier,
-        WarrantyStatus=WarrantyStatus,
     )
 
 
@@ -127,7 +114,7 @@ def cancel(order_id):
         o = order_service.cancel_order(
             current_user.tenant_id, order_id, cancelled_reason
         )
-        flash(f'Order {o.order_number} cancelled.', 'warning')
+        flash(f'Order {o.order_number} confirmed — manufacturing jobs generated.', 'success')
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('order.detail', order_id=order_id))

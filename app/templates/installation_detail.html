@@ -221,7 +221,7 @@
         {% if _sum.unscheduled %}
         <span class="inst-chip ready">
           <strong>{{ _sum.unscheduled }}</strong>
-          delivered, not scheduled
+                 manufactured, not scheduled
         </span>
         {% endif %}
 
@@ -249,61 +249,7 @@
       {% endif %}
     </div>
 
-    {# =================== 5. ON-INSTALLATION PAYMENT =================== #}
-    {% if payments %}
-    <div class="ui-card">
-      <div class="ui-card-title">On-Installation Payment</div>
-
-      <div style="overflow-x:auto;">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Payment #</th>
-              <th>Status</th>
-              <th>Invoice</th>
-              <th>Received</th>
-              <th>Due</th>
-              <th></th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {% for p in payments %}
-            <tr>
-              <td class="mono" style="font-size:12px;">
-                {{ p.payment_number }}
-              </td>
-
-              <td style="font-size:12px;">
-                {{ p.status_label }}
-              </td>
-
-              <td class="mono" style="font-size:12px;">
-                {{ p.invoice_amount }}
-              </td>
-
-              <td class="mono" style="font-size:12px;">
-                {{ p.amount_received }}
-              </td>
-
-              <td class="muted mono" style="font-size:12px;">
-                {{ p.due_date.strftime('%d %b %Y')
-                   if p.due_date else '—' }}
-              </td>
-
-              <td style="text-align:right;">
-                <a href="{{ url_for('payment.detail', payment_id=p.id) }}"
-                   class="btn btn-secondary btn-sm">
-                  View →
-                </a>
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-    {% endif %}
+    
 
     {# =================== 6. OPENINGS CHECKLIST =================== #}
     <div class="section-title">Openings</div>
@@ -724,11 +670,9 @@
         {% if _sum.pending %}
           {{ _sum.installed }} of {{ _sum.total }} openings installed ·
           {{ _sum.pending }} still pending.
-          Schedule the remaining delivered openings from Installations.
-        {% else %}
-          All openings installed and signed off.
-          Proceed to <strong>Section 14 — AMC</strong>
-          once the final payment is closed.
+                  Schedule the remaining manufactured openings from Installations.
+                {% else %}
+          All openings installed and signed off. Service is now active for this job.
         {% endif %}
       </p>
 

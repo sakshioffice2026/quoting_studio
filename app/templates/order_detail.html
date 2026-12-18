@@ -116,94 +116,22 @@
     {% if order.status == OrderStatus.CONFIRMED %}
 
     {# pre-compute shared variables used across all downstream sections #}
-    {% set _advance = order.payments.filter_by(payment_stage=PaymentStage.ADVANCE).first() %}
-    {% set _advance_received = advance_unlocked or (_advance and _advance.status in [PaymentStatus.RECEIVED, PaymentStatus.CLOSED]) %}
     {% set _jobs = order.manufacturing_jobs.all() %}
-    {% set _deliveries = order.deliveries.all() %}
     {% set _installations = order.installations.all() %}
-    {% set _warranty = order.warranty %}
-    {% set _amc_contracts = order.amc_contracts.all() %}
 
-    {# =================== 5. ADVANCE PAYMENT =================== #}
+        {# =================== 5. ORDER CONFIRMED =================== #}
     <div class="ui-card action-panel-success" style="max-width:600px;">
       <div class="ui-card-title" style="margin-bottom:6px; color:var(--success);">✓ Order Confirmed</div>
-      {% if order.payments.first() %}
-      <p class="action-note" style="margin-bottom:12px;">{{ order.payments.count() }} payment milestone(s) raised for this order.</p>
-      <a href="{{ url_for('payment.index') }}" class="btn btn-secondary btn-sm">View Payments →</a>
-      {% if order.payments.count() < 4 %}
-      <form method="POST" action="{{ url_for('payment.auto_invoice', order_id=order.id) }}" style="margin-top:10px;">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button type="submit" class="btn btn-primary btn-sm">Auto-Invoice Next Stage →</button>
-      </form>
-      {% endif %}
-      {% if pay_summary %}
-      <p class="action-note" style="margin-top:12px;">
-        Received {{ pay_summary.received }} of {{ pay_summary.basis }} ({{ pay_summary.pct_received }}%) · Balance {{ pay_summary.balance }}
-      </p>
-      {% endif %}
-      {% if unit_balances %}
-      <div style="overflow-x:auto; margin-top:8px;">
-        <table class="ui-table">
-          <thead><tr><th>Unit</th><th>Total</th><th>Paid</th><th>Balance</th><th>% Paid</th><th>Status</th></tr></thead>
-          <tbody>
-          {% for u in unit_balances %}
-            <tr>
-              <td>{{ u.label }}</td>
-              <td>{{ u.total }}</td>
-              <td>{{ u.paid }}</td>
-              <td>{{ u.balance }}</td>
-              <td>{{ u.pct_paid }}%</td>
-              <td>{{ 'Fully paid' if u.fully_paid else 'Partly paid' if u.paid else 'Locked' }}</td>
-            </tr>
-          {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% endif %}
-      {% else %}
-      <p class="action-note">Proceed to <strong>Advance Payment</strong> to invoice and collect the advance before releasing to manufacturing.</p>
-      <form method="POST" action="{{ url_for('payment.raise_invoice', order_id=order.id) }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <input type="hidden" name="payment_stage" value="Advance">
-        <div class="form-group">
-          <label class="form-label" for="invoice_amount">Advance invoice amount</label>
-          <input type="number" step="0.01" class="form-control" id="invoice_amount" name="invoice_amount"
-                 value="{{ (order.total_amount|float * 0.5)|round(2) if order.total_amount else '' }}" required>
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="due_date">Due date (optional)</label>
-          <input type="date" class="form-control" id="due_date" name="due_date">
-        </div>
-        <button type="submit" class="btn btn-primary btn-sm">Raise Advance Invoice →</button>
-      </form>
-      {% endif %}
     </div>
 
     {# =================== 6. MANUFACTURING =================== #}
     <div class="ui-card">
       <div class="ui-card-title">Manufacturing</div>
-      {% if not _jobs %}
-        {% if _advance_received %}
-        <form method="POST" action="{{ url_for('manufacturing.generate', order_id=order.id) }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <p class="action-note" style="margin-bottom:12px;">
-            Advance payment received. Release this order to the production floor to create one work order per opening.
-          </p>
-          <div class="form-group" style="max-width:280px;">
-            <label class="form-label" for="planned_completion_date">Planned completion date (optional)</label>
-            <input type="date" class="form-control" id="planned_completion_date" name="planned_completion_date">
-          </div>
-          <button type="submit" class="btn btn-primary btn-sm">Release to Manufacturing →</button>
-        </form>
-        {% else %}
-        <div class="empty-state">
-          <div class="empty-state-icon">🏭</div>
-          <p>Advance payment must be <strong>received</strong> before this order can be released to manufacturing.</p>
-          {% if _advance %}
-          <a href="{{ url_for('payment.detail', payment_id=_advance.id) }}" class="btn btn-secondary btn-sm" style="margin-top:8px;">View Advance Payment →</a>
-          {% endif %}
-        </div>
-        {% endif %}
+        {% if not _jobs %}
+      <div class="empty-state">
+        <div class="empty-state-icon">🏭</div>
+        <p>Manufacturing jobs are generated when the order is confirmed.</p>
+      </div>
       {% else %}
       {% set _completed_jobs = _jobs | selectattr('status', 'equalto', JobStatus.COMPLETED) | list %}
       {% set _all_mfg_complete = _completed_jobs | length == _jobs | length %}
@@ -236,101 +164,16 @@
         </table>
       </div>
       {% if _all_mfg_complete %}
-      <p class="action-note" style="color:var(--success); margin-bottom:0;">✓ All openings manufactured — ready to pack.</p>
+            <p class="action-note" style="color:var(--success); margin-bottom:0;">✓ All openings manufactured — ready for installation.</p>
       {% else %}
       <a href="{{ url_for('manufacturing.index') }}" class="btn btn-secondary btn-sm">View All Jobs →</a>
       {% endif %}
       {% endif %}
     </div>
 
-    {# =================== 7. DELIVERIES =================== #}
-    {% if _jobs %}
-    {% set _ns = namespace(taken=[]) %}
-    {% for _d in _deliveries %}{% for _i in _d.items %}{% set _ns.taken = _ns.taken + [_i.opening_id] %}{% endfor %}{% endfor %}
-    {% set _ready = [] %}
-    {% for _j in _jobs %}
-      {% if _j.status == JobStatus.COMPLETED and _j.opening_id not in _ns.taken %}{% set _ = _ready.append(_j) %}{% endif %}
-    {% endfor %}
-
-    {% with order_id=order.id, current_delivery_id=None %}{% include '_delivery_progress.html' %}{% endwith %}
-
-    <div class="ui-card">
-      <div class="ui-card-title">Deliveries</div>
-      {% if _deliveries %}
-      <div style="overflow-x:auto;">
-        <table class="data-table">
-          <thead>
-            <tr><th>Delivery #</th><th>Items</th><th>Status</th><th></th></tr>
-          </thead>
-          <tbody>
-            {% for _d in _deliveries %}
-            <tr>
-              <td class="mono" style="font-size:12px; font-weight:600;">{{ _d.delivery_number }}</td>
-              <td class="mono" style="font-size:12px;">{{ _d.items|length }}</td>
-              <td>{{ pill(_d.status_label, 'success' if _d.status == DeliveryStatus.DELIVERED else ('warn' if _d.status == DeliveryStatus.DELIVERED_WITH_ISSUES else 'neutral')) }}</td>
-              <td style="text-align:right;"><a href="{{ url_for('delivery.detail', delivery_id=_d.id) }}" class="btn btn-secondary btn-sm">View →</a></td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% else %}
-      <div class="empty-state">
-        <div class="empty-state-icon">📦</div>
-        No deliveries packed yet.
-      </div>
-      {% endif %}
-    </div>
-
-    {% if _ready %}
-    <form method="POST" class="ui-card action-panel-wide" action="{{ url_for('delivery.create', order_id=order.id) }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <div class="ui-card-title" style="margin-bottom:6px;">Pack Delivery</div>
-      <p class="action-note">
-        {{ _ready|length }} finished opening{{ 's' if _ready|length != 1 }} ready.
-        Select the ones to send now — the rest can be packed later as they complete.
-      </p>
-      <div style="margin-bottom:16px;">
-        {% for _j in _ready %}
-        <label style="display:flex; align-items:center; gap:8px; margin-bottom:6px; font-size:13px;">
-          <input type="checkbox" name="opening_ids" value="{{ _j.opening_id }}" checked>
-          <span>{{ _j.opening.label if _j.opening else _j.opening_id }}</span>
-          <span class="mono muted" style="font-size:11px;">{{ _j.job_number }}</span>
-          <input type="text" class="form-control" name="package_label_{{ _j.opening_id }}"
-                 placeholder="Package label (optional)" style="width:200px; margin-left:auto;">
-        </label>
-        {% endfor %}
-      </div>
-      <div class="slide-panel-grid">
-        <div class="form-group form-group-full">
-          <label class="form-label" for="delivery_address">Delivery address</label>
-          <textarea class="form-control" id="delivery_address" name="delivery_address" rows="2"></textarea>
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="site_contact_name">Site contact name</label>
-          <input type="text" class="form-control" id="site_contact_name" name="site_contact_name">
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="site_contact_phone">Site contact phone</label>
-          <input type="text" class="form-control" id="site_contact_phone" name="site_contact_phone">
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="scheduled_dispatch_date">Scheduled dispatch date (optional)</label>
-          <input type="date" class="form-control" id="scheduled_dispatch_date" name="scheduled_dispatch_date">
-        </div>
-      </div>
-      <button type="submit" class="btn btn-primary btn-sm" style="margin-top:8px;">Pack Delivery →</button>
-    </form>
-    {% else %}
-    <div class="empty-state" style="text-align:left;">
-      Nothing is ready to pack right now. Each opening becomes available here as soon as its manufacturing job is completed.
-    </div>
-    {% endif %}
-    {% endif %} {# end _jobs #}
-
-    {# =================== 8. INSTALLATION =================== #}
-    {% set _delivered_count = order.deliveries.filter_by(status=DeliveryStatus.DELIVERED).count() %}
-    {% if _installations or _delivered_count > 0 %}
+  
+      {# =================== 8. INSTALLATION =================== #}
+    {% if _installations or _jobs %}
 
     <div class="ui-card">
       <div class="ui-card-title">Installation</div>
@@ -371,37 +214,35 @@
       {% endif %}
     </div>
 
-    {# Schedule new installation for delivered-but-unscheduled openings #}
+       {# Schedule new installation for manufactured-but-unscheduled openings #}
     {% set _installed_ids = [] %}
     {% for _inst in _installations %}
       {% for _iitem in _inst.items %}
         {% set _ = _installed_ids.append(_iitem.opening_id) %}
       {% endfor %}
     {% endfor %}
+    {% set _mfg_done = _jobs and (_jobs | selectattr('status', 'equalto', JobStatus.COMPLETED) | list | length == _jobs | length) %}
     {% set _pending_install = [] %}
-    {% for _d in order.deliveries.filter_by(status=DeliveryStatus.DELIVERED).all() %}
-      {% for _ditem in _d.items %}
-        {% if _ditem.opening_id not in _installed_ids %}
-          {% set _ = _pending_install.append(_ditem) %}
+    {% if _mfg_done %}
+      {% for _j in _jobs %}
+        {% if _j.opening_id not in _installed_ids %}
+          {% set _ = _pending_install.append(_j) %}
         {% endif %}
       {% endfor %}
-    {% endfor %}
+    {% endif %}
 
     {% if _pending_install %}
     <form method="POST" class="ui-card action-panel-wide" action="{{ url_for('installation.create', order_id=order.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="ui-card-title" style="margin-bottom:6px;">Schedule Installation</div>
       <p class="action-note">
-        {{ _pending_install|length }} delivered opening{{ 's' if _pending_install|length != 1 }} awaiting installation scheduling.
+        {{ _pending_install|length }} manufactured opening{{ 's' if _pending_install|length != 1 }} awaiting installation scheduling.
       </p>
       <div style="margin-bottom:16px;">
-        {% for _ditem in _pending_install %}
+               {% for _pj in _pending_install %}
         <label style="display:flex; align-items:center; gap:8px; margin-bottom:6px; font-size:13px;">
-          <input type="checkbox" name="opening_ids" value="{{ _ditem.opening_id }}" checked>
-          <span>{{ _ditem.opening.label if _ditem.opening else _ditem.opening_id }}</span>
-          {% if _ditem.package_label %}
-          <span class="mono muted" style="font-size:11px;">{{ _ditem.package_label }}</span>
-          {% endif %}
+          <input type="checkbox" name="opening_ids" value="{{ _pj.opening_id }}" checked>
+          <span>{{ _pj.opening.label if _pj.opening else _pj.opening_id }}</span>
         </label>
         {% endfor %}
       </div>
@@ -431,24 +272,7 @@
     </form>
     {% endif %}
 
-    {% endif %} {# end _installations or _delivered_count #}
-
-    {# =================== 9. WARRANTY & AMC =================== #}
-    {% set _all_installed = _installations | length > 0 and
-        (_installations | selectattr('status', 'equalto', InstallationStatus.COMPLETED) | list | length == _installations | length) %}
-
-    {% if _warranty or _all_installed %}
-    <div class="ui-card">
-      <div class="ui-card-title">Warranty &amp; AMC</div>
-
-      {% if _warranty %}
-      <div class="info-grid" style="margin-bottom:16px;">
-        <div class="info-grid-item">
-          <div>
-            <div class="info-grid-label">Warranty #</div>
-            <div class="info-grid-value mono">{{ _warranty.warranty_number }}</div>
-          </div>
-        </div>
+    {% endif %} {# end _installations or _jobs #}
         <div class="info-grid-item">
           <div>
             <div class="info-grid-label">Period</div>

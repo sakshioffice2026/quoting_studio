@@ -6,11 +6,9 @@ from flask_login import login_required, current_user
 from ..models import Tenant
 from ..models.share_link import ShareLinkType
 from ..models.quotation import QuotationStatus
-from ..models.design_approval import DesignApprovalStatus
 from ..services.domain import (
     share_link_service,
     quotation_service,
-    design_approval_service,
     visual_feedback_service,
 )
 
@@ -18,7 +16,6 @@ share_link_bp = Blueprint('share_link', __name__, url_prefix='/share-links')
 
 _TYPE_SLUGS = {
     'quotation':       ShareLinkType.QUOTATION,
-    'design-approval': ShareLinkType.DESIGN_APPROVAL,
     'visualiser':      ShareLinkType.VISUALISER,
     'master-quote':    ShareLinkType.MASTER_QUOTE,
 }
@@ -27,10 +24,6 @@ _QUOTE_SHAREABLE = {
     QuotationStatus.SENT,
     QuotationStatus.NEGOTIATION,
     QuotationStatus.ACCEPTED,
-}
-_DESIGN_SHAREABLE = {
-    DesignApprovalStatus.APPROVAL_SENT,
-    DesignApprovalStatus.APPROVED,
 }
 
 
@@ -47,13 +40,6 @@ def _check_resource(resource_type: str, resource_id: int):
             return False, 'Send the quotation to the customer first, then copy the link.'
         return True, None
 
-    if resource_type == ShareLinkType.DESIGN_APPROVAL:
-        a = design_approval_service.get_approval(tenant_id, resource_id)
-        if not a:
-            return False, 'Design approval not found.'
-        if a.status not in _DESIGN_SHAREABLE:
-            return False, 'Send the design to the customer first, then copy the link.'
-        return True, None
 
     return False, 'Unsupported link type.'
 
@@ -85,7 +71,7 @@ def _visualiser_messages(quotation_id: int, url: str, master: bool = False) -> d
         intro = (
             'Here is your quotation with a preview of your windows and doors. '
             'You can review each item, request changes, sign to accept, '
-            'and later follow payment and progress on the same page:'
+            'and later follow progress on the same page:'
         )
         subject = f'Your quotation{" - " + company if company else ""}'
     else:

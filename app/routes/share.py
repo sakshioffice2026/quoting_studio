@@ -6,21 +6,16 @@ from flask import (Blueprint, render_template, request, redirect, url_for,
 from flask_login import login_required, current_user
 
 from ..extensions import db
-from ..models import Tenant, Window
-from ..models.design_approval import DesignApprovalStatus
+from ..models import Tenant
 from ..models.quotation import QuotationStatus
 from ..models.share_link import ShareResource
-from ..services.domain import (design_approval_service, quotation_service,
-                               share_link_service as links)
+from ..services.domain import quotation_service, share_link_service as links
 from ..services.domain.pdf_quotation import generate_quotation_pdf
 
 share_bp = Blueprint('share', __name__)
 
 _QUOTE_HIDDEN  = {QuotationStatus.DRAFT, QuotationStatus.PENDING_DISCOUNT_APPROVAL}
 _QUOTE_ACTIVE  = {QuotationStatus.SENT, QuotationStatus.NEGOTIATION}
-_DESIGN_HIDDEN = {DesignApprovalStatus.DRAFT, DesignApprovalStatus.SUPERSEDED}
-_DESIGN_ACTIVE = {DesignApprovalStatus.SUBMITTED, DesignApprovalStatus.APPROVAL_SENT}
-
 
 def _link_payload(link):
     return {
@@ -109,27 +104,6 @@ def public_view(token):
             QuotationStatus=QuotationStatus,
         )
 
-    if link.resource_type == ShareResource.DESIGN_APPROVAL:
-        if resource.status in _DESIGN_HIDDEN:
-            return render_template('public_link_invalid.html', not_ready=True), 404
-        links.mark_viewed(link)
-        windows = (Window.query
-                   .filter_by(tenant_id=link.tenant_id, project_id=resource.project_id)
-                   .order_by(Window.sequence_order, Window.id)
-                   .all())
-        return render_template(
-            'public_design_approval.html',
-            token=token,
-            link=link,
-            tenant=tenant,
-            approval=resource,
-            project=resource.project,
-            windows=windows,
-            can_respond=resource.status in _DESIGN_ACTIVE and not resource.is_expired,
-            DesignApprovalStatus=DesignApprovalStatus,
-        )
-
-    return _invalid()
 
 
 # ---- Quotation actions -------------------------------------------- #
@@ -191,50 +165,3 @@ def public_pdf(token):
     return send_file(io.BytesIO(pdf_bytes), mimetype='application/pdf',
                      as_attachment=True, download_name=f'{q.quotation_number}.pdf')
 
-
-# ---- Design approval actions -------------------------------------- #
-
-@share_bp.route('/s/<token>/approve', methods=['POST'])
-def public_approve(token):
-    link, approval = _resolve(token)
-    if not link or link.resource_type != ShareResource.DESIGN_APPROVAL:
-        return _invalid()
-    if approval.status not in _DESIGN_ACTIVE:
-        flash('This design can no longer be approved from this link.', 'error')
-        return redirect(url_for('share.public_view', token=token))
-
-    name = (request.form.get('name') or '').strip()
-    notes = (request.form.get('notes') or '').strip()
-    signoff = f'Approved by {name} via shared link' if name else 'Approved via shared link'
-    if notes:
-        signoff = f'{signoff}: {notes}'
-    try:
-        design_approval_service.approve(
-            link.tenant_id, approval.id, None, customer_signoff_notes=signoff
-        )
-        links.mark_responded(link)
-        flash('Thank you — the design has been approved.', 'success')
-    except (ValueError, LookupError) as exc:
-        flash(str(exc), 'error')
-    return redirect(url_for('share.public_view', token=token))
-
-
-@share_bp.route('/s/<token>/request-revision', methods=['POST'])
-def public_request_revision(token):
-    link, approval = _resolve(token)
-    if not link or link.resource_type != ShareResource.DESIGN_APPROVAL:
-        return _invalid()
-    if approval.status not in _DESIGN_ACTIVE:
-        flash('Changes can no longer be requested from this link.', 'error')
-        return redirect(url_for('share.public_view', token=token))
-
-    reason = (request.form.get('reason') or '').strip()
-    try:
-        design_approval_service.request_revision(
-            link.tenant_id, approval.id, None, f'Customer: {reason}' if reason else ''
-        )
-        links.mark_responded(link)
-        flash('Your change request has been sent.', 'success')
-    except (ValueError, LookupError) as exc:
-        flash(str(exc), 'error')
-    return redirect(url_for('share.public_view', token=token))

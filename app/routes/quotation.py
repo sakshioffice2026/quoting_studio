@@ -213,7 +213,7 @@ def accept(quotation_id):
             quotation_id      = quotation_id,
             acceptance_method = acceptance_method,
         )
-        flash(f'Quotation {q.quotation_number} accepted — proceed to Order Acceptance.', 'success')
+        flash(f'Quotation {q.quotation_number} accepted — proceed to Survey.', 'success')
         return redirect(url_for('quotation.detail', quotation_id=quotation_id))
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')

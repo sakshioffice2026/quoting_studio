@@ -165,10 +165,11 @@ def create_master_link(
     ttl_days: int | None = None,
     force_new: bool = False,
 ) -> ShareLink:
-    """One customer link carrying visual preview, quotation, payment and
+    """
+    One customer link carrying visual preview, quotation and
     progress for a quotation version.
 
-    Stays valid after acceptance so the customer can follow payment and
+    Stays valid after acceptance so the customer can follow
     progress; only a draft or lost quotation cannot be shared.
     """
     from ...models.quotation import Quotation, QuotationStatus

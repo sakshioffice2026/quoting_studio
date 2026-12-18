@@ -5,7 +5,7 @@ from datetime import date
 from flask import Blueprint, render_template, request, url_for
 from flask_login import login_required, current_user
 
-from ..models import Survey, Delivery, Installation, ServiceTicket, Order, Quotation
+from ..models import Survey, Installation, ServiceTicket, Order, Quotation
 from ..models.order import OrderStatus
 from ..models.quotation import QuotationStatus
 
@@ -48,15 +48,6 @@ def _collect(tenant_id: int, start: date, end: date) -> list[dict]:
             who = s.lead.display_name if s.lead else f'#{s.id}'
             add(s.scheduled_date, 'Survey', f'Survey · {who}',
                 url_for('survey.detail', survey_id=s.id), 'survey')
-
-    if can_ops:
-        for d in (Delivery.query
-                  .filter(Delivery.tenant_id == tenant_id,
-                          Delivery.scheduled_dispatch_date.isnot(None),
-                          Delivery.scheduled_dispatch_date.between(start, end))
-                  .all()):
-            add(d.scheduled_dispatch_date, 'Delivery', f'Dispatch · {d.delivery_number}',
-                url_for('delivery.detail', delivery_id=d.id), 'delivery')
 
     if current_user.can('installations'):
         for i in (Installation.query

@@ -51,7 +51,6 @@ def create_app(config_name=None):
     from .routes.leads import leads_bp
     from .routes.preliminary_selection import presel_bp
     from .routes.survey import survey_bp
-    from .routes.design_approval import design_approval_bp
     from .routes.reports import reports_bp
     from .routes.model3d_route import model3d_bp
     from .routes.settings import settings_bp
@@ -68,9 +67,7 @@ def create_app(config_name=None):
     from .routes.proposal import proposal_bp
     from .routes.calendar_route import calendar_bp
     from .routes.order import order_bp
-    from .routes.payment import payment_bp
     from .routes.manufacturing import manufacturing_bp
-    from .routes.delivery import delivery_bp
     from .routes.installation import installation_bp
     from .routes.amc import amc_bp
     from .routes.requirement_template import template_bp
@@ -83,8 +80,7 @@ def create_app(config_name=None):
     app.register_blueprint(customers_bp)
     app.register_blueprint(leads_bp)
     app.register_blueprint(presel_bp)
-    app.register_blueprint(survey_bp)
-    app.register_blueprint(design_approval_bp)
+    app.register_blueprint(survey_bp)s
     app.register_blueprint(reports_bp)
     app.register_blueprint(model3d_bp)
     app.register_blueprint(settings_bp)
@@ -100,9 +96,7 @@ def create_app(config_name=None):
     app.register_blueprint(proposal_bp)
     app.register_blueprint(calendar_bp)
     app.register_blueprint(order_bp)
-    app.register_blueprint(payment_bp)
     app.register_blueprint(manufacturing_bp)
-    app.register_blueprint(delivery_bp)
     app.register_blueprint(installation_bp)
     app.register_blueprint(amc_bp)
     app.register_blueprint(template_bp)

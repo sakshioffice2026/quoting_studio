@@ -80,7 +80,6 @@ def detail(project_id):
         from ..models import Quotation
         from ..models import Order
         from sqlalchemy import desc
-        from ..services.domain import design_approval_service
         project = _own_project(project_id)
         windows = project.windows.all()
         quotes  = (Quotation.query
@@ -92,15 +91,14 @@ def detail(project_id):
                    .order_by(desc(Order.created_at))
                    .all())
         latest_design_approval = design_approval_service.get_latest_for_project(
-            current_user.tenant_id, project_id)
-        current_app.logger.debug('Project detail: id=%d tenant=%d windows=%d quotes=%d orders=%d',
+        
                                   project_id, current_user.tenant_id, len(windows), len(quotes), len(orders))
         from ..services.domain import milestone_service
         milestones = milestone_service.get_job_milestones(project)
         return render_template('projects/detail.html',
                                project=project, windows=windows, quotes=quotes, orders=orders,
-                               latest_design_approval=latest_design_approval)
-        latest_design_approval=latest_design_approval,milestones=milestones),
+                               milestones=milestones)
+     
     except Exception as exc:
         current_app.logger.exception('Error loading project detail id=%d: %s', project_id, exc)
         flash('Could not load project.', 'error')
