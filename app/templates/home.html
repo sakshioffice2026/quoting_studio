@@ -252,17 +252,17 @@
         <div class="hm-clear-icon">✓</div>
         <div>
           <strong>All clear</strong>
-          <span>No overdue payments, holds, snags or lapsing quotes. Good time to chase new leads.</span>
+                    <span>No holds, snags or lapsing quotes. Good time to chase new leads.</span>
         </div>
       </div>
       {% endif %}
     </div>
 
-    {# =================== 4. MONEY IN MOTION =================== #}
+        {# =================== 4. PIPELINE VALUE =================== #}
     <div class="hm-card">
       <div class="hm-card-head">
-        <div class="hm-card-title">Money in motion</div>
-        <div class="hm-card-hint">From open quotations to cash in the bank</div>
+        <div class="hm-card-title">Pipeline value</div>
+        <div class="hm-card-hint">From open quotations to confirmed orders</div>
       </div>
       <div class="hm-flow">
         <div class="hm-money">
@@ -271,28 +271,13 @@
           <div class="hm-money-sub">Draft &amp; sent, latest version</div>
         </div>
         <div class="hm-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></div>
-        <div class="hm-money">
+        <div class="hm-money is-key">
           <div class="hm-money-label">Confirmed orders</div>
           <div class="hm-money-value">{{ money.order_value }}</div>
-          <div class="hm-money-sub">Signed and locked</div>
-        </div>
-        <div class="hm-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></div>
-        <div class="hm-money">
-          <div class="hm-money-label">Collected</div>
-          <div class="hm-money-value">{{ money.collected }}</div>
-                    <div class="hm-money-sub"></div>
-        </div>
-        <div class="hm-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></div>
-        <div class="hm-money is-key">
-          <div class="hm-money-label">Still to collect</div>
-          <div class="hm-money-value">{{ money.outstanding }}</div>
-          <div class="hm-money-sub"><a href="{{ url_for('payment.index') }}">View payments →</a></div>
+          <div class="hm-money-sub">Confirmed by Admin</div>
         </div>
       </div>
     </div>
-
-  </div>
-</div>
 {% endblock %}
 
 {% block scripts %}

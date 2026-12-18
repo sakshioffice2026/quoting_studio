@@ -365,7 +365,7 @@ def _installation(tenant_id, project_id):
             'date':         None,
             'tip': [
                 ('Current status', 'Ready to schedule'),
-                ('Delivered openings awaiting installation', str(snap['ready_to_schedule'])),
+                ('Openings ready to install', str(snap['ready_to_schedule'])),
             ],
         }
 
@@ -470,7 +470,42 @@ def _amc(tenant_id, project_id):
         'date':         _d(date_value),
         'tip':          tip,
     }
+# ------------------------------------------------------------------ #
+#  Service (activated after signed-off installation)
+# ------------------------------------------------------------------ #
 
+def _service(tenant_id, project_id):
+    from . import amc_service, installation_service
+
+    inst = installation_service.flow_snapshot(tenant_id, project_id)
+    if not inst or not inst.get('fully_installed'):
+        return None
+
+    completed = [i.completed_at for i in inst['installations'] if i.completed_at]
+    date_value = max(completed) if completed else None
+
+    tip = [('Current status', 'Active')]
+    snap = amc_service.flow_snapshot(tenant_id, project_id)
+    if snap and snap.get('warranties'):
+        warranty = snap['warranties'][0]
+        tip += [
+            ('Warranty', warranty.warranty_number),
+            ('Warranty period', '%s → %s' % (_d(warranty.warranty_start_date),
+                                             _d(warranty.warranty_end_date))),
+            ('Warranty days left',
+             str(warranty.days_remaining) if warranty.in_period else 'Ended'),
+        ]
+        if snap['tickets_total']:
+            tip.append(('Service tickets', '%s open · %s resolved · %s total' % (
+                snap['tickets_open'], snap['tickets_resolved'], snap['tickets_total'])))
+
+    return {
+        'status_label': 'Active',
+        'url':          url_for('amc.tickets'),
+        'date_label':   'Activated',
+        'date':         _d(date_value),
+        'tip':          tip,
+    }
 
 # ------------------------------------------------------------------ #
 #  Public entry point
@@ -488,14 +523,11 @@ def build_downstream(tenant_id: int, project_id: int | None) -> dict:
     order_ids = [o.id for o in orders]
 
     builders = [
-        ('quotation',       lambda: _quotation(tenant_id, project_id)),
-        ('order',           lambda: _order(orders)),
-        ('advance_payment', lambda: _advance_payment(tenant_id, order_ids)),
-        ('payment_journey', lambda: _payment_journey(tenant_id, order_ids)),
-        ('manufacturing',   lambda: _manufacturing(tenant_id, order_ids)),
-        ('delivery',        lambda: _delivery(tenant_id, order_ids)),
-        ('installation',    lambda: _installation(tenant_id, project_id)),
-        ('amc',             lambda: _amc(tenant_id, project_id)),
+        ('quotation',     lambda: _quotation(tenant_id, project_id)),
+        ('order',         lambda: _order(orders)),
+        ('manufacturing', lambda: _manufacturing(tenant_id, order_ids)),
+        ('installation',  lambda: _installation(tenant_id, project_id)),
+        ('service',       lambda: _service(tenant_id, project_id)),
     ]
 
     result = {}

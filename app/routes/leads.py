@@ -21,14 +21,14 @@ def index():
 
 
 TIMELINE_STAGES = [
-    ('lead',         'Lead'),
-    ('presel',       'Preliminary'),
-    ('survey',       'Survey'),
-    ('design',       'Design'),
-    ('quotation',    'Quotation'),
-    ('order',        'Order'),
-    ('delivery',     'Delivery'),
-    ('installation', 'Installation'),
+    ('lead',          'Lead'),
+    ('config',        'Configuration'),
+    ('quotation',     'Quote'),
+    ('survey',        'Survey'),
+    ('order',         'Sales Order'),
+    ('manufacturing', 'Manufacturing'),
+    ('installation',  'Installation'),
+    ('service',       'Service'),
 ]
 TIMELINE_STAGE_LABELS = dict(TIMELINE_STAGES)
 TIMELINE_STAGE_ORDER = {key: i for i, (key, _) in enumerate(TIMELINE_STAGES)}
@@ -36,9 +36,9 @@ TIMELINE_PAGE_SIZE = 20
 
 
 def _lead_stages(leads) -> dict:
-    """Furthest workflow stage reached per lead — batched, no per-lead queries."""
-    from ..models import (PreliminarySelection, Survey, Quotation, Order,
-                          Delivery, Installation)
+    """Furthest PRD stage reached per lead (batched, no per-lead queries)."""
+    from ..models import (PreliminarySelection, Survey, Quotation, QuotationStatus,
+                          Order, ManufacturingJob, Installation, InstallationStatus)
 
     lead_ids = [l.id for l in leads]
     project_ids = list({l.project_id for l in leads if l.project_id})
@@ -50,39 +50,46 @@ def _lead_stages(leads) -> dict:
     survey_leads = {r[0] for r in db.session.query(Survey.lead_id)
                     .filter(Survey.lead_id.in_(lead_ids)).all()}
 
-    quoted_projects, orders_by_project = set(), {}
-    delivered_orders, installed_orders = set(), set()
+    quoted_projects, accepted_projects, orders_by_project = set(), set(), {}
+    mfg_orders, installed_orders, open_install_orders = set(), set(), set()
     if project_ids:
-        quoted_projects = {r[0] for r in db.session.query(Quotation.project_id)
-                           .filter(Quotation.project_id.in_(project_ids)).all()}
+        for pid, status in (db.session.query(Quotation.project_id, Quotation.status)
+                            .filter(Quotation.project_id.in_(project_ids)).all()):
+            quoted_projects.add(pid)
+            if status == QuotationStatus.ACCEPTED:
+                accepted_projects.add(pid)
         for oid, pid in (db.session.query(Order.id, Order.project_id)
                          .filter(Order.project_id.in_(project_ids)).all()):
             orders_by_project.setdefault(pid, []).append(oid)
         all_order_ids = [oid for ids in orders_by_project.values() for oid in ids]
         if all_order_ids:
-            delivered_orders = {r[0] for r in db.session.query(Delivery.order_id)
-                                .filter(Delivery.order_id.in_(all_order_ids)).all()}
-            installed_orders = {r[0] for r in db.session.query(Installation.order_id)
-                                .filter(Installation.order_id.in_(all_order_ids)).all()}
+            mfg_orders = {r[0] for r in db.session.query(ManufacturingJob.order_id)
+                          .filter(ManufacturingJob.order_id.in_(all_order_ids)).all()}
+            for oid, status in (db.session.query(Installation.order_id, Installation.status)
+                                .filter(Installation.order_id.in_(all_order_ids)).all()):
+                installed_orders.add(oid)
+                if status != InstallationStatus.COMPLETED:
+                    open_install_orders.add(oid)
 
     stages = {}
     for l in leads:
         stage = 'lead'
-        if l.id in presel_leads:
-            stage = 'presel'
-        if l.id in survey_leads:
+        if l.id in presel_leads or l.project_id:
+            stage = 'config'
+        quoted = bool(l.project_id) and l.project_id in quoted_projects
+        if quoted:
+            stage = 'quotation'
+        if l.id in survey_leads and (not quoted or l.project_id in accepted_projects):
             stage = 'survey'
-        if l.project_id:
-            stage = 'design'
-            if l.project_id in quoted_projects:
-                stage = 'quotation'
-            order_ids = orders_by_project.get(l.project_id, [])
-            if order_ids:
-                stage = 'order'
-                if any(o in delivered_orders for o in order_ids):
-                    stage = 'delivery'
-                if any(o in installed_orders for o in order_ids):
-                    stage = 'installation'
+        order_ids = orders_by_project.get(l.project_id, []) if l.project_id else []
+        if order_ids:
+            stage = 'order'
+            if any(o in mfg_orders for o in order_ids):
+                stage = 'manufacturing'
+            if any(o in installed_orders for o in order_ids):
+                stage = 'installation'
+                if not any(o in open_install_orders for o in order_ids):
+                    stage = 'service'
         stages[l.id] = stage
     return stages
 
@@ -304,279 +311,75 @@ def add_interaction(lead_id):
     return redirect(url_for('leads.detail', lead_id=lead_id))
 
 
-@leads_bp.route('/leads/<int:lead_id>/flow')
-@login_required
-def flow(lead_id):
-    lead = lead_service.get_lead(current_user.tenant_id, lead_id)
-    if not lead:
-        flash('Lead not found.', 'error')
-        return redirect(url_for('leads.index'))
+TIMELINE_STAGES = [
+    ('lead',          'Lead'),
+    ('config',        'Configuration'),
+    ('quotation',     'Quote'),
+    ('survey',        'Survey'),
+    ('order',         'Sales Order'),
+    ('manufacturing', 'Manufacturing'),
+    ('installation',  'Installation'),
+    ('service',       'Service'),
+]
+TIMELINE_STAGE_LABELS = dict(TIMELINE_STAGES)
+TIMELINE_STAGE_ORDER = {key: i for i, (key, _) in enumerate(TIMELINE_STAGES)}
+TIMELINE_PAGE_SIZE = 20
 
-    from ..services.domain import design_approval_service
 
-    presel = preliminary_selection_service.get_by_lead(current_user.tenant_id, lead_id)
-    survey = survey_service.get_by_lead(current_user.tenant_id, lead_id)
-    design_approval = (design_approval_service.get_latest_for_project(current_user.tenant_id, lead.project_id)
-                        if lead.project_id else None)
+def _lead_stages(leads) -> dict:
+    """Furthest PRD stage reached per lead (batched, no per-lead queries)."""
+    from ..models import (PreliminarySelection, Survey, Quotation, QuotationStatus,
+                          Order, ManufacturingJob, Installation, InstallationStatus)
 
-    def not_started():
-        return {'implemented': False, 'status_label': 'Not started', 'group': 'pending', 'url': None}
+    lead_ids = [l.id for l in leads]
+    project_ids = list({l.project_id for l in leads if l.project_id})
+    if not lead_ids:
+        return {}
 
-    stages = [
-        {
-            'number': 1, 'key': 'lead', 'group': 'lead',
-            'label': 'Lead Generation', 'title': 'New Enquiry Captured',
-            'subtitle': 'Source Channel, Customer Info, Rough Requirement',
-            'implemented': True,
-            'status_label': lead.status,
-            'url': url_for('leads.detail', lead_id=lead.id),
-        },
-        {
-            'number': 2, 'key': 'follow_up', 'group': 'lead',
-            'label': 'Follow-Up', 'title': 'Contact & Qualification',
-            'subtitle': 'First Contact, Budget Check, Site Visit Booked',
-            'implemented': True,
-            'status_label': lead.follow_up_status or 'Not started',
-            'url': url_for('leads.detail', lead_id=lead.id),
-        },
-        {
-            'number': 3, 'key': 'presel', 'group': 'presel',
-            'label': 'Preliminary Selection', 'title': 'Catalog & Style Walkthrough',
-            'subtitle': 'Shortlist Ranges, Ballpark Price, Survey Req.',
-            **({
-                'implemented': True,
-                'status_label': presel.status,
-                'url': url_for('presel.detail', presel_id=presel.id),
-            } if presel else not_started()),
-        },
-        {
-            'number': 4, 'key': 'survey', 'group': 'presel',
-            'label': 'Survey', 'title': 'On-Site Measurement',
-            'subtitle': 'Accurate Dimensions, Site Conditions, Photos',
-            **({
-                'implemented': True,
-                'status_label': survey.status,
-                'url': url_for('survey.detail', survey_id=survey.id),
-            } if survey else not_started()),
-        },
-        {
-            'number': 5, 'key': 'design', 'group': 'design',
-            'label': 'Design & Specs', 'title': 'Configurator & BOM',
-            'subtitle': 'Select Profiles, Generate Drawings, BOM',
-            **({
-                'implemented': True,
-                'status_label': design_approval.status_label,
-                'url': url_for('design_approval.detail', approval_id=design_approval.id),
-            } if design_approval else (
-                {
-                    'implemented': True,
-                    'status_label': 'In Progress',
-                    'url': url_for('projects.detail', project_id=lead.project_id),
-                } if lead.project_id else not_started()
-            )),
-        },
-        {
-            'number': 6, 'key': 'approval', 'group': 'design',
-            'label': 'Customer Approval', 'title': 'Design Sign-off',
-            'subtitle': 'Share Drawings & BOM, Get Customer Approval',
-            **({
-                'implemented': True,
-                'status_label': design_approval.status_label,
-                'url': url_for('design_approval.detail', approval_id=design_approval.id),
-            } if design_approval and design_approval.status in (
-                'DESIGN-SUBMITTED', 'DESIGN-APPROVED', 'DESIGN-REVISION_REQUESTED'
-            ) else not_started()),
-        },
-        {
-            'number': 7, 'key': 'quotation', 'group': 'design',
-            'label': 'Quotation', 'title': 'Formal Pricing',
-            'subtitle': 'Line-Item Quote, Terms, Validity',
-            **not_started(),
-        },
-        {
-            'number': 8, 'key': 'order', 'group': 'design',
-            'label': 'Order', 'title': 'Order Confirmation',
-            'subtitle': 'PO / Order Acceptance, Production Handoff',
-            **not_started(),
-        },
-        {
-            'number': 9, 'key': 'advance_payment', 'group': 'payment',
-            'label': 'Advance Payment', 'title': 'Initial Milestone',
-            'subtitle': 'Invoice (40-50%), Collect Payment, Reconcile',
-            **not_started(),
-        },
-        {
-            'number': 10, 'key': 'payment_journey', 'group': 'payment',
-            'label': 'Payment Journey', 'title': 'Milestone Tracking',
-            'subtitle': 'Progress Invoices, Balance Due, Reconciliation',
-            **not_started(),
-        },
-        {
-            'number': 11, 'key': 'manufacturing', 'group': 'manufacturing',
-            'label': 'Manufacturing', 'title': 'Shop Floor Production',
-            'subtitle': 'Cutting, Machining, Assembly, QC',
-            **not_started(),
-        },
-        {
-            'number': 12, 'key': 'delivery', 'group': 'manufacturing',
-            'label': 'Delivery', 'title': 'Dispatch & Transport',
-            'subtitle': 'Packing List, Dispatch, Site Delivery',
-            **not_started(),
-        },
-        {
-            'number': 13, 'key': 'installation', 'group': 'amc',
-            'label': 'Installation', 'title': 'On-Site Fit-out',
-            'subtitle': 'Install, Snag List, Handover',
-            **not_started(),
-        },
-        {
-            'number': 14, 'key': 'amc', 'group': 'amc',
-            'label': 'AMC', 'title': 'Warranty & Maintenance',
-            'subtitle': 'Warranty Start, Schedule Service, Renewals',
-            **not_started(),
-        },
-    ]
+    presel_leads = {r[0] for r in db.session.query(PreliminarySelection.lead_id)
+                    .filter(PreliminarySelection.lead_id.in_(lead_ids)).all()}
+    survey_leads = {r[0] for r in db.session.query(Survey.lead_id)
+                    .filter(Survey.lead_id.in_(lead_ids)).all()}
 
-    # ---- dates + hover details per stage ------------------------------
-    def fmt_d(d):
-        return d.strftime('%d %b %Y') if d else None
+    quoted_projects, accepted_projects, orders_by_project = set(), set(), {}
+    mfg_orders, installed_orders, open_install_orders = set(), set(), set()
+    if project_ids:
+        for pid, status in (db.session.query(Quotation.project_id, Quotation.status)
+                            .filter(Quotation.project_id.in_(project_ids)).all()):
+            quoted_projects.add(pid)
+            if status == QuotationStatus.ACCEPTED:
+                accepted_projects.add(pid)
+        for oid, pid in (db.session.query(Order.id, Order.project_id)
+                         .filter(Order.project_id.in_(project_ids)).all()):
+            orders_by_project.setdefault(pid, []).append(oid)
+        all_order_ids = [oid for ids in orders_by_project.values() for oid in ids]
+        if all_order_ids:
+            mfg_orders = {r[0] for r in db.session.query(ManufacturingJob.order_id)
+                          .filter(ManufacturingJob.order_id.in_(all_order_ids)).all()}
+            for oid, status in (db.session.query(Installation.order_id, Installation.status)
+                                .filter(Installation.order_id.in_(all_order_ids)).all()):
+                installed_orders.add(oid)
+                if status != InstallationStatus.COMPLETED:
+                    open_install_orders.add(oid)
 
-    def fmt_dt(d):
-        return d.strftime('%d %b %Y, %H:%M') if d else None
-
-    interactions = lead.interactions.all()
-    first_contact = interactions[0] if interactions else None
-    last_contact = interactions[-1] if interactions else None
-
-    infos = {}
-
-    infos['lead'] = {
-        'date_label': 'Created',
-        'date': fmt_d(lead.created_at),
-        'tip': [
-            ('Current status', '%s (%s)' % (lead.status_label, lead.status)),
-            ('Created', fmt_dt(lead.created_at)),
-            ('Last updated', fmt_dt(lead.updated_at)),
-            ('Assigned to', getattr(lead.assignee, 'full_name', None) if lead.assignee else None),
-            ('Source', lead.source_channel),
-        ],
-    }
-
-    if lead.follow_up_status or interactions:
-        infos['follow_up'] = {
-            'date_label': 'First contact',
-            'date': fmt_d(first_contact.created_at) if first_contact else None,
-            'tip': [
-                ('Current status', '%s (%s)' % (lead.follow_up_status_label or 'In progress',
-                                                lead.follow_up_status or 'FUP-IN_PROGRESS')),
-                ('First contact', fmt_dt(first_contact.created_at) if first_contact else None),
-                ('Last contact', fmt_dt(last_contact.created_at) if last_contact else None),
-                ('Interactions logged', str(len(interactions))),
-                ('Next action', fmt_d(last_contact.next_action_date) if last_contact else None),
-                ('Qualification', last_contact.qualification_score if last_contact else None),
-                ('Lost reason', lead.lost_reason),
-            ],
-        }
-
-    if presel:
-        infos['presel'] = {
-            'date_label': 'Started',
-            'date': fmt_d(presel.created_at),
-            'tip': [
-                ('Current status', '%s (%s)' % (presel.status_label, presel.status)),
-                ('Started', fmt_dt(presel.created_at)),
-                ('Last updated', fmt_dt(presel.updated_at)),
-                ('Rough openings', str(presel.rough_opening_count)),
-            ],
-        }
-
-    if survey:
-        infos['survey'] = {
-            'date_label': 'Scheduled' if survey.scheduled_date else 'Created',
-            'date': fmt_d(survey.scheduled_date) or fmt_d(survey.created_at),
-            'tip': [
-                ('Current status', '%s (%s)' % (survey.status_label, survey.status)),
-                ('Scheduled', fmt_d(survey.scheduled_date)),
-                ('Completed', fmt_d(survey.completed_date)),
-                ('Surveyor', survey.surveyor_name),
-                ('Openings measured', str(survey.opening_count)),
-                ('Last updated', fmt_dt(survey.updated_at)),
-            ],
-        }
-
-    if design_approval:
-        infos['design'] = {
-            'date_label': 'Created',
-            'date': fmt_d(design_approval.created_at),
-            'tip': [
-                ('Current status', '%s (%s)' % (design_approval.status_label, design_approval.status)),
-                ('Revision', 'Rev %s' % design_approval.revision_number),
-                ('Created', fmt_dt(design_approval.created_at)),
-                ('Last updated', fmt_dt(design_approval.updated_at)),
-            ],
-        }
-        if design_approval.approved_at:
-            appr_label, appr_date = 'Approved', design_approval.approved_at
-        elif design_approval.revision_requested_at:
-            appr_label, appr_date = 'Revision requested', design_approval.revision_requested_at
-        else:
-            appr_label, appr_date = 'Sent', design_approval.submitted_at
-        infos['approval'] = {
-            'date_label': appr_label,
-            'date': fmt_d(appr_date),
-            'tip': [
-                ('Current status', '%s (%s)' % (design_approval.status_label, design_approval.status)),
-                ('Sent to customer', fmt_dt(design_approval.submitted_at)),
-                ('Approved', fmt_dt(design_approval.approved_at)),
-                ('Revision requested', fmt_dt(design_approval.revision_requested_at)),
-                ('Revision reason', design_approval.revision_requested_reason),
-                ('Sign-off notes', design_approval.customer_signoff_notes),
-            ],
-        }
-    elif lead.project_id:
-        infos['design'] = {
-            'date_label': 'In progress',
-            'date': None,
-            'tip': [('Current status', 'In progress')],
-        }
-
-    # ---- Sections 7–12 (Quotation → Delivery) from live project data ----
-    try:
-        from ..services.domain import flow_service
-        downstream = flow_service.build_downstream(current_user.tenant_id, lead.project_id)
-    except Exception as exc:
-        current_app.logger.exception('Flow downstream stages error: %s', exc)
-        downstream = {}
-
-    downstream_groups = {
-        'quotation': 'design', 'order': 'design',
-        'advance_payment': 'payment', 'payment_journey': 'payment',
-        'manufacturing': 'manufacturing', 'delivery': 'manufacturing',
-        'installation': 'amc', 'amc': 'amc',
-    }
-    for s in stages:
-        d = downstream.get(s['key'])
-        if not d:
-            continue
-        s['implemented']  = True
-        s['group']        = downstream_groups.get(s['key'], s['group'])
-        s['status_label'] = d['status_label']
-        s['url']          = d['url']
-        infos[s['key']] = {
-            'date_label': d['date_label'],
-            'date':       d['date'],
-            'tip':        d['tip'],
-        }
-
-    for s in stages:
-        info = infos.get(s['key']) if s['implemented'] else None
-        if info:
-            s['date'] = info['date']
-            s['date_label'] = info['date_label']
-            s['tip'] = [(k, v) for k, v in info['tip'] if v]
-        else:
-            s['date'] = None
-            s['date_label'] = None
-            s['tip'] = [('Current status', s['status_label'])]
-
-    return render_template('project_timeline.html', lead=lead, stages=stages)
+    stages = {}
+    for l in leads:
+        stage = 'lead'
+        if l.id in presel_leads or l.project_id:
+            stage = 'config'
+        quoted = bool(l.project_id) and l.project_id in quoted_projects
+        if quoted:
+            stage = 'quotation'
+        if l.id in survey_leads and (not quoted or l.project_id in accepted_projects):
+            stage = 'survey'
+        order_ids = orders_by_project.get(l.project_id, []) if l.project_id else []
+        if order_ids:
+            stage = 'order'
+            if any(o in mfg_orders for o in order_ids):
+                stage = 'manufacturing'
+            if any(o in installed_orders for o in order_ids):
+                stage = 'installation'
+                if not any(o in open_install_orders for o in order_ids):
+                    stage = 'service'
+        stages[l.id] = stage
+    return stages

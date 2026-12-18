@@ -100,8 +100,7 @@ def detail(project_id):
         return render_template('projects/detail.html',
                                project=project, windows=windows, quotes=quotes, orders=orders,
                                latest_design_approval=latest_design_approval)
-                                latest_design_approval=latest_design_approval,
-                                   milestones=milestones)
+        latest_design_approval=latest_design_approval,milestones=milestones),
     except Exception as exc:
         current_app.logger.exception('Error loading project detail id=%d: %s', project_id, exc)
         flash('Could not load project.', 'error')

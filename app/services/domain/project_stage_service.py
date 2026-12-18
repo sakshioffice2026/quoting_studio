@@ -21,32 +21,21 @@ from sqlalchemy import func, or_, select
 
 from ...extensions import db
 from ...models import (
-    Project, Lead, Customer, PreliminarySelection, Survey, DesignApproval,
-    Quotation, Order, Payment, ManufacturingJob, Delivery, Installation,
-    Warranty, AmcContract,
+    Project, Lead, Customer, PreliminarySelection, Survey,
+    Quotation, Order, ManufacturingJob, Installation,
     LeadStatus, FollowUpStatus, PreselStatus, SurveyStatus,
-    DesignApprovalStatus, QuotationStatus, OrderStatus,
-    PaymentStatus, PaymentStage, JobStatus, DeliveryStatus,
-    InstallationStatus, WarrantyStatus, AmcStatus,
+    QuotationStatus, OrderStatus, JobStatus, InstallationStatus,
 )
 
-# ------------------------------------------------------------------ #
-#  Stage catalogue (13 steps)
-# ------------------------------------------------------------------ #
 STAGES = [
-    ('lead',      'Lead Generation'),
-    ('followup',  'Follow-Up'),
-    ('presel',    'Preliminary Selection'),
+    ('lead',      'Lead'),
+    ('config',    'Configuration'),
+    ('quotation', 'Quote'),
     ('survey',    'Survey'),
-    ('design',    'Design & Specs'),
-    ('approval',  'Customer Approval'),
-    ('quotation', 'Quotation'),
-    ('order',     'Order Acceptance'),
-    ('advance',   'Advance Payment'),
+    ('order',     'Sales Order'),
     ('mfg',       'Manufacturing'),
-    ('delivery',  'Delivery'),
     ('install',   'Installation'),
-    ('amc',       'AMC'),
+    ('service',   'Service'),
 ]
 STAGE_LABEL = {key: label for key, label in STAGES}
 STAGE_STEP  = {key: idx + 1 for idx, (key, _) in enumerate(STAGES)}
@@ -55,8 +44,7 @@ TOTAL_STEPS = len(STAGES)
 _LABELS = {}
 for _cls in (
     LeadStatus, FollowUpStatus, PreselStatus, SurveyStatus,
-    DesignApprovalStatus, QuotationStatus, OrderStatus, PaymentStatus,
-    JobStatus, DeliveryStatus, InstallationStatus, WarrantyStatus, AmcStatus,
+    QuotationStatus, OrderStatus, JobStatus, InstallationStatus,
 ):
     _LABELS.update(getattr(_cls, 'LABELS', {}))
 
@@ -150,14 +138,6 @@ def resolve_stages(tenant_id: int, projects) -> dict:
         .order_by(Survey.created_at.desc(), Survey.id.desc()).all(),
         'project_id',
     )
-    designs = _latest_by(
-        DesignApproval.query
-        .filter(DesignApproval.tenant_id == tenant_id,
-                DesignApproval.project_id.in_(pids),
-                DesignApproval.status != DesignApprovalStatus.SUPERSEDED)
-        .order_by(DesignApproval.created_at.desc(), DesignApproval.id.desc()).all(),
-        'project_id',
-    )
     quotes = _latest_by(
         Quotation.query
         .filter(Quotation.tenant_id == tenant_id, Quotation.project_id.in_(pids))
@@ -165,7 +145,6 @@ def resolve_stages(tenant_id: int, projects) -> dict:
         'project_id',
     )
 
-    # one order per project: newest non-cancelled, else newest cancelled
     all_orders = (
         Order.query
         .filter(Order.tenant_id == tenant_id, Order.project_id.in_(pids))
@@ -179,38 +158,16 @@ def resolve_stages(tenant_id: int, projects) -> dict:
             orders[o.project_id] = o
 
     oids = [o.id for o in orders.values()]
-    pays = jobs = dels = insts = warrs = amcs = {}
+    jobs = insts = {}
     if oids:
-        pays = _latest_by(
-            Payment.query
-            .filter(Payment.order_id.in_(oids),
-                    Payment.payment_stage == PaymentStage.ADVANCE)
-            .order_by(Payment.created_at.desc(), Payment.id.desc()).all(),
-            'order_id',
-        )
         jobs = _group_by(
             ManufacturingJob.query
             .filter(ManufacturingJob.order_id.in_(oids)).all(),
             'order_id',
         )
-        dels = _latest_by(
-            Delivery.query.filter(Delivery.order_id.in_(oids))
-            .order_by(Delivery.created_at.desc(), Delivery.id.desc()).all(),
-            'order_id',
-        )
-        insts = _latest_by(
-            Installation.query.filter(Installation.order_id.in_(oids))
-            .order_by(Installation.created_at.desc(), Installation.id.desc()).all(),
-            'order_id',
-        )
-        warrs = _latest_by(
-            Warranty.query.filter(Warranty.order_id.in_(oids))
-            .order_by(Warranty.created_at.desc(), Warranty.id.desc()).all(),
-            'order_id',
-        )
-        amcs = _latest_by(
-            AmcContract.query.filter(AmcContract.order_id.in_(oids))
-            .order_by(AmcContract.created_at.desc(), AmcContract.id.desc()).all(),
+        insts = _group_by(
+            Installation.query
+            .filter(Installation.order_id.in_(oids)).all(),
             'order_id',
         )
 
@@ -221,38 +178,26 @@ def resolve_stages(tenant_id: int, projects) -> dict:
 
         if order is not None:
             oid = order.id
-            if oid in amcs:
-                result[pid] = _info(pid, 'amc', amcs[oid].status)
-                continue
-            if oid in warrs:
-                result[pid] = _info(pid, 'amc', warrs[oid].status)
-                continue
-            if oid in insts:
-                result[pid] = _info(pid, 'install', insts[oid].status)
-                continue
-            if oid in dels:
-                result[pid] = _info(pid, 'delivery', dels[oid].status)
+            order_insts = insts.get(oid)
+            if order_insts:
+                if all(i.status == InstallationStatus.COMPLETED for i in order_insts):
+                    result[pid] = _info(pid, 'service', InstallationStatus.COMPLETED)
+                else:
+                    latest = max(order_insts, key=lambda i: (i.created_at, i.id))
+                    result[pid] = _info(pid, 'install', latest.status)
                 continue
             if oid in jobs and jobs[oid]:
                 result[pid] = _info(pid, 'mfg', _mfg_code(jobs[oid]))
-                continue
-            if order.status == OrderStatus.CONFIRMED:
-                code = pays[oid].status if oid in pays else OrderStatus.CONFIRMED
-                result[pid] = _info(pid, 'advance', code)
                 continue
             result[pid] = _info(pid, 'order', order.status)
             continue
 
         if pid in quotes:
-            result[pid] = _info(pid, 'quotation', quotes[pid].status)
-            continue
-
-        if pid in designs:
-            d = designs[pid]
-            key = 'design' if d.status in (
-                DesignApprovalStatus.DRAFT, DesignApprovalStatus.SUBMITTED
-            ) else 'approval'
-            result[pid] = _info(pid, key, d.status)
+            q = quotes[pid]
+            if q.status == QuotationStatus.ACCEPTED and pid in surveys:
+                result[pid] = _info(pid, 'survey', surveys[pid].status)
+            else:
+                result[pid] = _info(pid, 'quotation', q.status)
             continue
 
         if pid in surveys:
@@ -260,18 +205,18 @@ def resolve_stages(tenant_id: int, projects) -> dict:
             continue
 
         if pid in presels:
-            result[pid] = _info(pid, 'presel', presels[pid].status)
+            result[pid] = _info(pid, 'config', presels[pid].status)
             continue
 
         if pid in leads:
             lead = leads[pid]
             if lead.follow_up_status:
-                result[pid] = _info(pid, 'followup', lead.follow_up_status)
+                result[pid] = _info(pid, 'lead', lead.follow_up_status)
             else:
                 result[pid] = _info(pid, 'lead', lead.status)
             continue
 
-        result[pid] = _info(pid, 'design', DesignApprovalStatus.DRAFT)
+        result[pid] = _info(pid, 'config', PreselStatus.IN_PROGRESS)
 
     return result
 
@@ -291,7 +236,7 @@ def resolve_lead_stage(lead):
     if lead.follow_up_status == FollowUpStatus.LOST:
         return None
     if lead.follow_up_status:
-        info = _info(lead.id, 'followup', lead.follow_up_status)
+        info = _info(lead.id, 'lead', lead.follow_up_status)
     else:
         info = _info(lead.id, 'lead', lead.status)
     info['project_no'] = None

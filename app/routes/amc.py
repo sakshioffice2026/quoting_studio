@@ -103,7 +103,7 @@ def register_warranty(order_id):
         flash(f'Warranty {warranty.warranty_number} registered.', 'success')
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
-    return redirect(url_for('amc.index'))
+        return redirect(url_for('amc.tickets'))
 
 
 @amc_bp.route('/amc/warranties/<int:warranty_id>/certificate')
@@ -112,7 +112,7 @@ def warranty_certificate(warranty_id):
     warranty = amc_service.get_warranty(current_user.tenant_id, warranty_id)
     if not warranty:
         flash('Warranty not found.', 'error')
-        return redirect(url_for('amc.index'))
+        return redirect(url_for('amc.tickets'))
     return render_template('warranty_certificate.html', warranty=warranty)
 
 

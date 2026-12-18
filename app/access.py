@@ -64,7 +64,8 @@ SECTIONS = {
 
 # Hidden in Week 1: Admin and Sales only.
 OPS = {'order', 'payment', 'manufacturing', 'delivery', 'amc', 'reports'}
-
+HIDDEN_BLUEPRINTS = {'payment', 'delivery', 'design_approval', 'design_approval_api'}
+HIDDEN_ENDPOINTS = {'amc.index', 'amc.offer', 'amc.detail', 'amc.activate', 'amc.renew'}
 
 def _blueprint_name():
     bp = request.blueprint or ''
@@ -87,6 +88,10 @@ def _deny():
 def enforce_role_access():
     if not current_user.is_authenticated:
         return None
+
+    if (_blueprint_name() in HIDDEN_BLUEPRINTS
+            or (request.endpoint or '') in HIDDEN_ENDPOINTS):
+        return _deny()
 
     bp = _blueprint_name()
     if not bp or bp in PASS:
