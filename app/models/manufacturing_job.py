@@ -81,6 +81,8 @@ class ManufacturingJob(db.Model):
     planned_completion_date = db.Column(db.Date, nullable=True)
     actual_completion_date  = db.Column(db.Date, nullable=True)
 
+    started_at              = db.Column(db.DateTime, nullable=True)
+
     assigned_to            = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
 
     created_at             = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)

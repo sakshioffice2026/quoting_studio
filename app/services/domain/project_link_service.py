@@ -23,6 +23,7 @@ from ...models import (
 )
 from ...models.project import ProjectStatus
 from ...models.lead import FollowUpStatus
+from ...models.lead import FollowUpStatus, LeadStatus
 from ...models.quotation import Quotation, QuotationStatus
 from ...repositories import customer_repo, lead_repo
 from . import quotation_flow_service as flow
@@ -90,7 +91,13 @@ def list_customer_projects(tenant_id: int, customer_id: int) -> list[Project]:
             .order_by(Project.updated_at.desc())
             .all())
 
-
+def require_qualified_lead(project: Project) -> None:
+    """PRD p.8 WF-001: configuration begins only after the Lead is Qualified (new JOB-LD jobs only)."""
+    if not (project.job_id or '').startswith('JOB-LD'):
+        return
+    lead = Lead.query.filter_by(tenant_id=project.tenant_id, project_id=project.id).first()
+    if not lead or lead.status != LeadStatus.QUALIFIED:
+        raise ValueError('Lead must be Qualified before configuration begins.')
 def create_project_for_customer(tenant_id: int, customer_id: int, created_by: int,
                                 project_name: str | None = None,
                                 address: str | None = None,
@@ -142,7 +149,8 @@ def attach_lead_to_project(tenant_id: int, lead_id: int, created_by: int,
     lead = lead_repo.get_by_id(tenant_id, lead_id)
     if not lead:
         raise LookupError('Lead not found')
-    if lead.follow_up_status != FollowUpStatus.QUALIFIED:
+  
+    if lead.status != LeadStatus.QUALIFIED:
         raise ValueError('Lead must be Qualified before a Project can be created')
     customer_id = lead.customer_id
     if not customer_id:

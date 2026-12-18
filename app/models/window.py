@@ -1,3 +1,4 @@
+from datetime import datetime
 from sqlalchemy import event
 from ..extensions import db
 
@@ -22,6 +23,7 @@ class Window(db.Model):
     id               = db.Column(db.Integer, primary_key=True)
     project_id       = db.Column(db.Integer, db.ForeignKey('projects.id'), nullable=False, index=True)
     job_id           = db.Column(db.String(20), nullable=True, index=True)
+    created_at       = db.Column(db.DateTime, nullable=True, default=datetime.utcnow)
     tenant_id        = db.Column(db.Integer, db.ForeignKey('tenants.id'), nullable=False, index=True)
     label            = db.Column(db.String(200), nullable=False, default='Window')
     width_mm         = db.Column(db.Integer, nullable=False, default=1200)

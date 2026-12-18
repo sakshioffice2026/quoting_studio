@@ -145,6 +145,7 @@ def start_job(tenant_id: int, job_id: int, assigned_to: int | None = None) -> Ma
         raise ValueError(f'Job must be MFG-QUEUED to start; status={job.status}')
 
     job.status      = JobStatus.IN_PROGRESS
+    job.started_at  = datetime.utcnow()
     if assigned_to is not None:
         job.assigned_to = assigned_to
     job.updated_at  = datetime.utcnow()

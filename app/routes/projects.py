@@ -95,9 +95,13 @@ def detail(project_id):
             current_user.tenant_id, project_id)
         current_app.logger.debug('Project detail: id=%d tenant=%d windows=%d quotes=%d orders=%d',
                                   project_id, current_user.tenant_id, len(windows), len(quotes), len(orders))
+        from ..services.domain import milestone_service
+        milestones = milestone_service.get_job_milestones(project)
         return render_template('projects/detail.html',
                                project=project, windows=windows, quotes=quotes, orders=orders,
                                latest_design_approval=latest_design_approval)
+                                latest_design_approval=latest_design_approval,
+                                   milestones=milestones)
     except Exception as exc:
         current_app.logger.exception('Error loading project detail id=%d: %s', project_id, exc)
         flash('Could not load project.', 'error')
@@ -362,6 +366,12 @@ def add_unit(project_id):
         lock_reason = project_lock.get_lock_reason(current_user.tenant_id, project_id)
         if lock_reason:
             flash(lock_reason, 'error')
+            return redirect(url_for('projects.detail', project_id=project_id))
+        try:
+            from ..services.domain.project_link_service import require_qualified_lead
+            require_qualified_lead(project)
+        except ValueError as exc:
+            flash(str(exc), 'error')
             return redirect(url_for('projects.detail', project_id=project_id))
         unit_type = request.form.get('unit_type', 'window')
         tpl_key   = request.form.get('template_key', 'single')

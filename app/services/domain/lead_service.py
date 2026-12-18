@@ -116,6 +116,8 @@ def set_follow_up_status(tenant_id: int, lead_id: int, follow_up_status: str, lo
     lead = lead_repo.get_by_id(tenant_id, lead_id)
     if not lead:
         raise LookupError('Lead not found')
+    if follow_up_status == FollowUpStatus.QUALIFIED:
+        return qualify_lead(tenant_id, lead_id)
     if follow_up_status == FollowUpStatus.LOST and not lost_reason:
         raise ValueError('lost_reason is required when closing a lead as FUP-LOST')
 
