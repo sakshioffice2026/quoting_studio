@@ -11,7 +11,8 @@ weasyprint==62.3
 Pillow>=11.0.0
 opencv-python-headless>=4.10.0
 numpy>=1.26.0
-python-dotenv==1.0.1
+python-dotenv==1.0.
+resend==2.58.0
 # 3D model export
 # trimesh: powers GLB + STL 3D output and the web 3D viewer (pure python, works on 3.14)
 trimesh==4.12.2
