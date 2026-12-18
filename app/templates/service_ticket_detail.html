@@ -18,9 +18,6 @@
           <span class="customer-chip">{{ ticket.ticket_number }}</span>
         </div>
         <div class="lead-header-actions" style="display:flex; gap:8px; flex-wrap:wrap;">
-          {% if ticket.contract %}
-          <a href="{{ url_for('amc.detail', contract_id=ticket.contract.id) }}" class="btn btn-secondary btn-sm">AMC {{ ticket.contract.amc_number }}</a>
-          {% endif %}
           {% if ticket.order %}
           <a href="{{ url_for('order.detail', order_id=ticket.order_id) }}" class="btn btn-secondary btn-sm">Order</a>
           {% endif %}
@@ -34,7 +31,7 @@
         <span class="amc-pill {{ ticket.coverage }}">{{ ticket.coverage }}</span>
       </div>
 
-      {{ stage_tracker(13) }}
+         {{ stage_tracker(8) }}
     </div>
 
     {# =================== 2. KEY NUMBERS =================== #}

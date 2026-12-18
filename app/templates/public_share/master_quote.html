@@ -36,10 +36,8 @@
 {% set can_accept = status in (QuotationStatus.SENT, QuotationStatus.NEGOTIATION) and not quotation.is_expired %}
 {% set sec = sections if (sections is defined and sections) else {} %}
 {% set show_visual   = sec.get('visual', True) %}
-{% set show_stages   = sec.get('payment_stages', True) %}
 {% set show_terms    = sec.get('terms', True) %}
 {% set show_progress = sec.get('progress', True) %}
-{% set show_payment_tab = show_stages or (pay_status is defined and pay_status) %}
 
 <div class="pub-card">
   <div class="mq-head">
@@ -75,7 +73,6 @@
 <div class="mq-tabs" role="tablist">
   <button class="mq-tab{{ '' if show_visual else ' mq-off' }}" role="tab" id="tab-visual"   data-tab="visual"   aria-selected="false">Visual</button>
   <button class="mq-tab" role="tab" id="tab-quote"    data-tab="quote"    aria-selected="false">Quote</button>
-  <button class="mq-tab{{ '' if show_payment_tab else ' mq-off' }}" role="tab" id="tab-payment"  data-tab="payment"  aria-selected="false">Payment</button>
   <button class="mq-tab{{ '' if show_progress else ' mq-off' }}" role="tab" id="tab-progress" data-tab="progress" aria-selected="false">Progress</button>
 </div>
 
@@ -251,42 +248,17 @@
   {% if can_accept %}
   <div class="pub-card">
     <h2>Approve once &amp; proceed</h2>
-    <p class="pub-muted">One approval covers your visuals, final design, quotation and payment schedule. No further approvals are needed — we start your final design and delivery right after.</p>
-
+      <p class="pub-muted">One approval covers your visuals and quotation. No further approvals are needed — we schedule your site survey right after.</p>
     <ul style="list-style:none;margin:12px 0;padding:0;">
       <li class="pub-row"><span>Visuals</span>
         <span>{% if state.all_approved %}✔ Approved{% else %}{{ items|length }} item{{ '' if items|length == 1 else 's' }} — included{% endif %}</span></li>
-      {% if design and design.exists %}
-      <li class="pub-row"><span>Design{% if design.revision %} (Rev {{ design.revision }}){% endif %}</span>
-        <span>{% if design.approved %}✔ Approved{% else %}Included in this approval{% endif %}</span></li>
-      {% endif %}
       <li class="pub-row"><span>Quotation total</span>
         <span>{{ currency }}{{ '{:,.2f}'.format(quotation.grand_total|float) if quotation.grand_total is not none else '—' }}</span></li>
-      {% if show_stages and plan and plan.stages %}
-      <li class="pub-row total"><span>Pay now ({{ plan.advance_pct|round|int }}% advance)</span>
-        <span>{{ currency }}{{ '{:,.2f}'.format(plan.advance) }}</span></li>
-      {% endif %}
     </ul>
 
-    {% if show_stages and plan and plan.stages %}
-    <div class="pub-table-wrap">
-      <table class="pub-table">
-        <thead><tr><th>Payment stage</th><th class="num">%</th><th class="num">Amount</th></tr></thead>
-        <tbody>
-          {% for s in plan.stages %}
-          <tr>
-            <td><strong>{{ s.label }}</strong><div class="pub-muted">{{ s.trigger }}</div></td>
-            <td class="num">{{ s.percent|round(1) }}</td>
-            <td class="num">{{ currency }}{{ '{:,.2f}'.format(s.amount) }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% endif %}
 
     {% if state.open_count %}
-      <div class="pub-banner warn" style="margin-top:12px;">You have open change requests. Approval opens once we update your design.</div>
+           <div class="pub-banner warn" style="margin-top:12px;">You have open change requests. Approval opens once we update your quotation.</div>
     {% else %}
     <form method="post" action="{{ url_for('public_share.master_accept', token=link.token) }}" style="margin-top:14px;">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -296,7 +268,7 @@
       </div>
       <label style="display:flex;gap:8px;align-items:flex-start;font-size:14px;margin:10px 0;">
         <input type="checkbox" name="agree_terms" value="1" required style="margin-top:3px;">
-        <span>I approve the visuals, final design, quotation and the payment schedule above, and authorise you to proceed with manufacturing and delivery.</span>
+               <span>I approve the visuals and quotation above, and authorise you to proceed to the site survey.</span>
       </label>
       <button type="submit" class="btn btn-primary" style="width:100%;">Approve &amp; Sign</button>
     </form>
@@ -344,64 +316,7 @@
 
 {# ============================ PAYMENT ============================ #}
 <section class="mq-panel{{ '' if show_payment_tab else ' mq-off' }}" id="panel-payment" role="tabpanel" hidden>
-  <div class="pub-card{{ '' if show_stages else ' mq-off' }}">
-    <h2>Payment schedule</h2>
-    {% if payment is defined and payment and payment.milestones %}
-      {% set pct = payment.percent_paid if payment.percent_paid is defined else 0 %}
-      <div class="pub-row"><span class="pub-muted">Paid so far</span>
-        <span>{{ currency }}{{ '{:,.2f}'.format((payment.paid or 0)|float) }} of {{ currency }}{{ '{:,.2f}'.format((payment.total or quotation.grand_total or 0)|float) }}</span></div>
-      <div class="mq-bar"><span style="width:{{ pct }}%;"></span></div>
-
-      <div class="pub-table-wrap" style="margin-top:14px;">
-        <table class="pub-table">
-          <thead><tr><th>Milestone</th><th class="num">%</th><th class="num">Amount</th><th>Status</th></tr></thead>
-          <tbody>
-            {% for m in payment.milestones %}
-            <tr>
-              <td><strong>{{ m.label }}</strong>{% if m.due_on %}<div class="pub-muted">Due {{ m.due_on }}</div>{% endif %}</td>
-              <td class="num">{{ m.percent if m.percent is not none else '—' }}</td>
-              <td class="num">{{ currency }}{{ '{:,.2f}'.format(m.amount|float) if m.amount is not none else '—' }}</td>
-              <td>
-                {% if m.status == 'PAID' %}<span class="mq-pill ok">Paid</span>
-                {% elif m.status == 'PARTIAL' %}<span class="mq-pill warn">Partly paid</span>
-                {% elif m.status == 'OVERDUE' %}<span class="mq-pill bad">Overdue</span>
-                {% else %}<span class="mq-pill">Pending</span>{% endif %}
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    {% elif plan and plan.stages %}
-      <p class="pub-muted">Payments follow your manufacturing progress. You approve once; each later invoice is raised automatically.</p>
-      <div class="pub-table-wrap" style="margin-top:10px;">
-        <table class="pub-table">
-          <thead><tr><th>Milestone</th><th class="num">%</th><th class="num">Amount</th></tr></thead>
-          <tbody>
-            {% for s in plan.stages %}
-            <tr>
-              <td><strong>{{ s.label }}</strong><div class="pub-muted">{{ s.trigger }}</div></td>
-              <td class="num">{{ s.percent|round(1) }}</td>
-              <td class="num">{{ currency }}{{ '{:,.2f}'.format(s.amount) }}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    {% endif %}
-  </div>
-
-  {% if pay_status and pay_status.advance_due %}
-  <div class="pub-card">
-    <h2>Advance payment due</h2>
-    <div class="pub-row"><span class="pub-muted">Invoice</span><span>{{ pay_status.advance_number }}</span></div>
-    <div class="pub-row total"><span>Amount to pay</span>
-      <span>{{ currency }}{{ '{:,.2f}'.format(pay_status.advance_balance|float) }}</span></div>
-    <p class="pub-muted" style="margin-top:8px;">Manufacturing starts as soon as this advance is received. Please contact us for bank details and quote the invoice number as reference.</p>
-  </div>
-  {% endif %}
-</section>
-
+  ... (everything down to and including the `</section>` on line 403, plus blank line 404)
 {# ============================ PROGRESS ============================ #}
 <section class="mq-panel{{ '' if show_progress else ' mq-off' }}" id="panel-progress" role="tabpanel" hidden>
   <div class="pub-card">

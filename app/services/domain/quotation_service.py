@@ -45,8 +45,35 @@ def list_for_project(tenant_id: int, project_id: int) -> list[Quotation]:
     from sqlalchemy import desc
     return (Quotation.query
             .filter_by(tenant_id=tenant_id, project_id=project_id)
-            .order_by(desc(Quotation.quotation_version))
-            .all())
+                db.session.commit()
+    try:
+        from . import survey_service
+        survey_service.create_for_accepted_quotation(tenant_id, q)
+    except Exception as exc:
+        from flask import current_app
+        current_app.logger.exception('Survey auto-create failed for quotation %s: %s', q.id, exc)
+    return q
+
+
+def reopen_for_requote(tenant_id: int, quotation_id: int, notes: str | None = None) -> Quotation:
+    """Survey flagged Requote Required: the accepted quote is invalidated and
+    returns to Draft so Admin can re-quote with the correct dimensions.
+    The customer must approve the revised quote again."""
+    q = get_quotation(tenant_id, quotation_id)
+    if not q:
+        raise LookupError('Quotation not found')
+    if q.status != QuotationStatus.ACCEPTED:
+        raise ValueError(f'Only an accepted quotation can be reopened; status={q.status}')
+    q.status             = QuotationStatus.DRAFT
+    q.quotation_version  = (q.quotation_version or 1) + 1
+    q.accepted_by_name   = None
+    q.accepted_at        = None
+    q.acceptance_method  = None
+    q.sent_at            = None
+    q.negotiation_notes  = notes
+    q.updated_at         = datetime.utcnow()
+    db.session.commit()
+    return q
 
 
 def list_quotations(tenant_id: int, status: str | None = None) -> list[Quotation]:

@@ -36,7 +36,7 @@
         {% endif %}
       </div>
 
-      {{ stage_tracker(11 if job.status == JobStatus.COMPLETED else 10, job.status == JobStatus.QC_HOLD) }}
+         {{ stage_tracker(7 if job.status == JobStatus.COMPLETED else 6, job.status == JobStatus.QC_HOLD) }}
     </div>
 
     {# =================== 2. KEY NUMBERS =================== #}
@@ -271,22 +271,11 @@
     {% if job.status == JobStatus.COMPLETED %}
     <div class="ui-card action-panel-success" style="max-width:600px;">
       <div class="ui-card-title" style="margin-bottom:6px; color:var(--success);">✓ Manufacturing Completed</div>
-      {% set _prog = opening_progress(job.order_id) %}
-      {% set _row = (_prog.rows | selectattr('job.id', 'equalto', job.id) | list | first) %}
-      <p class="action-note" style="margin-bottom:12px;">
-        {% if _row and _row.delivery %}
-          This opening is already in <strong>{{ _row.delivery.delivery_number }}</strong> — {{ _row.label }}.
-        {% else %}
-          This opening is ready to pack and dispatch now — no need to wait for the rest of the order.
-        {% endif %}
-        <br>
-        {% set _done = _prog.rows | selectattr('job.status', 'equalto', 'MFG-COMPLETED') | list | length %}
-        {{ _done }} of {{ _prog.summary.total }} openings manufactured on this order.
+            <p class="action-note" style="margin-bottom:12px;">
+        This opening is manufactured and ready for installation.
       </p>
-      {% if _row and _row.delivery %}
-      <a href="{{ url_for('delivery.detail', delivery_id=_row.delivery.id) }}" class="btn btn-primary btn-sm">View Delivery →</a>
-      {% elif job.order %}
-      <a href="{{ url_for('order.detail', order_id=job.order_id) }}" class="btn btn-primary btn-sm">Pack Delivery from Order →</a>
+      {% if job.order %}
+      <a href="{{ url_for('order.detail', order_id=job.order_id) }}" class="btn btn-primary btn-sm">Go to Order →</a>
       {% endif %}
     </div>
     {% endif %}

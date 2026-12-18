@@ -11,8 +11,7 @@
     {% set tone_map = {
       'ORDER-PENDING_SIGNATURE': 'warn', 'ORDER-CONFIRMED': 'success', 'ORDER-CANCELLED': 'danger'
     } %}
-    {% set ns = namespace(step=9 if order.status == OrderStatus.CONFIRMED else 8) %}
-
+       {% set ns = namespace(step=6 if order.status == OrderStatus.CONFIRMED else 5) %}
     {# =================== 1. HEADER CARD =================== #}
     <div class="ui-card lead-header-card">
       <div class="lead-header-top">

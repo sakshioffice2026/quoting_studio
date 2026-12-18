@@ -3,19 +3,35 @@ from datetime import datetime
 from ..extensions import db
 from sqlalchemy import event
 
-
 class SurveyStatus:
     SCHEDULED    = 'SURVEY-SCHEDULED'
     COMPLETED    = 'SURVEY-COMPLETED'
     ISSUES_FOUND = 'SURVEY-ISSUES_FOUND'
     RESCHEDULED  = 'SURVEY-RESCHEDULED'
+    APPROVED     = 'SURVEY-APPROVED'
+    REQUOTE      = 'SURVEY-REQUOTE'
 
-    ALL = [SCHEDULED, COMPLETED, ISSUES_FOUND, RESCHEDULED]
+    ALL = [SCHEDULED, COMPLETED, ISSUES_FOUND, RESCHEDULED, APPROVED, REQUOTE]
     LABELS = {
         SCHEDULED:    'Scheduled',
-        COMPLETED:    'Completed',
+        COMPLETED:    'Report Submitted',
         ISSUES_FOUND: 'Issues Found',
         RESCHEDULED:  'Rescheduled',
+        APPROVED:     'Approved',
+        REQUOTE:      'Requote Required',
+    }
+
+
+class SurveyFlag:
+    NO_CHANGE        = 'NO_CHANGE'
+    MINOR_CHANGE     = 'MINOR_CHANGE'
+    REQUOTE_REQUIRED = 'REQUOTE_REQUIRED'
+
+    ALL = [NO_CHANGE, MINOR_CHANGE, REQUOTE_REQUIRED]
+    LABELS = {
+        NO_CHANGE:        'No Change',
+        MINOR_CHANGE:     'Minor Change',
+        REQUOTE_REQUIRED: 'Requote Required',
     }
 
 
@@ -36,7 +52,8 @@ class Survey(db.Model):
     notes          = db.Column(db.Text, nullable=True)
 
     status = db.Column(db.String(20), default=SurveyStatus.SCHEDULED, nullable=False, index=True)
-
+    flag             = db.Column(db.String(30), nullable=True)
+    adjustment_notes = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     updated_at = db.Column(
         db.DateTime, default=datetime.utcnow,
@@ -56,6 +73,9 @@ class Survey(db.Model):
     def status_label(self) -> str:
         return SurveyStatus.LABELS.get(self.status, self.status)
 
+    @property
+    def flag_label(self) -> str:
+        return SurveyFlag.LABELS.get(self.flag, '') if self.flag else ''
     @property
     def opening_count(self) -> int:
         return self.openings.count()
@@ -77,6 +97,9 @@ class Survey(db.Model):
             'completed_date':  self.completed_date.isoformat() if self.completed_date else None,
             'surveyor_name':   self.surveyor_name,
             'notes':           self.notes,
+            'adjustment_notes': self.adjustment_notes,
+            'flag':            self.flag,
+            'flag_label':      self.flag_label,
             'status':          self.status,
             'status_label':    self.status_label,
             'opening_count':   self.opening_count,

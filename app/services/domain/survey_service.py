@@ -3,7 +3,7 @@ from datetime import datetime
 
 from ...extensions import db
 from ...repositories import survey_repo, preliminary_selection_repo
-from ...models.survey import SurveyStatus
+from ...models.survey import SurveyStatus, SurveyFlag
 from ...models.preliminary_selection import PreselStatus
 
 
@@ -63,6 +63,48 @@ def schedule_survey(tenant_id: int, presel_id: int, created_by: int,
     db.session.commit()
     return survey
 
+
+def create_for_accepted_quotation(tenant_id: int, quotation, created_by=None):
+    """Quote -> Survey: a Survey record is created automatically when the
+    customer approves a quote. Returns None if the project has no lead."""
+    from ...models.lead import Lead
+    existing = survey_repo.get_by_project(tenant_id, quotation.project_id)
+    if existing and existing.status != SurveyStatus.REQUOTE:
+        return existing
+    lead = Lead.query.filter_by(tenant_id=tenant_id, project_id=quotation.project_id).first()
+    if not lead:
+        return None
+    project = quotation.project
+    survey = survey_repo.create(
+        tenant_id=tenant_id,
+        lead_id=lead.id,
+        project_id=quotation.project_id,
+        job_id=project.job_id if project else None,
+        created_by=created_by,
+        status=SurveyStatus.SCHEDULED,
+    )
+    db.session.commit()
+    return survey
+
+
+def assign_and_schedule(tenant_id: int, survey_id: int, surveyor_name, scheduled_date, notes=None):
+    survey = survey_repo.get_by_id(tenant_id, survey_id)
+    if not survey:
+        raise LookupError('Survey not found')
+    if survey.status in (SurveyStatus.COMPLETED, SurveyStatus.APPROVED, SurveyStatus.REQUOTE):
+        raise ValueError('This survey can no longer be rescheduled')
+    if not surveyor_name or not scheduled_date:
+        raise ValueError('Surveyor and visit date are required')
+    fields = {
+        'surveyor_name': surveyor_name,
+        'scheduled_date': scheduled_date,
+        'status': SurveyStatus.SCHEDULED,
+    }
+    if notes:
+        fields['notes'] = notes
+    survey_repo.update(survey, **fields)
+    db.session.commit()
+    return survey
 
 def reschedule(tenant_id: int, survey_id: int, scheduled_date=None, notes=None):
     survey = survey_repo.get_by_id(tenant_id, survey_id)
@@ -138,25 +180,108 @@ def delete_opening(tenant_id: int, opening_id: int):
     db.session.commit()
 
 
-def complete_survey(tenant_id: int, survey_id: int):
-    """Approval gate: all openings measured and report reviewed internally
-    (no blocking site issues, or issues resolved/accepted) -> moves to
-    Design & Specs. Blocked while any opening still carries open site_issue_flags."""
+def complete_survey(tenant_id: int, survey_id: int, flag=None, adjustment_notes=None):
+    """Surveyor submits the report with an outcome flag (No Change / Minor
+    Change / Requote Required). Admin then approves or returns to Quote."""
     survey = survey_repo.get_by_id(tenant_id, survey_id)
     if not survey:
         raise LookupError('Survey not found')
+    if survey.status in (SurveyStatus.APPROVED, SurveyStatus.REQUOTE):
+        raise ValueError('This survey has already been decided')
+    if flag not in SurveyFlag.ALL:
+        raise ValueError('Select an outcome: No Change, Minor Change or Requote Required')
+    adjustment_notes = (adjustment_notes or '').strip()
+    if flag != SurveyFlag.NO_CHANGE and not adjustment_notes:
+        raise ValueError('Adjustment notes are required for Minor Change or Requote Required')
     if survey.opening_count == 0:
-        raise ValueError('At least one opening must be measured before completing the survey')
-    if survey.has_blocking_issues:
-        raise ValueError('Resolve or accept flagged site issues before completing the survey')
+        raise ValueError('At least one opening must be measured before submitting the survey report')
+    if flag != SurveyFlag.REQUOTE_REQUIRED and survey.has_blocking_issues:
+        raise ValueError('Resolve or accept flagged site issues before submitting the survey report')
 
     survey_repo.update(
         survey,
         status=SurveyStatus.COMPLETED,
+        flag=flag,
+        adjustment_notes=adjustment_notes or None,
         completed_date=datetime.utcnow().date(),
     )
     db.session.commit()
     return survey
+
+
+def approve_survey(tenant_id: int, survey_id: int):
+    """Admin approves a submitted report (No Change or Minor Change) so a
+    Sales Order can be created."""
+    survey = survey_repo.get_by_id(tenant_id, survey_id)
+    if not survey:
+        raise LookupError('Survey not found')
+    if survey.status != SurveyStatus.COMPLETED:
+        raise ValueError('Survey report must be submitted before it can be approved')
+    if survey.flag == SurveyFlag.REQUOTE_REQUIRED:
+        raise ValueError('Requote Required cannot be approved. Return the job to Quote.')
+    if survey.flag not in (SurveyFlag.NO_CHANGE, SurveyFlag.MINOR_CHANGE):
+        raise ValueError('Survey has no outcome flag')
+    survey_repo.update(survey, status=SurveyStatus.APPROVED)
+    db.session.commit()
+    return survey
+
+
+def request_requote(tenant_id: int, survey_id: int):
+    """Requote Required: invalidates the accepted quote and returns the job
+    to the Quote stage."""
+    survey = survey_repo.get_by_id(tenant_id, survey_id)
+    if not survey:
+        raise LookupError('Survey not found')
+    if survey.status != SurveyStatus.COMPLETED or survey.flag != SurveyFlag.REQUOTE_REQUIRED:
+        raise ValueError('Only a submitted survey flagged Requote Required can return to Quote')
+    from ...models.quotation import Quotation, QuotationStatus
+    from . import quotation_service
+    q = (Quotation.query
+         .filter_by(tenant_id=tenant_id, project_id=survey.project_id,
+                    status=QuotationStatus.ACCEPTED)
+         .order_by(Quotation.id.desc())
+         .first())
+    if q:
+        quotation_service.reopen_for_requote(tenant_id, q.id, survey.adjustment_notes)
+    survey_repo.update(survey, status=SurveyStatus.REQUOTE)
+    db.session.commit()
+    return survey
+
+
+def has_approved_survey(tenant_id: int, project_id: int) -> bool:
+    survey = survey_repo.get_by_project(tenant_id, project_id)
+    return bool(survey and survey.status == SurveyStatus.APPROVED)
+
+
+def dimension_comparison(tenant_id: int, survey_id: int):
+    """Quoted vs actual dimensions per opening, with deltas in mm."""
+    from ...models.window import Window
+    survey = survey_repo.get_by_id(tenant_id, survey_id)
+    if not survey:
+        raise LookupError('Survey not found')
+    windows = Window.query.filter_by(tenant_id=tenant_id, project_id=survey.project_id).all()
+    by_opening = {w.survey_opening_id: w for w in windows if w.survey_opening_id}
+    by_label = {(w.label or '').strip().lower(): w for w in windows}
+    rows = []
+    for o in survey_repo.list_openings(tenant_id, survey_id):
+        w = by_opening.get(o.id) or by_label.get((o.opening_label or '').strip().lower())
+        qw = w.width_mm if w else None
+        qh = w.height_mm if w else None
+        aw = o.measured_width_mm
+        ah = o.measured_height_mm
+        dw = (aw - qw) if aw is not None and qw is not None else None
+        dh = (ah - qh) if ah is not None and qh is not None else None
+        rows.append({
+            'label':         o.opening_label,
+            'quoted_width':  qw,
+            'quoted_height': qh,
+            'actual_width':  aw,
+            'actual_height': ah,
+            'delta_width':   dw,
+            'delta_height':  dh,
+            'changed':       any(d not in (None, 0) for d in (dw, dh)),
+        })
+    return rows
 
 
 def mark_issues_found(tenant_id: int, survey_id: int, notes=None):
@@ -173,7 +298,7 @@ def mark_issues_found(tenant_id: int, survey_id: int, notes=None):
 
 def accept_issues(tenant_id: int, survey_id: int):
     """Customer accepts flagged issues as-is -> clears the block so the
-    survey can be completed and move on to Design & Specs."""
+    survey report can be submitted."""
     survey = survey_repo.get_by_id(tenant_id, survey_id)
     if not survey:
         raise LookupError('Survey not found')

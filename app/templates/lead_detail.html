@@ -18,10 +18,10 @@
     {# ---------------- current stage (1-13) ---------------- #}
     {% set ns2 = namespace(step=1, danger=false) %}
     {% if lead.status in ['LEAD-DUPLICATE', 'LEAD-INVALID'] %}{% set ns2.danger = true %}{% endif %}
-    {% if lead.follow_up_status %}{% set ns2.step = 2 %}{% endif %}
+    {% if lead.follow_up_status %}{% set ns2.step = 1 %}{% endif %}
     {% if lead.follow_up_status == 'FUP-LOST' %}{% set ns2.danger = true %}{% endif %}
-    {% if presel %}{% set ns2.step = 3 %}{% endif %}
-    {% if presel and presel.status == 'PRESEL-SHORTLISTED' %}{% set ns2.step = 4 %}{% endif %}
+    {% if presel %}{% set ns2.step = 2 %}{% endif %}
+    {% if presel and presel.status == 'PRESEL-SHORTLISTED' %}{% set ns2.step = 3 %}{% endif %}
 
     {# =================== 1. HEADER CARD =================== #}
     <div class="ui-card lead-header-card">

@@ -12,7 +12,7 @@
       'QUOTE-DRAFT': 'neutral', 'QUOTE-PENDING_DISCOUNT_APPROVAL': 'warn', 'QUOTE-SENT': 'info',
       'QUOTE-NEGOTIATION': 'warn', 'QUOTE-ACCEPTED': 'success', 'QUOTE-LOST': 'danger', 'QUOTE-EXPIRED': 'danger'
     } %}
-    {% set ns = namespace(step=8 if quotation.status == QuotationStatus.ACCEPTED else 7) %}
+       {% set ns = namespace(step=4 if quotation.status == QuotationStatus.ACCEPTED else 3) %}
 
     {# =================== 1. HEADER CARD =================== #}
     <div class="ui-card lead-header-card">
@@ -87,11 +87,10 @@
         </div>
       </div>
     </div>
-
-    {# =================== 2b. INSTALLATION / TRANSPORT / AMC / WARRANTY =================== #}
-    {% if quotation.installation_charge or quotation.transport_charge or quotation.amc_offered or quotation.other_charges or quotation.warranty_months %}
+    {# =================== 2b. INSTALLATION / TRANSPORT / WARRANTY =================== #}
+        {% if quotation.installation_charge or quotation.transport_charge or quotation.other_charges or quotation.warranty_months %}
     <div class="ui-card">
-      <div class="ui-card-title">Installation, Transport, AMC &amp; Warranty</div>
+            <div class="ui-card-title">Installation, Transport &amp; Warranty</div>
       <div style="overflow-x:auto;">
         <table class="data-table">
           <thead>
@@ -123,7 +122,7 @@
               <td class="num-cell">${{ '{:,.2f}'.format(charge.amount|float) }}</td>
             </tr>
             {% endfor %}
-            {% if quotation.amc_offered %}
+                        {% if quotation.amc_offered %}
             <tr>
               <td style="font-weight:600;">AMC — {{ quotation.amc_offer_tier or '—' }}</td>
               <td class="muted">Annual maintenance contract</td>
@@ -255,7 +254,6 @@
           </div>
           <div class="form-group">
             <label class="form-label" for="e_payment_terms">Payment terms</label>
-            <input type="text" class="form-control" id="e_payment_terms" name="payment_terms_template" value="{{ quotation.payment_terms_template or '' }}" placeholder="e.g. 50% advance, 50% on delivery">
           </div>
           <div class="form-group">
             <label class="form-label" for="e_installation">Installation charge ($)</label>
@@ -288,27 +286,6 @@
             {% endfor %}
           </div>
           <button type="button" class="btn btn-secondary btn-sm" id="e_add_other">+ Add charge</button>
-        </div>
-
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; align-items:end;">
-          <div class="form-group">
-            <label class="form-label" style="display:flex; gap:8px; align-items:center;">
-              <input type="checkbox" name="amc_offered" value="1" {{ 'checked' if quotation.amc_offered }}> Offer AMC
-            </label>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="e_amc_tier">AMC tier</label>
-            <select class="form-control" id="e_amc_tier" name="amc_offer_tier">
-              <option value="">—</option>
-              {% for tier in ['Basic', 'Standard', 'Premium'] %}
-              <option value="{{ tier }}" {{ 'selected' if quotation.amc_offer_tier == tier }}>{{ tier }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="e_amc_price">AMC price ($)</label>
-            <input type="number" step="0.01" min="0" class="form-control" id="e_amc_price" name="amc_price" value="{{ quotation.amc_price or 0 }}">
-          </div>
         </div>
 
         <button type="submit" class="btn btn-primary btn-sm">Save Changes</button>
@@ -441,7 +418,7 @@
       <p class="action-note" style="margin-bottom:12px;">Order <strong>{{ active_order.order_number }}</strong> already raised for this quotation.</p>
       <a href="{{ url_for('order.detail', order_id=active_order.id) }}" class="btn btn-primary btn-sm">View Order →</a>
       {% else %}
-      <p class="action-note">Proceed to <strong>Order Acceptance</strong> to raise the sales order and collect the advance payment.</p>
+            <p class="action-note">Raise the <strong>sales order</strong> for this quotation.</p>
       <form method="POST" action="{{ url_for('order.create', quotation_id=quotation.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="form-group">

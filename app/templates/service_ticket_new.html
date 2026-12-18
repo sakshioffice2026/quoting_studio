@@ -26,7 +26,7 @@
         {% if warranty.in_period %}({{ warranty.days_remaining }} days left){% else %}(ended){% endif %}
       </p>
       {% if coverage == Coverage.CHARGEABLE %}
-      <p class="text-warning">Warranty has ended and no AMC is running — this visit will be chargeable.</p>
+      <p class="text-warning">Warranty has ended. This visit will be chargeable.</p>
       {% endif %}
     </div>
 
@@ -39,7 +39,6 @@
         <label class="form-label" for="service_type">Service type *</label>
         <select class="form-control" id="service_type" name="service_type" required>
           <option value="{{ ServiceType.COMPLAINT }}">Complaint</option>
-          <option value="{{ ServiceType.PREVENTIVE }}">Preventive visit (needs active AMC)</option>
         </select>
       </div>
 

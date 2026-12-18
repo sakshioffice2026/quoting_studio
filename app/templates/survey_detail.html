@@ -75,28 +75,6 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
         Reschedule
       </button>
-
-      {% if survey.project_id %}
-        {% if latest_design_approval %}
-        <a href="{{ url_for('design_approval.detail', approval_id=latest_design_approval.id) }}" class="qa-btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
-          Design: {{ latest_design_approval.status_label }}
-        </a>
-          {% if latest_design_approval.status in ('DESIGN-REVISION_REQUESTED', 'DESIGN-SUPERSEDED') %}
-          <form method="POST" action="{{ url_for('design_approval.submit', project_id=survey.project_id) }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="hidden" name="survey_id" value="{{ survey.id }}">
-            <button type="submit" class="qa-btn qa-btn-primary">Resubmit for Design Approval</button>
-          </form>
-          {% endif %}
-        {% else %}
-        <form method="POST" action="{{ url_for('design_approval.submit', project_id=survey.project_id) }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <input type="hidden" name="survey_id" value="{{ survey.id }}">
-          <button type="submit" class="qa-btn qa-btn-primary">Submit for Design Approval</button>
-        </form>
-        {% endif %}
-      {% endif %}
     </div>
 
     {# =================== 3. OPENINGS CARD =================== #}

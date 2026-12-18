@@ -49,11 +49,8 @@
 {% set a_cust     = _bp == 'customers' %}
 {% set a_quote    = _bp in ('quotation', 'quotation_flow') %}
 {% set a_order    = _bp == 'order' %}
-{% set a_pay      = _bp == 'payment' %}
 {% set a_survey   = _bp == 'survey' %}
-{% set a_design   = _bp == 'design_approval' %}
 {% set a_mfg      = _bp == 'manufacturing' %}
-{% set a_deliv    = _bp == 'delivery' %}
 {% set a_install  = _bp == 'installation' %}
 {% set a_prod_set = _ep in ('settings.cad', 'settings.profiles_library', 'settings.create_profile', 'settings.upload_dxf', 'settings.profile_systems', 'settings.edit_profile_system', 'settings.glass_library', 'settings.create_glass') %}
 {% set a_team     = _ep in ('settings.team', 'settings.invite') %}

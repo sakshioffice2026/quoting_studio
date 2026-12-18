@@ -11,10 +11,10 @@
     {% set name_parts = lead.customer_name.split() %}
     {% set customer_initials = ((name_parts[0][0] if name_parts|length > 0 else '?') ~ (name_parts[1][0] if name_parts|length > 1 else '')) | upper %}
     {% set tone_map = {'PRESEL-IN_PROGRESS': 'info', 'PRESEL-SHORTLISTED': 'success', 'PRESEL-ON_HOLD': 'warn', 'PRESEL-DROPPED': 'danger'} %}
-    {% set ns = namespace(step=4) %}
-    {% if presel.status == 'PRESEL-SHORTLISTED' and presel.survey_required and not latest_survey %}{% set ns.step = 3 %}{% endif %}
-    {% if presel.status == 'PRESEL-SHORTLISTED' and (not presel.survey_required or latest_survey) %}{% set ns.step = 4 %}{% endif %}
-    {% if presel.status == 'PRESEL-IN_PROGRESS' %}{% set ns.step = 3 %}{% endif %}
+    {% set ns = namespace(step=3) %}
+    {% if presel.status == 'PRESEL-SHORTLISTED' and presel.survey_required and not latest_survey %}{% set ns.step = 2 %}{% endif %}
+    {% if presel.status == 'PRESEL-SHORTLISTED' and (not presel.survey_required or latest_survey) %}{% set ns.step = 3 %}{% endif %}
+    {% if presel.status == 'PRESEL-IN_PROGRESS' %}{% set ns.step = 2 %}{% endif %}
 
     {# =================== 1. HEADER CARD =================== #}
     <div class="ui-card lead-header-card">

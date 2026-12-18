@@ -9,10 +9,8 @@
 {%- endmacro %}
 
 {% set UI_STAGES = [
-  'Lead Generation', 'Follow-Up', 'Preliminary Selection', 'Survey',
-  'Design & Specs', 'Customer Approval', 'Quotation', 'Order Acceptance',
-  'Advance Payment', 'Manufacturing', 'Delivery', 'Installation', 'AMC',
-  'Service Ticket', 'Project'
+  'Lead', 'Configuration', 'Quote', 'Survey',
+  'Sales Order', 'Manufacturing', 'Installation', 'Service'
 ] %}
 
 {% macro stage_tracker(current_step, danger=false, stages=UI_STAGES) -%}

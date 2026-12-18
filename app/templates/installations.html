@@ -47,7 +47,7 @@
             </a>
             ·
             {{ pill(
-              row.pending|length ~ ' delivered opening' ~
+                            row.pending|length ~ ' completed opening' ~
               ('s' if row.pending|length != 1 else '') ~
               ' awaiting installation',
               'info'
@@ -129,7 +129,7 @@
         <div class="form-group">
           <label class="form-label"
                  for="installation_address_{{ row.order.id }}">
-            Site address (defaults to delivery address)
+                    Site address (defaults to customer address)
           </label>
           <textarea class="form-control"
                     id="installation_address_{{ row.order.id }}"
@@ -278,13 +278,13 @@
 
       <div class="empty-state">
         <div class="icon">🛠️</div>
-        <p>
-          No installations yet. Once openings are delivered without open issues,
+          <p>
+          No installations yet. Once manufacturing jobs are completed,
           they appear above ready to schedule.
         </p>
-        <a href="{{ url_for('delivery.index') }}"
+        <a href="{{ url_for('order.index') }}"
            class="btn btn-primary">
-          Go to Deliveries
+          Go to Orders
         </a>
       </div>
 
