@@ -35,6 +35,7 @@
       </div>
       <div style="text-align:right;">
         <div><strong>Installation #:</strong> {{ installation.install_number }}</div>
+         {% if installation.job_id %}<div><strong>Job ID:</strong> {{ installation.job_id }}</div>{% endif %}
         <div><strong>Order #:</strong> {{ installation.order.order_number if installation.order else '—' }}</div>
         <div><strong>Project:</strong> {{ installation.order.project.display_name if installation.order and installation.order.project else '—' }}</div>
       </div>

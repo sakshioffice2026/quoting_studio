@@ -1,3 +1,4 @@
+from sqlalchemy import event
 from ..extensions import db
 
 # RAL colour codes matching the 6 frame colour swatches
@@ -20,6 +21,7 @@ class Window(db.Model):
 
     id               = db.Column(db.Integer, primary_key=True)
     project_id       = db.Column(db.Integer, db.ForeignKey('projects.id'), nullable=False, index=True)
+    job_id           = db.Column(db.String(20), nullable=True, index=True)
     tenant_id        = db.Column(db.Integer, db.ForeignKey('tenants.id'), nullable=False, index=True)
     label            = db.Column(db.String(200), nullable=False, default='Window')
     width_mm         = db.Column(db.Integer, nullable=False, default=1200)
@@ -95,4 +97,14 @@ class Window(db.Model):
         }
 
     def __repr__(self):
+        
         return f'<Window {self.label} {self.width_mm}x{self.height_mm}>'
+@event.listens_for(Window, 'before_insert')
+def _set_window_job_id(mapper, connection, target):
+    if target.job_id:
+        return
+    row = connection.execute(
+        db.text('SELECT job_id FROM projects WHERE id = :pid'),
+        {'pid': target.project_id},
+    ).fetchone()
+    target.job_id = row[0] if row else None

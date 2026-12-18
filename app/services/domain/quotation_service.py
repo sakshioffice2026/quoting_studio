@@ -136,7 +136,11 @@ def _build_line_items(windows, tenant_id: int) -> tuple[list[dict], Decimal]:
 # ------------------------------------------------------------------ #
 #  Create indicative quotation from Preliminary Selection (no design required)
 # ------------------------------------------------------------------ #
-
+def _require_saved_configuration(project) -> None:
+    """FO-WF-002: a new job (JOB-LD) needs a saved configuration before a quote is generated."""
+    if str(project.job_id or '').startswith('JOB-LD') and not Window.query.filter_by(
+            project_id=project.id, tenant_id=project.tenant_id).first():
+        raise ValueError('A product configuration must be saved before a quote can be generated.')
 def create_indicative_quotation(
     tenant_id:    int,
     project_id:   int,
@@ -150,7 +154,7 @@ def create_indicative_quotation(
     project = Project.query.filter_by(id=project_id, tenant_id=tenant_id).first()
     if not project:
         raise LookupError('Project not found')
-
+    _require_saved_configuration(project)
     prior       = get_latest_for_project(tenant_id, project_id)
     new_version = (prior.quotation_version + 1) if prior else 1
     parent_id   = prior.id if prior else None
@@ -271,7 +275,7 @@ def create_quotation(
     project  = Project.query.filter_by(id=project_id, tenant_id=tenant_id).first()
     if not project:
         raise LookupError('Project not found')
-
+    _require_saved_configuration(project)
     # Design approval is optional: quote against the approved design when one
     # exists, otherwise generate the quotation before design (no approval link).
     approval = _get_approved_design(tenant_id, project_id)

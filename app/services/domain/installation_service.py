@@ -3,7 +3,7 @@ from datetime import datetime, date
 from ...extensions import db
 from ...models.order import Order, OrderStatus
 from ...models.payment import Payment, PaymentStatus, PaymentStage
-from ...models.manufacturing_job import ManufacturingJob
+from ...models.manufacturing_job import ManufacturingJob, JobStatus
 from ...models.delivery import Delivery, DeliveryItem, DeliveryStatus
 from ...models.installation import (
     Installation, InstallationItem, InstallationStatus, TestResult,
@@ -71,7 +71,13 @@ def pending_openings(tenant_id: int, order_id: int) -> list:
     from ...models.window import Window
 
     taken = installed_opening_ids(tenant_id, order_id)
-
+    prd_order = Order.query.filter_by(id=order_id, tenant_id=tenant_id).first()
+    if prd_order and str(prd_order.job_id or '').startswith('JOB-LD'):
+        done = {j.opening_id for j in ManufacturingJob.query.filter_by(
+            tenant_id=tenant_id, order_id=order_id, status=JobStatus.COMPLETED).all()}
+        prd_windows = Window.query.filter_by(project_id=prd_order.project_id).order_by(Window.id).all()
+        return [SimpleNamespace(id=None, opening_id=w.id, opening=w)
+                for w in prd_windows if w.id in done and w.id not in taken]
     has_jobs = ManufacturingJob.query.filter_by(
         tenant_id=tenant_id, order_id=order_id).first()
     has_deliveries = Delivery.query.filter_by(
@@ -315,6 +321,8 @@ def create_installation(
     order = _require_order(tenant_id, order_id)
 
     available = pending_openings(tenant_id, order_id)
+    if not available and str(order.job_id or '').startswith('JOB-LD'):
+        raise ValueError('Manufacturing must be Completed before an Installation Job is created.')
     if not available:
         raise ValueError('No delivered openings are pending installation for this order.')
 

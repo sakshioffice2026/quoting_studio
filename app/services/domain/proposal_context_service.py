@@ -150,6 +150,7 @@ def build_proposal_context(quotation, project, tenant, currency_symbol: str | No
         "project_address": getattr(project, "address", "") or "",
 
         "quotation_number": quotation.quotation_number or "",
+        "job_id": getattr(quotation, "job_id", None) or "",
         "quotation_version": str(quotation.quotation_version or 1),
         "quotation_date": _date(quotation.created_at),
         "validity_date": _date(quotation.validity_date),

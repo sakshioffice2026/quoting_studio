@@ -31,6 +31,15 @@ def schedule_survey(tenant_id: int, presel_id: int, created_by: int,
     presel = preliminary_selection_repo.get_by_id(tenant_id, presel_id)
     if not presel:
         raise LookupError('Preliminary selection not found')
+    from ...models.project import Project
+    from ...models.quotation import Quotation, QuotationStatus
+    project = Project.query.filter_by(id=presel.project_id, tenant_id=tenant_id).first()
+    if project and str(project.job_id or '').startswith('JOB-LD'):
+        approved = Quotation.query.filter_by(
+            tenant_id=tenant_id, project_id=project.id, status=QuotationStatus.ACCEPTED
+        ).first()
+        if not approved:
+            raise ValueError('Quote must be Approved by the Customer before a survey is scheduled.')
     if presel.status != PreselStatus.SHORTLISTED:
         raise ValueError('Preliminary selection must be PRESEL-SHORTLISTED before survey can be scheduled')
     if not presel.survey_required:

@@ -399,6 +399,7 @@ _TEMPLATE_SRC = r"""
   <div class="meta">
     <div class="qno">{{ s.quotation_number }}</div>
     <div>Master Quotation · Version {{ s.quotation_version }}</div>
+        {% if s.job_id %}<div>Job ID: {{ s.job_id }}</div>{% endif %}
     {% if s.quotation_date %}<div>Date: {{ s.quotation_date }}</div>{% endif %}
     {% if s.validity_date %}<div>Valid until: {{ s.validity_date }}</div>{% endif %}
   </div>
@@ -712,7 +713,9 @@ def _generate_with_reportlab(quotation, project, tenant, use_llm: bool, currency
     story.append(Spacer(1, 6))
     story.append(Paragraph(
         f"<b>{text(s['quotation_number'])}</b> &middot; Master Quotation &middot; "
-        f"Version {text(s['quotation_version'])}", meta))
+    f"Version {text(s['quotation_version'])}", meta))
+    if s.get("job_id"):
+        story.append(Paragraph(f"Job ID: {text(s['job_id'])}", meta))
     if s.get("quotation_date"):
         story.append(Paragraph(f"Date: {text(s['quotation_date'])}", meta))
     if s.get("validity_date"):
