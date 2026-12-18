@@ -1,9 +1,8 @@
 """
-Timeline (/leads/<id>/flow) data for Sections 7–13, built from live project data.
+Timeline (/leads/<id>/flow) data, built from live project data.
 
 build_downstream(tenant_id, project_id) returns a dict keyed by stage key:
-    quotation, order, advance_payment, payment_journey,
-    manufacturing, delivery, installation
+    quotation, order, manufacturing, installation, service
 
 Each value: {'status_label', 'url', 'date_label', 'date', 'tip': [(label, value), ...]}
 Stages with no data yet are omitted (they stay "Not started" on the timeline).
@@ -13,9 +12,7 @@ from sqlalchemy import desc
 
 from ...models.quotation import Quotation, QuotationStatus
 from ...models.order import Order, OrderStatus
-from ...models.payment import Payment, PaymentStage, PaymentStatus
 from ...models.manufacturing_job import ManufacturingJob, JobStatus
-from ...models.delivery import Delivery, DeliveryStatus
 
 
 # ------------------------------------------------------------------ #
@@ -123,100 +120,6 @@ def _order(orders):
 
 
 # ------------------------------------------------------------------ #
-#  Section 9 — Advance Payment
-# ------------------------------------------------------------------ #
-
-def _advance_payment(tenant_id, order_ids):
-    if not order_ids:
-        return None
-    payments = (Payment.query
-                .filter(Payment.tenant_id == tenant_id,
-                        Payment.order_id.in_(order_ids),
-                        Payment.payment_stage == PaymentStage.ADVANCE)
-                .order_by(Payment.created_at)
-                .all())
-    if not payments:
-        return None
-
-    p = payments[-1]
-    if p.received_at:
-        date_label, date_value = 'Received', p.received_at
-    else:
-        date_label, date_value = 'Invoiced', p.created_at
-
-    return {
-        'status_label': p.status,
-        'url':          url_for('payment.detail', payment_id=p.id),
-        'date_label':   date_label,
-        'date':         _d(date_value),
-        'tip': [
-            ('Current status', _status(p.status, PaymentStatus.LABELS)),
-            ('Payment', p.payment_number),
-            ('Invoice amount', _money(p.invoice_amount)),
-            ('Received', _money(p.amount_received)),
-            ('Balance', _money(p.balance)),
-            ('Due date', _d(p.due_date)),
-            ('Received on', _dt(p.received_at)),
-            ('Payment mode', p.payment_mode),
-            ('Hold reason', p.hold_reason if p.hold_flag else None),
-        ],
-    }
-
-
-# ------------------------------------------------------------------ #
-#  Section 10 — Payment Journey
-# ------------------------------------------------------------------ #
-
-def _payment_journey(tenant_id, order_ids):
-    if not order_ids:
-        return None
-    payments = (Payment.query
-                .filter(Payment.tenant_id == tenant_id,
-                        Payment.order_id.in_(order_ids))
-                .order_by(Payment.created_at)
-                .all())
-    if not payments:
-        return None
-
-    settled_states = (PaymentStatus.RECEIVED, PaymentStatus.CLOSED)
-    statuses = [p.status for p in payments]
-
-    if all(s == PaymentStatus.CLOSED for s in statuses):
-        status = PaymentStatus.CLOSED
-    elif any(s == PaymentStatus.HOLD_APPLIED or p.hold_flag for s, p in zip(statuses, payments)):
-        status = PaymentStatus.HOLD_APPLIED
-    elif any(p.is_overdue or p.status == PaymentStatus.OVERDUE for p in payments):
-        status = PaymentStatus.OVERDUE
-    elif all(s in settled_states for s in statuses):
-        status = PaymentStatus.RECEIVED
-    elif any(s in settled_states or s == PaymentStatus.PARTIAL for s in statuses):
-        status = PaymentStatus.PARTIAL
-    else:
-        status = PaymentStatus.INVOICED
-
-    total_inv = sum(float(p.invoice_amount or 0) for p in payments)
-    total_rec = sum(float(p.amount_received or 0) for p in payments)
-    settled   = sum(1 for p in payments if p.status in settled_states)
-    due_dates = [p.due_date for p in payments if p.status not in settled_states and p.due_date]
-
-    return {
-        'status_label': status,
-        'url':          url_for('payment.index'),
-        'date_label':   'First invoice',
-        'date':         _d(payments[0].created_at),
-        'tip': [
-            ('Current status', _status(status, PaymentStatus.LABELS)),
-            ('Milestones invoiced', str(len(payments))),
-            ('Milestones settled', '%s of %s' % (settled, len(payments))),
-            ('Total invoiced', _money(total_inv)),
-            ('Total received', _money(total_rec)),
-            ('Outstanding', _money(total_inv - total_rec)),
-            ('Next due', _d(min(due_dates)) if due_dates else None),
-        ],
-    }
-
-
-# ------------------------------------------------------------------ #
 #  Section 11 — Manufacturing
 # ------------------------------------------------------------------ #
 
@@ -273,72 +176,6 @@ def _manufacturing(tenant_id, order_ids):
             ('QC hold', str(len(qc_hold)) if qc_hold else None),
             ('Queued', str(len(queued)) if queued else None),
             ('Planned completion', _d(max(planned)) if planned else None),
-        ],
-    }
-
-
-# ------------------------------------------------------------------ #
-#  Section 12 — Delivery
-# ------------------------------------------------------------------ #
-
-def _delivery(tenant_id, order_ids):
-    if not order_ids:
-        return None
-    deliveries = (Delivery.query
-                  .filter(Delivery.tenant_id == tenant_id,
-                          Delivery.order_id.in_(order_ids))
-                  .order_by(Delivery.created_at)
-                  .all())
-    if not deliveries:
-        return None
-
-    statuses = {d.status for d in deliveries}
-    if DeliveryStatus.DELIVERED_WITH_ISSUES in statuses:
-        status = DeliveryStatus.DELIVERED_WITH_ISSUES
-    elif DeliveryStatus.DISPATCHED in statuses:
-        status = DeliveryStatus.DISPATCHED
-    elif DeliveryStatus.PACKED in statuses:
-        status = DeliveryStatus.PACKED
-    else:
-        status = DeliveryStatus.DELIVERED
-
-    total_openings = ManufacturingJob.query.filter(
-        ManufacturingJob.tenant_id == tenant_id,
-        ManufacturingJob.order_id.in_(order_ids),
-    ).count()
-    delivered_openings = sum(
-        len(d.items) for d in deliveries if d.status == DeliveryStatus.DELIVERED
-    )
-    dispatched = [d.dispatch_date for d in deliveries if d.dispatch_date]
-    received   = [d.delivered_at for d in deliveries if d.delivered_at]
-    last       = deliveries[-1]
-
-    if status == DeliveryStatus.DELIVERED and received:
-        date_label, date_value = 'Delivered', max(received)
-    elif dispatched:
-        date_label, date_value = 'Dispatched', min(dispatched)
-    else:
-        date_label, date_value = 'Packed', deliveries[0].packed_at or deliveries[0].created_at
-
-    if len(deliveries) == 1:
-        url = url_for('delivery.detail', delivery_id=deliveries[0].id)
-    else:
-        url = url_for('delivery.index')
-
-    return {
-        'status_label': status,
-        'url':          url,
-        'date_label':   date_label,
-        'date':         _d(date_value),
-        'tip': [
-            ('Current status', _status(status, DeliveryStatus.LABELS)),
-            ('Deliveries', str(len(deliveries))),
-            ('Openings delivered', '%s of %s' % (delivered_openings, total_openings)),
-            ('First dispatch', _dt(min(dispatched)) if dispatched else None),
-            ('Last received', _dt(max(received)) if received else None),
-            ('Vehicle', last.vehicle_ref),
-            ('Received by', last.received_by),
-            ('Damage / shortage', last.damage_shortage_notes),
         ],
     }
 
@@ -409,67 +246,8 @@ def _installation(tenant_id, project_id):
     }
 
 
-# ------------------------------------------------------------------ #
-#  Section 14 — AMC / Warranty
-# ------------------------------------------------------------------ #
 
-def _amc(tenant_id, project_id):
-    from . import amc_service
-    from ...models.amc import AmcStatus, WarrantyStatus
 
-    snap = amc_service.flow_snapshot(tenant_id, project_id)
-    if not snap:
-        return None
-
-    status   = snap['status']
-    warranty = snap['warranties'][0]
-    current  = snap['current']
-
-    labels = dict(AmcStatus.LABELS)
-    labels.update(WarrantyStatus.LABELS)
-
-    if current and current.status == AmcStatus.ACTIVE and current.activated_at:
-        date_label, date_value = 'AMC activated', current.activated_at
-    elif current and current.status == AmcStatus.OFFERED and current.offered_at:
-        date_label, date_value = 'AMC offered', current.offered_at
-    else:
-        date_label, date_value = 'Warranty from', warranty.warranty_start_date
-
-    url = (url_for('amc.detail', contract_id=current.id) if current
-           else url_for('amc.index'))
-
-    tip = [
-        ('Current status', _status(status, labels)),
-        ('Warranty', warranty.warranty_number),
-        ('Warranty period', '%s → %s' % (_d(warranty.warranty_start_date),
-                                         _d(warranty.warranty_end_date))),
-        ('Warranty days left', str(warranty.days_remaining) if warranty.in_period else 'Ended'),
-    ]
-    if current:
-        tip += [
-            ('AMC', current.amc_number),
-            ('AMC plan', '%s · %s visit(s)/yr' % (current.plan_tier, current.visits_per_year)),
-            ('AMC annual fee', _money(current.annual_fee)),
-            ('AMC term', ('%s → %s' % (_d(current.amc_start_date), _d(current.amc_end_date)))
-                         if current.amc_start_date and current.amc_end_date else None),
-            ('AMC days to expiry', str(current.days_to_expiry)
-                                   if current.status == AmcStatus.ACTIVE and current.days_to_expiry is not None
-                                   else None),
-            ('Signed by', current.signed_by),
-        ]
-    tip += [
-        ('Service tickets', '%s open · %s resolved · %s total' % (
-            snap['tickets_open'], snap['tickets_resolved'], snap['tickets_total'])
-            if snap['tickets_total'] else None),
-    ]
-
-    return {
-        'status_label': status,
-        'url':          url,
-        'date_label':   date_label,
-        'date':         _d(date_value),
-        'tip':          tip,
-    }
 # ------------------------------------------------------------------ #
 #  Service (activated after signed-off installation)
 # ------------------------------------------------------------------ #

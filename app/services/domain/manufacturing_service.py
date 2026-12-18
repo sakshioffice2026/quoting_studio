@@ -4,11 +4,10 @@ from datetime import datetime, date
 from ...extensions import db
 from ...models import Project, Order
 from ...models.order import OrderStatus
-from ...models.payment import Payment, PaymentStatus, PaymentStage
 from ...models.manufacturing_job import (
     ManufacturingJob, JobStatus, ProductionStage, QcResult,
 )
-from . import unit_gate_service
+
 
 
 # ------------------------------------------------------------------ #
@@ -40,8 +39,9 @@ def is_order_fully_manufactured(tenant_id: int, order_id: int) -> bool:
     return bool(jobs) and all(j.status == JobStatus.COMPLETED for j in jobs)
 
 
+
 # ------------------------------------------------------------------ #
-#  Guard: order must be CONFIRMED with advance PAY-RECEIVED
+#  Guard: order must be CONFIRMED
 # ------------------------------------------------------------------ #
 
 def _require_released_order(tenant_id: int, order_id: int) -> Order:
@@ -50,25 +50,7 @@ def _require_released_order(tenant_id: int, order_id: int) -> Order:
         raise LookupError('Order not found')
     if order.status != OrderStatus.CONFIRMED:
         raise ValueError(f'Order must be ORDER-CONFIRMED; status={order.status}')
-
-    advance = Payment.query.filter_by(
-        tenant_id=tenant_id, order_id=order_id, payment_stage=PaymentStage.ADVANCE
-    ).first()
-    if not advance:
-        raise ValueError('Advance invoice must be raised before releasing to manufacturing.')
-    if not unit_gate_service.any_unit_released(tenant_id, order_id, PaymentStage.ADVANCE):
-        raise ValueError(
-            'No unit has its advance fully received yet; nothing can be released to manufacturing.'
-        )
     return order
-
-
-def _guard_job(job: ManufacturingJob) -> None:
-    """Real-time lock: a job may only move while its unit's advance is covered."""
-    unit_gate_service.require_unit_released(
-        job.tenant_id, job.order_id, job.opening_id,
-        PaymentStage.ADVANCE, action='progress manufacturing')
-
 
 # ------------------------------------------------------------------ #
 #  Generate work orders — one job per opening (window) on the project
@@ -92,16 +74,6 @@ def generate_jobs_for_order(
     if not all_windows:
         raise ValueError('Project has no openings to manufacture.')
 
-    released = unit_gate_service.released_window_ids(tenant_id, order_id, PaymentStage.ADVANCE)
-    windows = [
-        w for w in all_windows
-        if w.id not in queued_ids and (released is None or w.id in released)
-    ]
-    if not windows:
-        raise ValueError(
-            'No newly released units pending manufacturing.' if existing
-            else 'No units are released for manufacturing yet.'
-        )
 
     jobs = []
     for w in windows:
@@ -140,7 +112,7 @@ def start_job(tenant_id: int, job_id: int, assigned_to: int | None = None) -> Ma
     job = get_job(tenant_id, job_id)
     if not job:
         raise LookupError('Manufacturing job not found')
-    _guard_job(job)
+
     if job.status != JobStatus.QUEUED:
         raise ValueError(f'Job must be MFG-QUEUED to start; status={job.status}')
 
@@ -170,7 +142,7 @@ def advance_stage(
     job = get_job(tenant_id, job_id)
     if not job:
         raise LookupError('Manufacturing job not found')
-    _guard_job(job)
+
     if job.status not in (JobStatus.IN_PROGRESS, JobStatus.QC_HOLD):
         raise ValueError(f'Job must be MFG-IN_PROGRESS or MFG-QC_HOLD to advance stage; status={job.status}')
 
@@ -219,7 +191,7 @@ def record_qc(
     job = get_job(tenant_id, job_id)
     if not job:
         raise LookupError('Manufacturing job not found')
-    _guard_job(job)
+
     if job.status not in (JobStatus.IN_PROGRESS, JobStatus.QC_HOLD):
         raise ValueError(f'Job must be MFG-IN_PROGRESS or MFG-QC_HOLD to record QC; status={job.status}')
     if job.production_stage != ProductionStage.QC:
@@ -252,7 +224,6 @@ def complete_job(tenant_id: int, job_id: int) -> ManufacturingJob:
     job = get_job(tenant_id, job_id)
     if not job:
         raise LookupError('Manufacturing job not found')
-    _guard_job(job)
     if job.status != JobStatus.IN_PROGRESS:
         raise ValueError(f'Job must be MFG-IN_PROGRESS to complete; status={job.status}')
     if job.production_stage != ProductionStage.QC:

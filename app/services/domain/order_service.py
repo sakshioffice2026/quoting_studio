@@ -108,6 +108,12 @@ def confirm_order(
         order.assigned_project_manager = assigned_project_manager
     order.updated_at = now
     db.session.commit()
+    
+    from . import manufacturing_service
+    try:
+        manufacturing_service.generate_jobs_for_order(tenant_id, order.id)
+    except (ValueError, LookupError):
+        db.session.rollback()
     return order
 
 

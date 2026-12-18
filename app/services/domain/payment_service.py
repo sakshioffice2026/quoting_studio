@@ -338,8 +338,7 @@ def allocate_advance(payment: Payment) -> list[OrderUnitRelease]:
 
     db.session.commit()
     if newly_released and payment.payment_stage == PaymentStage.ADVANCE:
-        _release_units_to_manufacturing(payment.order, newly_released)
-    return rows
+      return rows
 
 
 allocate_receipt = allocate_advance
@@ -535,31 +534,9 @@ def record_receipt(
 
     if payment.is_unit_wise:
         allocate_receipt(payment)
-    elif payment.payment_stage == PaymentStage.ADVANCE and payment.status == PaymentStatus.RECEIVED:
-        _release_to_manufacturing(payment.order)
 
     close_if_settled(tenant_id, payment.order_id)
     return payment
-
-
-def _queue_manufacturing(order: Order) -> None:
-    """Queue work orders for every unit currently cleared and not yet queued."""
-    from . import manufacturing_service
-    try:
-        manufacturing_service.generate_jobs_for_order(order.tenant_id, order.id)
-    except (ValueError, LookupError):
-        db.session.rollback()
-
-
-def _release_to_manufacturing(order: Order) -> None:
-    """Whole-order advance PAY-RECEIVED clears every unit for Manufacturing."""
-    _queue_manufacturing(order)
-
-
-def _release_units_to_manufacturing(order: Order, units: list[OrderUnitRelease]) -> None:
-    """Units whose advance is fully covered are cleared and queued for Manufacturing."""
-    _queue_manufacturing(order)
-
 
 # ------------------------------------------------------------------ #
 #  Per-unit balances (auto-recalculated from the stage ledgers)

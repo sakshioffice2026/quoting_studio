@@ -4,7 +4,6 @@ Master Quotation PDF.
 One PDF that carries everything the customer needs:
   - proposal narrative (executive summary, scope, commercial notes, next steps)
   - line items, charges and totals
-  - payment stages (actual invoices once an order exists, planned schedule before)
   - manufacturing jobs (actual jobs once an order exists, planned process before)
   - terms
 
@@ -18,8 +17,6 @@ from decimal import Decimal, ROUND_HALF_UP
 from jinja2 import Environment
 
 from ...models.manufacturing_job import ManufacturingJob, ProductionStage
-from ...models.payment import Payment, PaymentStage, PaymentStatus
-from .payment_service import DEFAULT_ADVANCE_PCT, stage_percentages
 from .proposal_context_service import build_proposal_context
 from .proposal_copy_service import generate_proposal_copy
 
@@ -190,14 +187,6 @@ logger = logging.getLogger(__name__)
 
 _DATE_FMT = "%d %b %Y"
 
-_PLANNED_DUE = {
-    PaymentStage.ADVANCE:         "On acceptance",
-    PaymentStage.PRE_DISPATCH:    "Before dispatch",
-    PaymentStage.ON_INSTALLATION: "On installation",
-    PaymentStage.RETENTION:       "After handover",
-}
-
-
 # ------------------------------------------------------------------ #
 #  Small helpers
 # ------------------------------------------------------------------ #
@@ -232,58 +221,6 @@ def _size(width, height) -> str:
         except (TypeError, ValueError):
             return f"{width} x {height} mm"
     return "-"
-
-
-# ------------------------------------------------------------------ #
-#  Payment stages
-# ------------------------------------------------------------------ #
-
-def _payment_section(quotation, symbol: str) -> dict:
-    total = Decimal(str(quotation.grand_total or 0))
-    order = quotation.active_order
-
-    if order:
-        total = Decimal(str(order.total_amount or total))
-        payments = (Payment.query
-                    .filter_by(order_id=order.id)
-                    .order_by(Payment.id)
-                    .all())
-        if payments:
-            rows = []
-            for p in payments:
-                invoice = Decimal(str(p.invoice_amount or 0))
-                received = Decimal(str(p.amount_received or 0))
-                rows.append({
-                    "stage":    PaymentStage.LABELS.get(p.payment_stage, p.payment_stage),
-                    "percent":  _percent(invoice, total),
-                    "amount":   _money(invoice, symbol),
-                    "received": _money(received, symbol),
-                    "status":   PaymentStatus.LABELS.get(p.status, p.status),
-                    "due":      _date(p.due_date) or "-",
-                })
-            return {"planned": False, "rows": rows}
-
-    percentages = stage_percentages(DEFAULT_ADVANCE_PCT)
-    rows = []
-    running = Decimal("0.00")
-    stages = list(PaymentStage.ALL)
-    for index, stage in enumerate(stages):
-        pct = percentages[stage]
-        if index == len(stages) - 1:
-            amount = total - running
-        else:
-            amount = (total * pct / Decimal("100")).quantize(
-                Decimal("0.01"), rounding=ROUND_HALF_UP)
-        running += amount
-        rows.append({
-            "stage":    PaymentStage.LABELS.get(stage, stage),
-            "percent":  (f"{pct:f}".rstrip("0").rstrip(".") if "." in f"{pct:f}" else f"{pct:f}") + "%",
-            "amount":   _money(amount, symbol),
-            "received": "-",
-            "status":   "Planned",
-            "due":      _PLANNED_DUE.get(stage, "-"),
-        })
-    return {"planned": True, "rows": rows}
 
 
 # ------------------------------------------------------------------ #
@@ -464,33 +401,6 @@ _TEMPLATE_SRC = r"""
   <div class="grand"><span>Total</span><span>{{ s.grand_total }}</span></div>
 </div>
 
-{# ---------- Payment stages ---------- #}
-{% if sec.payment_stages %}
-<div class="section">
-  <h2>Payment stages</h2>
-  <table>
-    <thead>
-      <tr><th>Stage</th><th class="num">Share</th><th class="num">Amount</th><th class="num">Received</th><th>Due</th><th>Status</th></tr>
-    </thead>
-    <tbody>
-      {% for p in payment.rows %}
-      <tr>
-        <td><strong>{{ p.stage }}</strong></td>
-        <td class="num">{{ p.percent }}</td>
-        <td class="num">{{ p.amount }}</td>
-        <td class="num">{{ p.received }}</td>
-        <td>{{ p.due }}</td>
-        <td>{{ p.status }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% if payment.planned %}
-  <div class="note">Planned schedule. Final invoices are raised after the order is confirmed.</div>
-  {% endif %}
-</div>
-{% endif %}
-
 {# ---------- Manufacturing jobs ---------- #}
 {% if sec.manufacturing %}
 <div class="section">
@@ -518,7 +428,7 @@ _TEMPLATE_SRC = r"""
     {% for st in manufacturing.stages %}<span>{{ st }}</span>{% endfor %}
   </div>
   {% if manufacturing.planned %}
-  <div class="note">Jobs are created once the order is confirmed and the advance is received.</div>
+  <div class="note">Jobs are created once the order is confirmed.</div>
   {% endif %}
 </div>
 {% endif %}
@@ -543,7 +453,6 @@ _TEMPLATE_SRC = r"""
   {% if s.payment_terms and s.payment_terms != '-' %}<p><strong>Payment terms:</strong> {{ s.payment_terms }}</p>{% endif %}
   {% if s.validity_date %}<p><strong>Validity:</strong> until {{ s.validity_date }}</p>{% endif %}
   {% if s.warranty_months %}<p><strong>Warranty:</strong> {{ s.warranty_months }} months{% if s.warranty_terms %} — {{ s.warranty_terms }}{% endif %}</p>{% endif %}
-  {% if s.amc_tier and s.amc_tier != 'Not offered' %}<p><strong>AMC:</strong> {{ s.amc_tier }}{% if s.amc_price %} ({{ s.amc_price }}){% endif %}</p>{% endif %}
 </div>
 {% endif %}
 
@@ -607,7 +516,6 @@ def generate_master_quote_pdf(
         item_rows=context["item_rows"],
         charge_rows=context["charge_rows"],
         copy=copy_data,
-        payment=_payment_section(quotation, currency_symbol),
         manufacturing=_manufacturing_section(quotation),
         visual_url=visual_url,
         qr=_qr_data_uri(visual_url) if visual_url else None,
@@ -656,7 +564,6 @@ def _generate_with_reportlab(quotation, project, tenant, use_llm: bool, currency
     context = _build_context(quotation, project, tenant, symbol)
     copy_data = generate_proposal_copy(context["llm_input"], use_llm=use_llm)
     s = context["scalars"]
-    payment = _payment_section(quotation, symbol)
     manufacturing = _manufacturing_section(quotation)
 
     navy = colors.HexColor("#1B2430")
@@ -774,17 +681,6 @@ def _generate_with_reportlab(quotation, project, tenant, use_llm: bool, currency
     ]))
     story.append(totals_table)
 
-    # ---- Payment stages ----
-    if sec.get("payment_stages"):
-        story.append(Paragraph("Payment stages", h2))
-        pay_rows = [["Stage", "Share", "Amount", "Received", "Due", "Status"]]
-        for p in payment["rows"]:
-            pay_rows.append([p["stage"], p["percent"], p["amount"], p["received"], p["due"], p["status"]])
-        story.append(build_table(pay_rows, [34, 18, 36, 36, 28, 26], right_cols=(1, 2, 3)))
-        if payment["planned"]:
-            story.append(Paragraph(
-                "Planned schedule. Final invoices are raised after the order is confirmed.", note))
-
     # ---- Manufacturing jobs ----
     if sec.get("manufacturing"):
         story.append(Paragraph("Manufacturing jobs", h2))
@@ -796,7 +692,7 @@ def _generate_with_reportlab(quotation, project, tenant, use_llm: bool, currency
         story.append(Paragraph("Process: " + " > ".join(manufacturing["stages"]), note))
         if manufacturing["planned"]:
             story.append(Paragraph(
-                "Jobs are created once the order is confirmed and the advance is received.", note))
+                "Jobs are created once the order is confirmed.", note))
 
     # ---- Commercial notes / next steps ----
     if sec.get("scope") and copy_data.get("commercial_notes"):
@@ -819,9 +715,6 @@ def _generate_with_reportlab(quotation, project, tenant, use_llm: bool, currency
             if s.get("warranty_terms"):
                 warranty += f" - {text(s['warranty_terms'])}"
             story.append(Paragraph(f"<b>Warranty:</b> {warranty}", body))
-        if s.get("amc_tier") and s["amc_tier"] != "Not offered":
-            amc = text(s["amc_tier"]) + (f" ({text(s['amc_price'])})" if s.get("amc_price") else "")
-            story.append(Paragraph(f"<b>AMC:</b> {amc}", body))
     # ---- Annexure ----
     annexure = _annexure(quotation, sec)
     if annexure["images"] or annexure["documents"]:

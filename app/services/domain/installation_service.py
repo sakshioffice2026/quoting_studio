@@ -4,7 +4,6 @@ from ...extensions import db
 from ...models.order import Order, OrderStatus
 from ...models.payment import Payment, PaymentStatus, PaymentStage
 from ...models.manufacturing_job import ManufacturingJob, JobStatus
-from ...models.delivery import Delivery, DeliveryItem, DeliveryStatus
 from ...models.installation import (
     Installation, InstallationItem, InstallationStatus, TestResult,
 )
@@ -34,17 +33,6 @@ def list_installations(tenant_id: int, status: str | None = None) -> list[Instal
     return q.order_by(desc(Installation.created_at)).all()
 
 
-def delivered_items(tenant_id: int, order_id: int) -> list[DeliveryItem]:
-    """Delivery items whose delivery is DEL-DELIVERED (issues resolved)."""
-    return (DeliveryItem.query
-            .join(Delivery, Delivery.id == DeliveryItem.delivery_id)
-            .filter(
-                DeliveryItem.tenant_id == tenant_id,
-                Delivery.tenant_id == tenant_id,
-                Delivery.order_id == order_id,
-                Delivery.status == DeliveryStatus.DELIVERED,
-            )
-            .all())
 
 
 def installed_opening_ids(tenant_id: int, order_id: int) -> set[int]:
@@ -60,41 +48,23 @@ def installed_opening_ids(tenant_id: int, order_id: int) -> set[int]:
             .all())
     return {r[0] for r in rows}
 
-
 def pending_openings(tenant_id: int, order_id: int) -> list:
-    """Openings not yet assigned to an installation.
-
-    Direct mode: when the order has no manufacturing job and no delivery,
-    every window of the order's project is ready to install.
-    """
+    """Openings ready to install: every manufacturing job on the order is
+    Completed and the opening is not yet assigned to an installation."""
     from types import SimpleNamespace
     from ...models.window import Window
 
+    order = Order.query.filter_by(id=order_id, tenant_id=tenant_id).first()
+    if not order:
+        return []
+    jobs = ManufacturingJob.query.filter_by(tenant_id=tenant_id, order_id=order_id).all()
+    if not jobs or any(j.status != JobStatus.COMPLETED for j in jobs):
+        return []
     taken = installed_opening_ids(tenant_id, order_id)
-    prd_order = Order.query.filter_by(id=order_id, tenant_id=tenant_id).first()
-    if prd_order and str(prd_order.job_id or '').startswith('JOB-LD'):
-        done = {j.opening_id for j in ManufacturingJob.query.filter_by(
-            tenant_id=tenant_id, order_id=order_id, status=JobStatus.COMPLETED).all()}
-        prd_windows = Window.query.filter_by(project_id=prd_order.project_id).order_by(Window.id).all()
-        return [SimpleNamespace(id=None, opening_id=w.id, opening=w)
-                for w in prd_windows if w.id in done and w.id not in taken]
-    has_jobs = ManufacturingJob.query.filter_by(
-        tenant_id=tenant_id, order_id=order_id).first()
-    has_deliveries = Delivery.query.filter_by(
-        tenant_id=tenant_id, order_id=order_id).first()
-
-    if not has_jobs and not has_deliveries:
-        order = Order.query.filter_by(id=order_id, tenant_id=tenant_id).first()
-        if not order:
-            return []
-        windows = (Window.query
-                   .filter_by(project_id=order.project_id)
-                   .order_by(Window.id)
-                   .all())
-        return [SimpleNamespace(id=None, opening_id=w.id, opening=w)
-                for w in windows if w.id not in taken]
-
-    return [i for i in delivered_items(tenant_id, order_id) if i.opening_id not in taken]
+    done = {j.opening_id for j in jobs}
+    windows = Window.query.filter_by(project_id=order.project_id).order_by(Window.id).all()
+    return [SimpleNamespace(id=None, opening_id=w.id, opening=w)
+            for w in windows if w.id in done and w.id not in taken]
 
 
 def orders_ready_for_installation(tenant_id: int) -> list[dict]:
@@ -127,7 +97,7 @@ def completed_opening_ids(tenant_id: int, order_id: int) -> set[int]:
 
 
 def is_order_fully_installed(tenant_id: int, order_id: int) -> bool:
-    """INSTALL-COMPLETED for every manufactured opening → project closes, moves to AMC."""
+        """INSTALL-COMPLETED for every manufactured opening."""
     jobs = ManufacturingJob.query.filter_by(tenant_id=tenant_id, order_id=order_id).all()
     if not jobs:
         return False
@@ -263,20 +233,6 @@ def _require_order(tenant_id: int, order_id: int) -> Order:
         raise ValueError(f'Order must be ORDER-CONFIRMED; status={order.status}')
     return order
 
-
-def _require_no_payment_hold(tenant_id: int, order_id: int) -> None:
-    payments = Payment.query.filter_by(
-        tenant_id=tenant_id,
-        order_id=order_id,
-    ).all()
-
-    for p in payments:
-        if p.hold_flag or p.status == PaymentStatus.HOLD_APPLIED:
-            raise ValueError(
-                f'Installation is blocked: payment {p.payment_number} has a hold applied.'
-            )
-
-
 def _get_or_raise(tenant_id: int, installation_id: int) -> Installation:
     installation = get_installation(tenant_id, installation_id)
     if not installation:
@@ -321,10 +277,10 @@ def create_installation(
     order = _require_order(tenant_id, order_id)
 
     available = pending_openings(tenant_id, order_id)
-    if not available and str(order.job_id or '').startswith('JOB-LD'):
-        raise ValueError('Manufacturing must be Completed before an Installation Job is created.')
     if not available:
-        raise ValueError('No delivered openings are pending installation for this order.')
+        raise ValueError(
+            'No openings are pending installation. Manufacturing must be Completed before an Installation Job is created.'
+        )
 
     available_map = {i.opening_id: i for i in available}
 
@@ -332,26 +288,18 @@ def create_installation(
         invalid = [oid for oid in opening_ids if oid not in available_map]
         if invalid:
             raise ValueError(
-                f'Openings not ready for installation (not DEL-DELIVERED or already scheduled): {invalid}'
+                     f'Openings not ready for installation (Manufacturing not Completed or already scheduled): {invalid}'
             )
         selected = [available_map[oid] for oid in opening_ids]
     else:
         selected = available
 
-    # Default site details from the latest delivery on this order
-    if not installation_address or not site_contact_name or not site_contact_phone:
-        last_delivery = (Delivery.query
-                         .filter_by(
-                             tenant_id=tenant_id,
-                             order_id=order_id,
-                         )
-                         .order_by(Delivery.created_at.desc())
-                         .first())
-
-        if last_delivery:
-            installation_address = installation_address or last_delivery.delivery_address
-            site_contact_name = site_contact_name or last_delivery.site_contact_name
-            site_contact_phone = site_contact_phone or last_delivery.site_contact_phone
+    
+    from . import manufacturing_service
+    try:
+        manufacturing_service.generate_jobs_for_order(tenant_id, order.id)
+    except (ValueError, LookupError):
+        db.session.rollback()
 
     now = datetime.utcnow()
 
@@ -435,8 +383,6 @@ def start_installation(
 
     if not installation.items:
         raise ValueError('Installation has no items.')
-
-    _require_no_payment_hold(tenant_id, installation.order_id)
 
     now = datetime.utcnow()
 

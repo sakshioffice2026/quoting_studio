@@ -88,13 +88,9 @@ def detail(installation_id):
         flash('Installation not found.', 'error')
         return redirect(url_for('installation.index'))
 
-    return render_template(
+        return render_template(
         'installation_detail.html',
         installation=installation,
-        payments=installation_service.on_installation_payments(
-            current_user.tenant_id,
-            installation.order_id,
-        ),
         InstallationStatus=InstallationStatus,
         TestResult=TestResult,
     )

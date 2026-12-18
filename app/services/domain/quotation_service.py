@@ -6,8 +6,7 @@ from sqlalchemy import or_, desc
 
 from ...extensions import db
 from ...models.amc import AmcTier
-from ...models import Project, Window, DesignApproval
-from ...models.design_approval import DesignApprovalStatus
+from ...models import Project, Window
 from ...models.quotation import Quotation, QuotationStatus
 from ..domain.pricing import calculate_price
 from . import quotation_attachment_service
@@ -65,31 +64,6 @@ def is_project_quoted(tenant_id: int, project_id: int) -> bool:
     ))
 
 
-# ------------------------------------------------------------------ #
-#  Guard: design must be APPROVED before quoting
-# ------------------------------------------------------------------ #
-
-def _require_approved_design(tenant_id: int, project_id: int) -> DesignApproval:
-    from sqlalchemy import desc
-    approval = (DesignApproval.query
-                .filter_by(tenant_id=tenant_id, project_id=project_id,
-                            status=DesignApprovalStatus.APPROVED)
-                .order_by(desc(DesignApproval.revision_number))
-                .first())
-    if not approval:
-        raise ValueError(
-            'A customer-approved design (APPROVAL-APPROVED) is required before generating a quotation.'
-        )
-    return approval
-
-
-def _get_approved_design(tenant_id: int, project_id: int) -> DesignApproval | None:
-    """Latest customer-approved design for the project, or None (never raises)."""
-    return (DesignApproval.query
-            .filter_by(tenant_id=tenant_id, project_id=project_id,
-                       status=DesignApprovalStatus.APPROVED)
-            .order_by(desc(DesignApproval.revision_number))
-            .first())
 
 
 # ------------------------------------------------------------------ #
@@ -276,9 +250,6 @@ def create_quotation(
     if not project:
         raise LookupError('Project not found')
     _require_saved_configuration(project)
-    # Design approval is optional: quote against the approved design when one
-    # exists, otherwise generate the quotation before design (no approval link).
-    approval = _get_approved_design(tenant_id, project_id)
 
     # Windows are optional too: a project with no openings yet gets an empty
     # draft that items can be added to afterwards.
@@ -320,7 +291,7 @@ def create_quotation(
         tenant_id               = tenant_id,
         currency_code           = _tenant_currency(tenant_id),
         project_id              = project_id,
-        design_approval_id      = approval.id if approval else None,
+        design_approval_id      = None,
         quotation_number        = Quotation.generate_number(tenant_id),
         quotation_version       = new_version,
         parent_quotation_id     = parent_id,

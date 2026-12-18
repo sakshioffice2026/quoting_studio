@@ -152,12 +152,8 @@ def view(token):
             items=_visual_items(q, state), state=state,
             can_respond=q.status not in _VISUAL_CLOSED,
             currency=(tenant.currency_symbol if tenant else _CURRENCY),
-            payment=_master_payment(q),
             progress=_master_progress(q),
             sections=master_sections_service.get_sections(link.tenant_id, q.id),
-            plan=master_acceptance_service.payment_plan(q),
-            design=master_acceptance_service.design_status(link.tenant_id, q),
-            pay_status=master_acceptance_service.payment_status(link.tenant_id, q),
             QuotationStatus=QuotationStatus,
             attachments=(_public_attachments(token, q)
             if master_sections_service.get_sections(link.tenant_id, q.id).get('annexure')
@@ -168,71 +164,22 @@ def view(token):
 
 
 # ------------------------------------------------------------------ #
-#  Master Quotation helpers (payment + progress, customer-safe)
+#  Master Quotation helpers (progress, customer-safe)
 # ------------------------------------------------------------------ #
-def _master_payment(q):
-    order = q.active_order
-    if not order:
-        return None
-    from ..models.payment import Payment, PaymentStatus, PaymentStage
-
-    rows = Payment.query.filter_by(order_id=order.id).order_by(Payment.id).all()
-    if not rows:
-        return None
-
-    total = float(order.total_amount or q.grand_total or 0)
-    paid = 0.0
-    milestones = []
-    for p in rows:
-        received = float(p.amount_received or 0)
-        invoice = float(p.invoice_amount or 0)
-        paid += received
-        if p.status in PaymentStatus.TERMINAL:
-            status = 'PAID'
-        elif p.status == PaymentStatus.PARTIAL:
-            status = 'PARTIAL'
-        elif p.status == PaymentStatus.OVERDUE:
-            status = 'OVERDUE'
-        else:
-            status = 'PENDING'
-        milestones.append({
-            'label':   PaymentStage.LABELS.get(p.payment_stage, p.payment_stage),
-            'percent': round(invoice / total * 100) if total else None,
-            'amount':  invoice,
-            'status':  status,
-            'due_on':  p.due_date.strftime('%d %b %Y') if p.due_date else None,
-        })
-
-    return {
-        'milestones':   milestones,
-        'paid':         paid,
-        'total':        total,
-        'percent_paid': min(100, round(paid / total * 100)) if total else 0,
-    }
-
-
 def _master_progress(q):
     order = q.active_order
     if not order:
         return None
 
-    from ..models.payment import Payment, PaymentStage, PaymentStatus
-    from ..models.manufacturing_job import ManufacturingJob, JobStatus
-    from ..models.delivery import Delivery, DeliveryStatus
+    from ..models.manufacturing_job import ManufacturingJob, JobStatus, ProductionStage
     from ..models.installation import Installation, InstallationStatus
 
-    advance = (Payment.query.filter_by(order_id=order.id, payment_stage=PaymentStage.ADVANCE)
-               .first())
-    advance_done = bool(advance and advance.status in PaymentStatus.TERMINAL)
-
     jobs = ManufacturingJob.query.filter_by(order_id=order.id).all()
-    deliveries = Delivery.query.filter_by(order_id=order.id).all()
     installs = Installation.query.filter_by(order_id=order.id).all()
 
     jobs_done = sum(1 for j in jobs if j.status == JobStatus.COMPLETED)
     mfg_note = f'{jobs_done} of {len(jobs)} items ready' if jobs else None
     if jobs:
-        from ..models.manufacturing_job import ProductionStage
         stage_counts = {}
         for j in jobs:
             if j.status != JobStatus.COMPLETED:
@@ -241,25 +188,16 @@ def _master_progress(q):
         if stage_counts:
             mfg_note += ' · In production: ' + ', '.join(
                 f'{n} at {label}' for label, n in stage_counts.items())
-    elif advance_done:
-        mfg_note = 'Advance received — production is being scheduled'
 
     stages = [
         {'label': 'Quotation accepted', 'done': True,
          'date': q.accepted_at.strftime('%d %b %Y') if q.accepted_at else None},
         {'label': 'Order confirmed', 'done': order.is_confirmed,
          'date': order.order_confirmed_at.strftime('%d %b %Y') if order.order_confirmed_at else None},
-        {'label': 'Advance payment received', 'done': advance_done,
-         'date': advance.received_at.strftime('%d %b %Y') if advance_done and advance.received_at else None},
         {'label': 'Manufacturing', 'done': bool(jobs) and jobs_done == len(jobs), 'note': mfg_note},
-        {'label': 'Delivery',
-         'done': bool(deliveries) and all(d.status == DeliveryStatus.DELIVERED for d in deliveries)},
         {'label': 'Installation',
          'done': bool(installs) and all(i.status == InstallationStatus.COMPLETED for i in installs)},
     ]
-
-    if order.promised_delivery_date:
-        stages[4]['note'] = 'Promised by ' + order.promised_delivery_date.strftime('%d %b %Y')
 
     active_set = False
     result = []
@@ -593,7 +531,7 @@ def master_accept(token):
         flash('Please enter your full name to approve and proceed.', 'error')
         return redirect(url_for('public_share.view', token=token) + '#quote')
     if not request.form.get('agree_terms'):
-        flash('Please tick the box to confirm the design, quotation and payment schedule.', 'error')
+        flash('Please tick the box to confirm the quotation.', 'error')
         return redirect(url_for('public_share.view', token=token) + '#quote')
 
     try:
@@ -604,8 +542,8 @@ def master_accept(token):
             share_link=link,
         )
         share_link_service.record_response(link, 'ACCEPTED')
-        flash('Thank you! Everything is approved. Your advance invoice is ready '
-              'and we will start on your final design and delivery.', 'success')
+        flash('Thank you! Your quotation is approved. We will contact you '
+              'to schedule the site survey.', 'success')
     except (ValueError, LookupError) as exc:
         db.session.rollback()
         flash(str(exc), 'error')
@@ -613,7 +551,7 @@ def master_accept(token):
         db.session.rollback()
         current_app.logger.exception('master_accept error link=%s: %s', link.id, exc)
         flash('Something went wrong. Please try again or contact us.', 'error')
-    return redirect(url_for('public_share.view', token=token) + '#payment')
+    return redirect(url_for('public_share.view', token=token) + '#quote')
 
 
 @public_share_bp.route('/<token>/quotation/reject', methods=['POST'])
