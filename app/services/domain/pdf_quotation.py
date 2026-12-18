@@ -128,6 +128,7 @@ _PDF_TEMPLATE = r"""
   </div>
   <div class="quote-meta">
     <div class="quote-number">{{ quotation.quotation_number }} · v{{ quotation.quotation_version }}</div>
+        {% if quotation.job_id %}<div>Job ID: {{ quotation.job_id }}</div>{% endif %}
     <div>{{ quotation.created_at.strftime('%d %B %Y') if quotation.created_at else '' }}</div>
     {% if quotation.validity_date %}
     <div style="margin-top:3pt;font-size:8pt;">Valid until {{ quotation.validity_date.strftime('%d %B %Y') }}</div>
@@ -320,6 +321,8 @@ def _generate_with_reportlab(quotation, project, tenant) -> bytes:
     story.append(Spacer(1, 6))
     story.append(Paragraph(
         f"<b>{quotation.quotation_number}</b> &middot; v{quotation.quotation_version}", meta))
+    if getattr(quotation, 'job_id', None):
+        story.append(Paragraph(f"Job ID: {quotation.job_id}", meta))
     if quotation.validity_date:
         story.append(Paragraph(f"Valid until {quotation.validity_date.strftime('%d %B %Y')}", meta))
     story.append(Spacer(1, 10))
