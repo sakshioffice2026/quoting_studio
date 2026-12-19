@@ -410,11 +410,11 @@ def flow(lead_id):
 
     lead_stage = {
         'implemented':  True,
-        'status_label': lead.status,
+        'status_label': lead.status_label,
         'url':          url_for('leads.detail', lead_id=lead.id),
         'date_label':   'Created',
         'date':         _fmt(getattr(lead, 'created_at', None)),
-        'tip':          [('Current status', lead.status)],
+        'tip':          [('Current status', lead.status_label)],
     }
 
     if has_config:

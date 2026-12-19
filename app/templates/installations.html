@@ -193,7 +193,7 @@
               </td>
 
               <td>
-                {% if i.order and i.order.project %}
+               {% if i.order and i.order.project and current_user.role != 'installer' %}
                 <a href="{{ url_for(
                     'projects.detail',
                     project_id=i.order.project_id
@@ -201,21 +201,23 @@
                    class="i-name">
                   {{ i.order.project.display_name }}
                 </a>
-                {% else %}
+                {% elif i.order and i.order.project %}
+                {{ i.order.project.display_name }}
                 —
                 {% endif %}
               </td>
 
               <td class="mono"
                   style="font-size:12px;">
-                {% if i.order %}
+                {% if i.order and current_user.role != 'installer' %}
                 <a href="{{ url_for(
                     'order.detail',
                     order_id=i.order_id
                   ) }}">
                   {{ i.order.order_number }}
                 </a>
-                {% else %}
+                {% elif i.order %}
+                {{ i.order.order_number }}
                 —
                 {% endif %}
               </td>
@@ -282,10 +284,12 @@
           No installations yet. Once manufacturing jobs are completed,
           they appear above ready to schedule.
         </p>
+        {% if current_user.role != 'installer' %}
         <a href="{{ url_for('order.index') }}"
            class="btn btn-primary">
           Go to Orders
         </a>
+        {% endif %}
       </div>
 
       {% endif %}

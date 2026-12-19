@@ -255,6 +255,7 @@
     </div>
 
         {# =================== 4. PIPELINE VALUE =================== #}
+    {% if current_user.role != 'installer' %}
     <div class="hm-card">
       <div class="hm-card-head">
         <div class="hm-card-title">Pipeline value</div>
@@ -274,6 +275,7 @@
         </div>
       </div>
     </div>
+        {% endif %}
 {% endblock %}
 
 {% block scripts %}

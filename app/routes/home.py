@@ -11,7 +11,7 @@ from ..models import (
     Installation, InstallationStatus,
 )
 from ..services.domain import project_stage_service
-
+from ..models.user import UserRole
 home_bp = Blueprint('home', __name__)
 
 MAX_TOKENS_PER_STAGE = 5
@@ -83,13 +83,15 @@ def index():
     first_name = (current_user.full_name or '').split()[0] if current_user.full_name else ''
 
     try:
-        projects = (Project.query.filter_by(tenant_id=tid)
+        is_installer = current_user.role == UserRole.INSTALLER
+        projects = [] if is_installer else (Project.query.filter_by(tenant_id=tid)
                     .order_by(Project.updated_at.desc()).all())
-        quotes   = Quotation.query.filter_by(tenant_id=tid).all()
-        orders   = Order.query.filter_by(tenant_id=tid).all()
-        jobs     = ManufacturingJob.query.filter_by(tenant_id=tid).all()
-        installs = Installation.query.filter_by(tenant_id=tid).all()
-        leads    = Lead.query.filter_by(tenant_id=tid).all()
+        quotes   = [] if is_installer else Quotation.query.filter_by(tenant_id=tid).all()
+        orders   = [] if is_installer else Order.query.filter_by(tenant_id=tid).all()
+        jobs     = [] if is_installer else ManufacturingJob.query.filter_by(tenant_id=tid).all()
+        installs = (Installation.query.filter_by(tenant_id=tid, assigned_to=current_user.id).all()
+                    if is_installer else Installation.query.filter_by(tenant_id=tid).all())
+        leads    = [] if is_installer else Lead.query.filter_by(tenant_id=tid).all()
 
         try:
             stage_info = project_stage_service.resolve_stages(tid, projects)

@@ -24,11 +24,14 @@ def list_for_order(tenant_id: int, order_id: int) -> list[Installation]:
             .all())
 
 
-def list_installations(tenant_id: int, status: str | None = None) -> list[Installation]:
+def list_installations(tenant_id: int, status: str | None = None,
+                       assigned_to: int | None = None) -> list[Installation]:
     from sqlalchemy import desc
     q = Installation.query.filter_by(tenant_id=tenant_id)
     if status:
         q = q.filter_by(status=status)
+    if assigned_to:
+        q = q.filter_by(assigned_to=assigned_to)
     return q.order_by(desc(Installation.created_at)).all()
 
 

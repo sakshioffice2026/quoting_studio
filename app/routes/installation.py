@@ -3,12 +3,13 @@ import uuid
 from datetime import datetime
 
 from flask import (
-    Blueprint, render_template, request, redirect, url_for, flash, current_app,
+       Blueprint, render_template, request, redirect, url_for, flash, current_app, abort,
 )
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 
 from ..models.installation import Installation, InstallationStatus, TestResult
+from ..models.user import UserRole
 from ..services.domain import installation_service
 
 installation_bp = Blueprint('installation', __name__)
@@ -21,7 +22,30 @@ def _installation_summary(order_id):
     """Order-level installation progress for use in any template."""
     return installation_service.order_summary(current_user.tenant_id, order_id)
 
+def _installer_only():
+    return current_user.role == UserRole.INSTALLER
 
+
+def _installer_may_view(installation):
+    return not _installer_only() or installation.assigned_to == current_user.id
+
+
+@installation_bp.before_request
+def _installer_scope_guard():
+    if not current_user.is_authenticated or not _installer_only():
+        return None
+    if request.endpoint == 'installation.create':
+        abort(403)
+    installation_id = (request.view_args or {}).get('installation_id')
+    if installation_id is None:
+        return None
+    installation = Installation.query.filter_by(
+        id=installation_id,
+        tenant_id=current_user.tenant_id,
+    ).first()
+    if installation is not None and not _installer_may_view(installation):
+        abort(403)
+    return None
 def _parse_date(value):
     if not value:
         return None
@@ -56,11 +80,13 @@ def _save_handover(file_storage):
 @login_required
 def index():
     status = request.args.get('status') or None
+    installer_only = _installer_only()
     installations = installation_service.list_installations(
         current_user.tenant_id,
         status=status,
+        assigned_to=current_user.id if installer_only else None,
     )
-    ready_orders = installation_service.orders_ready_for_installation(
+    ready_orders = [] if installer_only else installation_service.orders_ready_for_installation(
         current_user.tenant_id
     )
 
@@ -84,12 +110,12 @@ def detail(installation_id):
         installation_id,
     )
 
-    if not installation:
+    if not installation or not _installer_may_view(installation):
         flash('Installation not found.', 'error')
         return redirect(url_for('installation.index'))
 
-        return render_template(
-        'installation_detail.html',
+    return render_template(
+       'installation_detail.html',
         installation=installation,
         InstallationStatus=InstallationStatus,
         TestResult=TestResult,
@@ -107,7 +133,7 @@ def certificate(installation_id):
         installation_id,
     )
 
-    if not installation:
+    if not installation or not _installer_may_view(installation):
         flash('Installation not found.', 'error')
         return redirect(url_for('installation.index'))
 

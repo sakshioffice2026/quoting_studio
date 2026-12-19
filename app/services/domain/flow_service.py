@@ -37,7 +37,7 @@ def _money(value):
 
 
 def _status(code, labels):
-    return '%s (%s)' % (labels.get(code, code), code)
+        return labels.get(code, code)
 
 
 def _s(value):
@@ -66,7 +66,7 @@ def _quotation(tenant_id, project_id):
         date_label, date_value = 'Created', q.created_at
 
     return {
-        'status_label': q.status,
+        'status_label': QuotationStatus.LABELS.get(q.status, q.status),
         'url':          url_for('quotation.detail', quotation_id=q.id),
         'date_label':   date_label,
         'date':         _d(date_value),
@@ -102,7 +102,7 @@ def _order(orders):
         date_label, date_value = 'Created', o.created_at
 
     return {
-        'status_label': o.status,
+        'status_label': OrderStatus.LABELS.get(o.status, o.status),
         'url':          url_for('order.detail', order_id=o.id),
         'date_label':   date_label,
         'date':         _d(date_value),
@@ -164,7 +164,7 @@ def _manufacturing(tenant_id, order_ids):
         url = url_for('manufacturing.index')
 
     return {
-        'status_label': status,
+        'status_label': JobStatus.LABELS.get(status, status),
         'url':          url,
         'date_label':   date_label,
         'date':         _d(date_value),
@@ -227,7 +227,7 @@ def _installation(tenant_id, project_id):
         url = url_for('installation.index')
 
     return {
-        'status_label': status,
+        'status_label': InstallationStatus.LABELS.get(status, status),
         'url':          url,
         'date_label':   date_label,
         'date':         _d(date_value),

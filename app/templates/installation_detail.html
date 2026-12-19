@@ -33,7 +33,7 @@
           </a>
           {% endif %}
 
-          {% if installation.order %}
+          {% if installation.order and current_user.role != 'installer' %}
           <a href="{{ url_for('order.detail', order_id=installation.order_id) }}"
              class="btn btn-secondary btn-sm">
             Order

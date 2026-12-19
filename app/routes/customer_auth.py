@@ -149,6 +149,41 @@ def home():
     return render_template('portal/home.html', jobs=jobs)
 
 
+
+@customer_auth_bp.route('/request', methods=['GET', 'POST'])
+@login_required
+def quote_request():
+    if current_user.role != UserRole.CUSTOMER:
+        return redirect(url_for('home.index'))
+
+    from ..models.lead import SourceChannel
+    from ..services.domain import lead_service
+
+    if request.method == 'POST':
+        def _f(name):
+            return (request.form.get(name) or '').strip() or None
+
+        try:
+            lead_service.create_lead(
+                tenant_id=current_user.tenant_id,
+                customer_name=current_user.full_name,
+                phone=_f('phone'),
+                email=current_user.email,
+                source_channel=SourceChannel.CUSTOMER_PORTAL,
+                property_type=_f('property_type'),
+                product_interest=_f('product_interest'),
+                project_name=_f('project_name'),
+                project_city=_f('project_city'),
+                project_address=_f('project_address'),
+                estimated_dimensions=_f('estimated_dimensions'),
+                budget_band=_f('budget_band'),
+            )
+            flash('Your quote request has been received. We will contact you shortly.', 'success')
+            return redirect(url_for('customer_auth.home'))
+        except ValueError as exc:
+            flash(str(exc), 'error')
+
+    return render_template('portal/request_quote.html')
 def _customer_quotations():
     from ..extensions import db
     from ..models import Lead
