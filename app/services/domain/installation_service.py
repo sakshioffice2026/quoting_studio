@@ -2,7 +2,6 @@ from datetime import datetime, date
 
 from ...extensions import db
 from ...models.order import Order, OrderStatus
-from ...models.payment import Payment, PaymentStatus, PaymentStage
 from ...models.manufacturing_job import ManufacturingJob, JobStatus
 from ...models.installation import (
     Installation, InstallationItem, InstallationStatus, TestResult,
@@ -33,8 +32,6 @@ def list_installations(tenant_id: int, status: str | None = None) -> list[Instal
     return q.order_by(desc(Installation.created_at)).all()
 
 
-
-
 def installed_opening_ids(tenant_id: int, order_id: int) -> set[int]:
     """Openings already assigned to any installation of this order."""
     rows = (InstallationItem.query
@@ -47,6 +44,7 @@ def installed_opening_ids(tenant_id: int, order_id: int) -> set[int]:
             .with_entities(InstallationItem.opening_id)
             .all())
     return {r[0] for r in rows}
+
 
 def pending_openings(tenant_id: int, order_id: int) -> list:
     """Openings ready to install: every manufacturing job on the order is
@@ -68,7 +66,7 @@ def pending_openings(tenant_id: int, order_id: int) -> list:
 
 
 def orders_ready_for_installation(tenant_id: int) -> list[dict]:
-    """Confirmed orders that have delivered openings still waiting to be scheduled."""
+    """Confirmed orders whose manufactured openings are still waiting to be scheduled."""
     from sqlalchemy import desc
     orders = (Order.query
               .filter_by(tenant_id=tenant_id, status=OrderStatus.CONFIRMED)
@@ -97,7 +95,7 @@ def completed_opening_ids(tenant_id: int, order_id: int) -> set[int]:
 
 
 def is_order_fully_installed(tenant_id: int, order_id: int) -> bool:
-        """INSTALL-COMPLETED for every manufactured opening."""
+    """INSTALL-COMPLETED for every manufactured opening."""
     jobs = ManufacturingJob.query.filter_by(tenant_id=tenant_id, order_id=order_id).all()
     if not jobs:
         return False
@@ -105,23 +103,12 @@ def is_order_fully_installed(tenant_id: int, order_id: int) -> bool:
     return all(j.opening_id in done for j in jobs)
 
 
-def on_installation_payments(tenant_id: int, order_id: int) -> list[Payment]:
-    return (Payment.query
-            .filter_by(
-                tenant_id=tenant_id,
-                order_id=order_id,
-                payment_stage=PaymentStage.ON_INSTALLATION,
-            )
-            .order_by(Payment.created_at)
-            .all())
-
-
 def order_summary(tenant_id: int, order_id: int) -> dict:
     """Order-level installation progress across every installation visit."""
     jobs = ManufacturingJob.query.filter_by(tenant_id=tenant_id, order_id=order_id).all()
     total = len(jobs)
 
-    delivered = {i.opening_id for i in delivered_items(tenant_id, order_id)}
+    manufactured = {j.opening_id for j in jobs if j.status == JobStatus.COMPLETED}
     items = (InstallationItem.query
              .join(Installation, Installation.id == InstallationItem.installation_id)
              .filter(
@@ -137,11 +124,11 @@ def order_summary(tenant_id: int, order_id: int) -> dict:
 
     summary = {
         'total':       total,
-        'delivered':   len(delivered),
+        'delivered':   len(manufactured),
         'scheduled':   len(scheduled),
         'installed':   len(completed),
         'open_snags':  open_snags,
-        'unscheduled': len(delivered - scheduled),
+        'unscheduled': len(manufactured - scheduled),
     }
     summary['pending'] = total - summary['installed']
     return summary
@@ -233,6 +220,7 @@ def _require_order(tenant_id: int, order_id: int) -> Order:
         raise ValueError(f'Order must be ORDER-CONFIRMED; status={order.status}')
     return order
 
+
 def _get_or_raise(tenant_id: int, installation_id: int) -> Installation:
     installation = get_installation(tenant_id, installation_id)
     if not installation:
@@ -248,7 +236,7 @@ def _get_item(installation: Installation, item_id: int) -> InstallationItem:
 
 
 def _refresh_status(installation: Installation) -> None:
-    """IN_PROGRESS ↔ SNAG depending on whether any opening has an open snag."""
+    """IN_PROGRESS <-> SNAG depending on whether any opening has an open snag."""
     if installation.status not in InstallationStatus.ACTIVE:
         return
 
@@ -259,27 +247,28 @@ def _refresh_status(installation: Installation) -> None:
 
 
 # ------------------------------------------------------------------ #
-#  Schedule  →  INSTALL-SCHEDULED
+#  Schedule  ->  INSTALL-SCHEDULED
 # ------------------------------------------------------------------ #
 
 def create_installation(
     tenant_id:             int,
     order_id:              int,
-    created_by:             int,
-    opening_ids:            list[int] | None = None,
-    scheduled_date:         date | None = None,
-    team_lead_name:         str | None = None,
-    installer_name:         str | None = None,
-    installation_address:   str | None = None,
-    site_contact_name:      str | None = None,
-    site_contact_phone:     str | None = None,
+    created_by:            int,
+    opening_ids:           list[int] | None = None,
+    scheduled_date:        date | None = None,
+    team_lead_name:        str | None = None,
+    installer_name:        str | None = None,
+    installation_address:  str | None = None,
+    site_contact_name:     str | None = None,
+    site_contact_phone:    str | None = None,
 ) -> Installation:
     order = _require_order(tenant_id, order_id)
 
     available = pending_openings(tenant_id, order_id)
     if not available:
         raise ValueError(
-            'No openings are pending installation. Manufacturing must be Completed before an Installation Job is created.'
+            'No openings are pending installation. Manufacturing must be Completed '
+            'before an Installation Job is created.'
         )
 
     available_map = {i.opening_id: i for i in available}
@@ -288,18 +277,12 @@ def create_installation(
         invalid = [oid for oid in opening_ids if oid not in available_map]
         if invalid:
             raise ValueError(
-                     f'Openings not ready for installation (Manufacturing not Completed or already scheduled): {invalid}'
+                'Openings not ready for installation '
+                f'(Manufacturing not Completed or already scheduled): {invalid}'
             )
         selected = [available_map[oid] for oid in opening_ids]
     else:
         selected = available
-
-    
-    from . import manufacturing_service
-    try:
-        manufacturing_service.generate_jobs_for_order(tenant_id, order.id)
-    except (ValueError, LookupError):
-        db.session.rollback()
 
     now = datetime.utcnow()
 
@@ -328,7 +311,6 @@ def create_installation(
             tenant_id              = tenant_id,
             installation_id        = installation.id,
             opening_id             = d_item.opening_id,
-            delivery_item_id       = d_item.id,
             functional_test_result = TestResult.PENDING,
             created_at             = now,
             updated_at             = now,
@@ -366,7 +348,7 @@ def reschedule_installation(
 
 
 # ------------------------------------------------------------------ #
-#  Start  →  INSTALL-IN_PROGRESS
+#  Start  ->  INSTALL-IN_PROGRESS
 # ------------------------------------------------------------------ #
 
 def start_installation(
@@ -399,7 +381,7 @@ def start_installation(
 
 
 # ------------------------------------------------------------------ #
-#  Record opening  →  IN_PROGRESS / SNAG
+#  Record opening  ->  IN_PROGRESS / SNAG
 # ------------------------------------------------------------------ #
 
 def record_opening(
@@ -467,7 +449,7 @@ def record_opening(
 
 
 # ------------------------------------------------------------------ #
-#  Resolve snags  →  back to IN_PROGRESS (opening must be re-tested)
+#  Resolve snags  ->  back to IN_PROGRESS (opening must be re-tested)
 # ------------------------------------------------------------------ #
 
 def resolve_snag(
@@ -539,7 +521,7 @@ def resolve_all_snags(
 
 
 # ------------------------------------------------------------------ #
-#  Customer sign-off / handover  →  INSTALL-COMPLETED
+#  Customer sign-off / handover  ->  INSTALL-COMPLETED
 # ------------------------------------------------------------------ #
 
 def sign_off(

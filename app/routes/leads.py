@@ -311,6 +311,109 @@ def add_interaction(lead_id):
     return redirect(url_for('leads.detail', lead_id=lead_id))
 
 
+@leads_bp.route('/leads/<int:lead_id>/flow')
+@login_required
+def flow(lead_id):
+    tenant_id = current_user.tenant_id
+    lead = lead_service.get_lead(tenant_id, lead_id)
+    if not lead:
+        flash('Lead not found.', 'error')
+        return redirect(url_for('leads.index'))
+
+    from ..models.window import Window
+    from ..services.domain import flow_service
+
+    survey = survey_service.get_by_lead(tenant_id, lead_id)
+    down = flow_service.build_downstream(tenant_id, lead.project_id)
+    has_config = bool(
+        lead.project_id
+        and Window.query.filter_by(tenant_id=tenant_id, project_id=lead.project_id).first()
+    )
+
+    def _fmt(value):
+        return value.strftime('%d %b %Y') if value else None
+
+    def _pending():
+        return {'implemented': False, 'status_label': 'Not started', 'url': None,
+                'date_label': None, 'date': None, 'tip': []}
+
+    def _from_down(key):
+        d = down.get(key)
+        if not d:
+            return _pending()
+        return {
+            'implemented':  True,
+            'status_label': d.get('status_label') or '—',
+            'url':          d.get('url'),
+            'date_label':   d.get('date_label'),
+            'date':         d.get('date'),
+            'tip':          [(k, v) for k, v in (d.get('tip') or []) if v not in (None, '')],
+        }
+
+    lead_stage = {
+        'implemented':  True,
+        'status_label': lead.status,
+        'url':          url_for('leads.detail', lead_id=lead.id),
+        'date_label':   'Created',
+        'date':         _fmt(getattr(lead, 'created_at', None)),
+        'tip':          [('Current status', lead.status)],
+    }
+
+    if has_config:
+        config_stage = {
+            'implemented':  True,
+            'status_label': 'Saved',
+            'url':          url_for('projects.detail', project_id=lead.project_id),
+            'date_label':   None,
+            'date':         None,
+            'tip':          [],
+        }
+    else:
+        config_stage = _pending()
+
+    if survey:
+        survey_tip = [('Current status', survey.status_label)]
+        if survey.flag_label:
+            survey_tip.append(('Outcome', survey.flag_label))
+        if survey.surveyor_name:
+            survey_tip.append(('Surveyor', survey.surveyor_name))
+        survey_tip.append(('Openings', str(survey.opening_count)))
+        survey_stage = {
+            'implemented':  True,
+            'status_label': survey.status_label,
+            'url':          url_for('survey.detail', survey_id=survey.id),
+            'date_label':   'Scheduled',
+            'date':         _fmt(survey.scheduled_date),
+            'tip':          survey_tip,
+        }
+    else:
+        survey_stage = _pending()
+
+    meta = [
+        ('lead',          'Lead',          'New Enquiry Captured',     'Customer Info, Source, Requirement',         'lead',          lead_stage),
+        ('config',        'Configuration', 'Product Specification',    'Product, Dimensions, Material, Finish',      'presel',        config_stage),
+        ('quotation',     'Quote',         'Pricing & Proposal',       'Quote, Customer Approval',                   'presel',        _from_down('quotation')),
+        ('survey',        'Survey',        'On-site Validation',       'Measurements, Outcome Flag, Approval',       'design',        survey_stage),
+        ('order',         'Sales Order',   'Commercial Confirmation',  'Final Price, Terms, Delivery Timeline',      'payment',       _from_down('order')),
+        ('manufacturing', 'Manufacturing', 'Production Handoff',       'Production Jobs, QC, Completion',            'manufacturing', _from_down('manufacturing')),
+        ('installation',  'Installation',  'On-site Execution',        'Checklist, Photos, Customer Sign-off',       'amc',           _from_down('installation')),
+        ('service',       'Service',       'Post-install Support',     'Service and Warranty Tickets',               'lead',          _from_down('service')),
+    ]
+
+    stages = []
+    for number, (key, label, title, subtitle, group, data) in enumerate(meta, start=1):
+        stages.append({
+            'number':   number,
+            'key':      key,
+            'group':    group,
+            'label':    label,
+            'title':    title,
+            'subtitle': subtitle,
+            **data,
+        })
+
+    return render_template('project_timeline.html', lead=lead, stages=stages)
+
 TIMELINE_STAGES = [
     ('lead',          'Lead'),
     ('config',        'Configuration'),

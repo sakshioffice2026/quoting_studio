@@ -2,7 +2,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required, current_user
 
 from ..services.domain import survey_service, preliminary_selection_service, lead_service
-from ..models.survey import SurveyStatus
+from ..models.survey import SurveyStatus, SurveyFlag
 
 survey_bp = Blueprint('survey', __name__)
 
@@ -58,18 +58,25 @@ def index():
 @survey_bp.route('/surveys/<int:survey_id>')
 @login_required
 def detail(survey_id):
-    from ..services.domain import design_approval_service
     survey = survey_service.get_survey(current_user.tenant_id, survey_id)
     if not survey:
         flash('Survey not found.', 'error')
         return redirect(url_for('leads.index'))
     lead = lead_service.get_lead(current_user.tenant_id, survey.lead_id)
     openings = survey.openings.all()
-    latest_design_approval = design_approval_service.get_latest_for_project(
-        current_user.tenant_id, survey.project_id)
+    comparison = survey_service.dimension_comparison(current_user.tenant_id, survey_id)
+    accepted_quotation = None
+    if survey.project_id:
+        from ..models.quotation import Quotation, QuotationStatus
+        accepted_quotation = (Quotation.query
+                              .filter_by(tenant_id=current_user.tenant_id,
+                                         project_id=survey.project_id,
+                                         status=QuotationStatus.ACCEPTED)
+                              .order_by(Quotation.id.desc())
+                              .first())
     return render_template('survey_detail.html', survey=survey, lead=lead, openings=openings,
-                           latest_design_approval=latest_design_approval)
-
+                           comparison=comparison, accepted_quotation=accepted_quotation,
+                           SurveyStatus=SurveyStatus, SurveyFlag=SurveyFlag)
 
 @survey_bp.route('/surveys/<int:survey_id>/reschedule', methods=['POST'])
 @login_required
@@ -130,12 +137,54 @@ def accept_issues(survey_id):
     return redirect(url_for('survey.detail', survey_id=survey_id))
 
 
+@survey_bp.route('/surveys/<int:survey_id>/assign', methods=['POST'])
+@login_required
+def assign(survey_id):
+    try:
+        survey_service.assign_and_schedule(
+            current_user.tenant_id, survey_id,
+            surveyor_name=request.form.get('surveyor_name') or None,
+            scheduled_date=_parse_date(request.form.get('scheduled_date')),
+            notes=request.form.get('notes') or None,
+        )
+        flash('Surveyor assigned and visit scheduled.', 'success')
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+    return redirect(url_for('survey.detail', survey_id=survey_id))
+
+
 @survey_bp.route('/surveys/<int:survey_id>/complete', methods=['POST'])
 @login_required
 def complete(survey_id):
     try:
-        survey = survey_service.complete_survey(current_user.tenant_id, survey_id)
-        flash('Survey completed. Add windows/doors, then submit for design approval.', 'success')
+        survey_service.complete_survey(
+            current_user.tenant_id, survey_id,
+            flag=request.form.get('flag') or None,
+            adjustment_notes=request.form.get('adjustment_notes') or None,
+        )
+        flash('Survey report submitted for Admin review.', 'success')
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+    return redirect(url_for('survey.detail', survey_id=survey_id))
+
+
+@survey_bp.route('/surveys/<int:survey_id>/approve', methods=['POST'])
+@login_required
+def approve(survey_id):
+    try:
+        survey_service.approve_survey(current_user.tenant_id, survey_id)
+        flash('Survey approved. You can now create the Sales Order.', 'success')
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+    return redirect(url_for('survey.detail', survey_id=survey_id))
+
+
+@survey_bp.route('/surveys/<int:survey_id>/requote', methods=['POST'])
+@login_required
+def requote(survey_id):
+    try:
+        survey = survey_service.request_requote(current_user.tenant_id, survey_id)
+        flash('Job returned to Quote. Revise the quotation and send it for customer approval.', 'success')
         if survey.project_id:
             return redirect(url_for('projects.detail', project_id=survey.project_id))
     except (ValueError, LookupError) as exc:

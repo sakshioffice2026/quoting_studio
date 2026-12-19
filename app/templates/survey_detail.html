@@ -10,9 +10,8 @@
 
     {% set name_parts = lead.customer_name.split() %}
     {% set customer_initials = ((name_parts[0][0] if name_parts|length > 0 else '?') ~ (name_parts[1][0] if name_parts|length > 1 else '')) | upper %}
-    {% set tone_map = {'SURVEY-SCHEDULED': 'info', 'SURVEY-COMPLETED': 'success', 'SURVEY-ISSUES_FOUND': 'warn', 'SURVEY-RESCHEDULED': 'neutral'} %}
-    {% set ns = namespace(step=5 if survey.status == 'SURVEY-COMPLETED' else 4) %}
-
+    {% set tone_map = {'SURVEY-SCHEDULED': 'info', 'SURVEY-COMPLETED': 'info', 'SURVEY-APPROVED': 'success', 'SURVEY-REQUOTE': 'warn', 'SURVEY-ISSUES_FOUND': 'warn', 'SURVEY-RESCHEDULED': 'neutral'} %}
+    {% set ns = namespace(step=5 if survey.status == 'SURVEY-APPROVED' else 4) %}
     {# =================== 1. HEADER CARD =================== #}
     <div class="ui-card lead-header-card">
       <div class="lead-header-top">
@@ -40,7 +39,7 @@
 
     {% if survey.status == 'SURVEY-ISSUES_FOUND' %}
     <div class="ui-card" style="border-color:var(--warning); background:#FDF8EC;">
-      Site issues flagged on one or more openings. Resolve on-site or have the customer accept them before completing the survey.
+            Site issues flagged on one or more openings. Resolve on-site or have the customer accept them before submitting the survey report.
     </div>
     {% endif %}
 
@@ -57,16 +56,6 @@
         <button type="submit" class="qa-btn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
           Customer accepts issues
-        </button>
-      </form>
-      {% endif %}
-
-      {% if survey.status != 'SURVEY-COMPLETED' %}
-      <form method="POST" action="{{ url_for('survey.complete', survey_id=survey.id) }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button type="submit" class="qa-btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/></svg>
-          Complete survey →
         </button>
       </form>
       {% endif %}
@@ -129,6 +118,85 @@
       {% endif %}
     </div>
 
+    {# =================== 4. QUOTED VS ACTUAL =================== #}
+    {% if comparison %}
+    <div class="ui-card">
+      <div class="ui-card-title" style="margin-bottom:14px;">Quoted vs actual dimensions</div>
+      <table class="data-table">
+        <thead>
+          <tr><th>Opening</th><th>Quoted W×H (mm)</th><th>Actual W×H (mm)</th><th>Δ Width</th><th>Δ Height</th></tr>
+        </thead>
+        <tbody>
+          {% for r in comparison %}
+          <tr>
+            <td class="mono" style="font-size:12px;">{{ r.label }}</td>
+            <td class="mono" style="font-size:12px;">{{ r.quoted_width if r.quoted_width is not none else '—' }} × {{ r.quoted_height if r.quoted_height is not none else '—' }}</td>
+            <td class="mono" style="font-size:12px;">{{ r.actual_width if r.actual_width is not none else '—' }} × {{ r.actual_height if r.actual_height is not none else '—' }}</td>
+            <td class="mono" style="font-size:12px;{{ 'color:var(--error); font-weight:600;' if r.delta_width not in (none, 0) }}">{{ ('%+d' % r.delta_width) if r.delta_width is not none else '—' }}</td>
+            <td class="mono" style="font-size:12px;{{ 'color:var(--error); font-weight:600;' if r.delta_height not in (none, 0) }}">{{ ('%+d' % r.delta_height) if r.delta_height is not none else '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    {# =================== 5. SURVEY OUTCOME =================== #}
+    <div class="ui-card">
+      <div class="ui-card-title" style="margin-bottom:14px;">Survey outcome</div>
+
+      {% if survey.status in (SurveyStatus.SCHEDULED, SurveyStatus.RESCHEDULED, SurveyStatus.ISSUES_FOUND) %}
+      <form method="POST" action="{{ url_for('survey.complete', survey_id=survey.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-group">
+          <label class="form-label" for="flag">Outcome flag</label>
+          <select class="form-control" id="flag" name="flag" required>
+            <option value="">Select…</option>
+            {% for f in SurveyFlag.ALL %}
+            <option value="{{ f }}" {{ 'selected' if survey.flag == f }}>{{ SurveyFlag.LABELS[f] }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="adjustment_notes">Adjustment notes (required for Minor Change or Requote Required)</label>
+          <textarea class="form-control" id="adjustment_notes" name="adjustment_notes" rows="3">{{ survey.adjustment_notes or '' }}</textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">Submit survey report →</button>
+      </form>
+
+      {% else %}
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        {{ pill(survey.flag_label or '—', 'success' if survey.flag == SurveyFlag.NO_CHANGE else 'warn') }}
+        {{ pill(survey.status_label, 'neutral') }}
+      </div>
+      {% if survey.adjustment_notes %}
+      <p class="muted" style="white-space:pre-wrap;">{{ survey.adjustment_notes }}</p>
+      {% endif %}
+
+      {% if survey.status == SurveyStatus.COMPLETED %}
+        {% if survey.flag == SurveyFlag.REQUOTE_REQUIRED %}
+        <form method="POST" action="{{ url_for('survey.requote', survey_id=survey.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-primary">Return job to Quote</button>
+        </form>
+        {% else %}
+        <form method="POST" action="{{ url_for('survey.approve', survey_id=survey.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-primary">Approve survey</button>
+        </form>
+        {% endif %}
+      {% elif survey.status == SurveyStatus.APPROVED %}
+        {% if accepted_quotation is defined and accepted_quotation %}
+        <form method="POST" action="{{ url_for('order.create', quotation_id=accepted_quotation.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-primary">Create Sales Order →</button>
+        </form>
+        {% endif %}
+      {% elif survey.status == SurveyStatus.REQUOTE %}
+      <p class="muted">Job returned to Quote. Revise the quotation and send it for customer approval.</p>
+      {% endif %}
+      {% endif %}
+    </div>
   </div>
 </div>
 
@@ -189,27 +257,30 @@
   </form>
 </div>
 
-{# =================== SLIDE-IN PANEL: RESCHEDULE =================== #}
+{# =================== SLIDE-IN PANEL: ASSIGN & SCHEDULE =================== #}
 <div class="slide-panel-overlay" id="rescheduleOverlay"></div>
 <div class="slide-panel" id="reschedulePanel" style="width:360px;">
   <div class="slide-panel-head">
-    <h3>Reschedule survey</h3>
+    <h3>Assign surveyor &amp; schedule</h3>
     <button type="button" class="slide-panel-close" id="closeReschedule">✕</button>
   </div>
-  <form method="POST" action="{{ url_for('survey.reschedule', survey_id=survey.id) }}">
+  <form method="POST" action="{{ url_for('survey.assign', survey_id=survey.id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="slide-panel-body">
       <div class="form-group">
-        <label class="form-label" for="scheduled_date">New date</label>
-        <input class="form-control" type="date" id="scheduled_date" name="scheduled_date">
+        <label class="form-label" for="surveyor_name">Surveyor</label>
+        <input class="form-control" type="text" id="surveyor_name" name="surveyor_name" value="{{ survey.surveyor_name or '' }}" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="scheduled_date">Visit date</label>
+        <input class="form-control" type="date" id="scheduled_date" name="scheduled_date" value="{{ survey.scheduled_date.strftime('%Y-%m-%d') if survey.scheduled_date else '' }}" required>
       </div>
     </div>
     <div class="slide-panel-foot">
-      <button type="submit" class="btn btn-primary">Save new date</button>
+      <button type="submit" class="btn btn-primary">Save</button>
     </div>
   </form>
 </div>
-{% endblock %}
 
 {% block scripts %}
 <script>

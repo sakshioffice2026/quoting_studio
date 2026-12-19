@@ -45,15 +45,8 @@ def list_for_project(tenant_id: int, project_id: int) -> list[Quotation]:
     from sqlalchemy import desc
     return (Quotation.query
             .filter_by(tenant_id=tenant_id, project_id=project_id)
-                db.session.commit()
-    try:
-        from . import survey_service
-        survey_service.create_for_accepted_quotation(tenant_id, q)
-    except Exception as exc:
-        from flask import current_app
-        current_app.logger.exception('Survey auto-create failed for quotation %s: %s', q.id, exc)
-    return q
-
+            .order_by(desc(Quotation.quotation_version))
+            .all())
 
 def reopen_for_requote(tenant_id: int, quotation_id: int, notes: str | None = None) -> Quotation:
     """Survey flagged Requote Required: the accepted quote is invalidated and
@@ -473,8 +466,13 @@ def accept_quotation(
     q.acceptance_method = acceptance_method
     q.updated_at        = now
     db.session.commit()
+    try:
+        from . import survey_service
+        survey_service.create_for_accepted_quotation(tenant_id, q)
+    except Exception as exc:
+        from flask import current_app
+        current_app.logger.exception('Survey auto-create failed for quotation %s: %s', q.id, exc)
     return q
-
 
 # ------------------------------------------------------------------ #
 #  Mark lost  →  QUOTE-LOST

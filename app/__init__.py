@@ -80,7 +80,7 @@ def create_app(config_name=None):
     app.register_blueprint(customers_bp)
     app.register_blueprint(leads_bp)
     app.register_blueprint(presel_bp)
-    app.register_blueprint(survey_bp)s
+    app.register_blueprint(survey_bp)
     app.register_blueprint(reports_bp)
     app.register_blueprint(model3d_bp)
     app.register_blueprint(settings_bp)

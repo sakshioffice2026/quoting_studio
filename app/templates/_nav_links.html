@@ -85,6 +85,10 @@
 {{ item('survey.index', 'Surveys', 'pin', a_survey) }}
 {% endif %}
 
+{% if u.is_admin or u.can('quotations') %}
+{{ item('order.index', 'Orders', 'briefcase', a_order) }}
+{{ item('manufacturing.index', 'Manufacturing', 'package', a_mfg) }}
+{% endif %}
 {% if u.can('installations') %}
 {{ item('installation.index', 'Installations', 'wrench', a_install) }}
 {% endif %}

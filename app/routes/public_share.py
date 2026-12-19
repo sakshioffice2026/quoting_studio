@@ -13,11 +13,9 @@ from ..models.visualisation import Visualisation
 from ..models.visual_scene import VisualScene
 from ..models.share_link import ShareLinkType
 from ..models.quotation import QuotationStatus
-from ..models.design_approval import DesignApprovalStatus
 from ..services.domain import (
     share_link_service,
     quotation_service,
-    design_approval_service,
     visual_feedback_service,
     master_acceptance_service,
     master_sections_service,
@@ -103,24 +101,6 @@ def view(token):
             link=link, quotation=q, project=q.project, tenant=tenant,
             QuotationStatus=QuotationStatus,
             attachments=_public_attachments(token, q),
-        )
-
-    if link.resource_type == ShareLinkType.DESIGN_APPROVAL:
-        approval = design_approval_service.get_approval(link.tenant_id, link.resource_id)
-        if not approval or approval.status in (
-            DesignApprovalStatus.DRAFT, DesignApprovalStatus.SUBMITTED
-        ):
-            abort(404)
-        if approval.is_expired:
-            design_approval_service.expire_approval(link.tenant_id, approval.id)
-            approval = design_approval_service.get_approval(link.tenant_id, link.resource_id)
-        share_link_service.record_open(link)
-        drawings = design_render_service.build_drawings(approval)
-        return render_template(
-            'public_share/design.html',
-            link=link, approval=approval, project=approval.project, tenant=tenant,
-            drawings=drawings,
-            DesignApprovalStatus=DesignApprovalStatus,
         )
 
     if link.resource_type == ShareLinkType.VISUALISER:
@@ -683,89 +663,3 @@ def quotation_pdf(token):
         flash('The PDF could not be generated. Please try again shortly.', 'error')
         return redirect(url_for('public_share.view', token=token))
 
-
-# ------------------------------------------------------------------ #
-#  Design approval actions
-# ------------------------------------------------------------------ #
-@public_share_bp.route('/<token>/design/pdf')
-def design_pdf(token):
-    link, err = _resolve(token)
-    if err:
-        return err
-    if link.resource_type != ShareLinkType.DESIGN_APPROVAL:
-        abort(404)
-
-    approval = design_approval_service.get_approval(link.tenant_id, link.resource_id)
-    if not approval or approval.status in (
-        DesignApprovalStatus.DRAFT, DesignApprovalStatus.SUBMITTED
-    ):
-        abort(404)
-
-    try:
-        tenant = Tenant.query.get(link.tenant_id)
-        pdf_bytes = design_render_service.build_design_pdf(
-            approval=approval, project=approval.project, tenant=tenant,
-        )
-        return send_file(
-            io.BytesIO(pdf_bytes),
-            mimetype='application/pdf',
-            as_attachment=True,
-            download_name=f'design-approval-rev{approval.revision_number}.pdf',
-        )
-    except Exception as exc:
-        current_app.logger.exception('public design_pdf error link=%s: %s', link.id, exc)
-        flash('The PDF could not be generated. Please try again shortly.', 'error')
-        return redirect(url_for('public_share.view', token=token))
-
-
-
-@public_share_bp.route('/<token>/design/approve', methods=['POST'])
-def design_approve(token):
-    link, err = _resolve(token)
-    if err:
-        return err
-    if link.resource_type != ShareLinkType.DESIGN_APPROVAL:
-        abort(404)
-
-    name = (request.form.get('signoff_name') or '').strip()
-    if not name:
-        flash('Please enter your full name to approve the design.', 'error')
-        return redirect(url_for('public_share.view', token=token))
-
-    notes = (request.form.get('notes') or '').strip()
-    signoff = f'Approved online by {name}' + (f' — {notes}' if notes else '')
-
-    try:
-        design_approval_service.approve(
-            link.tenant_id, link.resource_id, approved_by=None,
-            customer_signoff_notes=signoff,
-        )
-        share_link_service.record_response(link, 'APPROVED')
-        flash('Thank you! Your design approval has been recorded.', 'success')
-    except (ValueError, LookupError) as exc:
-        flash(str(exc), 'error')
-    return redirect(url_for('public_share.view', token=token))
-
-
-@public_share_bp.route('/<token>/design/request-changes', methods=['POST'])
-def design_request_changes(token):
-    link, err = _resolve(token)
-    if err:
-        return err
-    if link.resource_type != ShareLinkType.DESIGN_APPROVAL:
-        abort(404)
-
-    reason = (request.form.get('reason') or '').strip()
-    if not reason:
-        flash('Please describe the changes you would like.', 'error')
-        return redirect(url_for('public_share.view', token=token))
-
-    try:
-        design_approval_service.request_revision(
-            link.tenant_id, link.resource_id, requested_by=None, reason=reason,
-        )
-        share_link_service.record_response(link, 'CHANGES_REQUESTED')
-        flash('Your change request has been sent. We will get back to you shortly.', 'success')
-    except (ValueError, LookupError) as exc:
-        flash(str(exc), 'error')
-    return redirect(url_for('public_share.view', token=token))
