@@ -19,10 +19,10 @@ class QuotationStatus:
     LABELS = {
         DRAFT:                     'Draft',
         PENDING_DISCOUNT_APPROVAL: 'Pending Discount Approval',
-        SENT:                      'Sent to Customer',
-        NEGOTIATION:               'Under Negotiation',
-        ACCEPTED:                  'Accepted',
-        LOST:                      'Lost',
+        SENT:                      'Sent',
+        NEGOTIATION:               'Revised',
+        ACCEPTED:                  'Approved',
+        LOST:                      'Rejected',
         EXPIRED:                   'Expired',
     }
 

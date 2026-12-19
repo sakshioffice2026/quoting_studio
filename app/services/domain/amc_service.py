@@ -527,6 +527,17 @@ def resolve_ticket(
     return ticket
 
 
+def close_ticket(tenant_id: int, ticket_id: int) -> ServiceTicket:
+    ticket = _ticket_or_raise(tenant_id, ticket_id)
+    if ticket.status != TicketStatus.RESOLVED:
+        raise ValueError(f'Ticket must be TICKET-RESOLVED to close; status={ticket.status}')
+
+    now = datetime.utcnow()
+    ticket.status     = TicketStatus.CLOSED
+    ticket.updated_at = now
+    db.session.commit()
+    return ticket
+
 # ------------------------------------------------------------------ #
 #  Summaries
 # ------------------------------------------------------------------ #

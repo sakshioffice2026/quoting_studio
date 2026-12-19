@@ -102,9 +102,48 @@ def logout():
 # ------------------------------------------------------------------ #
 #  Placeholder landing page (portal pages are task 16)
 # ------------------------------------------------------------------ #
+PORTAL_MILESTONES = [
+    'Enquiry Received', 'Configuration', 'Quote Sent', 'Survey Booked',
+    'Order Confirmed', 'In Production', 'Installation', 'Completed',
+]
+_PORTAL_STAGE_KEYS = ['lead', 'config', 'quotation', 'survey',
+                      'order', 'manufacturing', 'installation', 'service']
+
+
 @customer_auth_bp.route('/')
 @login_required
 def home():
     if current_user.role != UserRole.CUSTOMER:
         return redirect(url_for('home.index'))
-    return render_template('portal/home.html')
+
+    from ..extensions import db
+    from ..models import Lead
+    from ..models.customer import Customer
+    from .leads import _lead_stages
+
+    email = (current_user.email or '').strip().lower()
+    leads = (Lead.query
+             .outerjoin(Customer, Lead.customer_id == Customer.id)
+             .filter(Lead.tenant_id == current_user.tenant_id,
+                     db.or_(db.func.lower(Lead.email) == email,
+                            db.func.lower(Customer.email) == email))
+             .order_by(Lead.created_at.desc())
+             .all())
+
+    stages = _lead_stages(leads)
+    last = len(_PORTAL_STAGE_KEYS) - 1
+    jobs = []
+    for lead in leads:
+        idx = _PORTAL_STAGE_KEYS.index(stages.get(lead.id, 'lead'))
+        steps = []
+        for i, label in enumerate(PORTAL_MILESTONES):
+            if idx == last or i < idx:
+                state = 'done'
+            elif i == idx:
+                state = 'current'
+            else:
+                state = 'todo'
+            steps.append({'label': label, 'state': state})
+        jobs.append({'lead': lead, 'steps': steps, 'completed': idx == last})
+
+    return render_template('portal/home.html', jobs=jobs)

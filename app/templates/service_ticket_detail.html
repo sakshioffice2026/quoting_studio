@@ -3,7 +3,7 @@
 {% block title %}{{ ticket.ticket_number }} — FenestraOne{% endblock %}
 {% block body %}
 {% include '_amc_styles.html' %}
-{% set tone_map = {'TICKET-OPEN': 'warn', 'TICKET-IN_PROGRESS': 'info', 'TICKET-RESOLVED': 'success'} %}
+{% set tone_map = {'TICKET-OPEN': 'warn', 'TICKET-IN_PROGRESS': 'info', 'TICKET-RESOLVED': 'success', 'TICKET-CLOSED': 'neutral'} %}
 {% set project = ticket.order.project if ticket.order and ticket.order.project else None %}
 <div class="dash-layout">
   {% include '_nav_sidebar.html' %}
@@ -164,10 +164,20 @@
     </form>
     {% endif %}
 
-    {% if ticket.status == TicketStatus.RESOLVED %}
+        {% if ticket.status == TicketStatus.RESOLVED %}
     <div class="ui-card action-panel-success" style="max-width:600px;">
       <div class="ui-card-title" style="margin-bottom:6px; color:var(--success);">✓ Ticket Resolved</div>
-      <p class="action-note" style="margin-bottom:0;">Service visit report is recorded above.</p>
+      <p class="action-note">Service visit report is recorded above.</p>
+      <form method="POST" action="{{ url_for('amc.ticket_close', ticket_id=ticket.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-primary btn-sm">Close Ticket</button>
+      </form>
+    </div>
+    {% endif %}
+
+    {% if ticket.status == TicketStatus.CLOSED %}
+    <div class="ui-card action-panel-success" style="max-width:600px;">
+      <div class="ui-card-title" style="margin-bottom:0; color:var(--success);">✓ Ticket Closed</div>
     </div>
     {% endif %}
 

@@ -43,19 +43,27 @@ class FollowUpStatus:
 class ProductInterest:
     DOORS   = 'doors'
     WINDOWS = 'windows'
+    ROOF    = 'roof'
+    GARAGE  = 'garage'
+    GRILL   = 'grill'
     BOTH    = 'both'
 
-    ALL = [DOORS, WINDOWS, BOTH]
-
+    ALL = [DOORS, WINDOWS, ROOF, GARAGE, GRILL, BOTH]
 
 class SourceChannel:
-    WEBSITE   = 'website'
-    CALL      = 'call'
-    WALK_IN   = 'walk_in'
-    REFERRAL  = 'referral'
-    ARCHITECT = 'architect'
-    EXHIBITION = 'exhibition'
-    SOCIAL    = 'social'
+    WEBSITE         = 'website'
+    CUSTOMER_PORTAL = 'customer_portal'
+    CALL            = 'call'
+    REFERRAL        = 'referral'
+    META_AD         = 'meta_ad'
+    GOOGLE_AD       = 'google_ad'
+    WALK_IN         = 'walk_in'
+    ARCHITECT       = 'architect'
+    EXHIBITION      = 'exhibition'
+    SOCIAL          = 'social'
+
+    ALL = [WEBSITE, CUSTOMER_PORTAL, CALL, REFERRAL, META_AD, GOOGLE_AD,
+           WALK_IN, ARCHITECT, EXHIBITION, SOCIAL]
 
     ALL = [WEBSITE, CALL, WALK_IN, REFERRAL, ARCHITECT, EXHIBITION, SOCIAL]
 class PropertyType:

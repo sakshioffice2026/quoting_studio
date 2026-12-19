@@ -42,8 +42,8 @@ class JobStatus:
     ALL = [QUEUED, IN_PROGRESS, QC_HOLD, COMPLETED]
 
     LABELS = {
-        QUEUED:      'Queued',
-        IN_PROGRESS: 'In Progress',
+        QUEUED:      'Pending',
+        IN_PROGRESS: 'In Production',
         QC_HOLD:     'QC Hold',
         COMPLETED:   'Completed',
     }

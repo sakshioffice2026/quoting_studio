@@ -3,7 +3,7 @@ from flask_login import login_required, current_user
 
 from ..extensions import db
 from ..models import User
-from ..models.lead import LeadStatus, FollowUpStatus
+from ..models.lead import LeadStatus, FollowUpStatus, SourceChannel
 from ..services.domain import lead_service, interaction_service, preliminary_selection_service, survey_service
 leads_bp = Blueprint('leads', __name__)
 
@@ -12,13 +12,45 @@ leads_bp = Blueprint('leads', __name__)
 @login_required
 def index():
     status = request.args.get('status') or None
+    source = request.args.get('source') or None
     try:
         leads = lead_service.list_leads(current_user.tenant_id, status=status)
+        if source:
+            leads = [l for l in leads if l.source_channel == source]
     except Exception as exc:
         current_app.logger.exception('Leads index error: %s', exc)
         leads = []
-    return render_template('leads.html', leads=leads, status_filter=status, LeadStatus=LeadStatus)
+    return render_template('leads.html', leads=leads, status_filter=status,
+                           source_filter=source, LeadStatus=LeadStatus, SourceChannel=SourceChannel)
 
+
+@leads_bp.route('/leads/pipeline')
+@login_required
+def pipeline():
+    try:
+        leads = lead_service.list_leads(current_user.tenant_id)
+    except Exception as exc:
+        current_app.logger.exception('Leads pipeline error: %s', exc)
+        leads = []
+    bucket = {
+        LeadStatus.NEW:          LeadStatus.NEW,
+        LeadStatus.ASSIGNED:     LeadStatus.NEW,
+        LeadStatus.DUPLICATE:    LeadStatus.NEW,
+        LeadStatus.CONTACTED:    LeadStatus.CONTACTED,
+        LeadStatus.QUALIFIED:    LeadStatus.QUALIFIED,
+        LeadStatus.DISQUALIFIED: LeadStatus.DISQUALIFIED,
+        LeadStatus.INVALID:      LeadStatus.DISQUALIFIED,
+    }
+    order = [LeadStatus.NEW, LeadStatus.CONTACTED, LeadStatus.QUALIFIED, LeadStatus.DISQUALIFIED]
+    columns = [
+        {
+            'key':   s,
+            'label': LeadStatus.LABELS[s],
+            'leads': [l for l in leads if bucket.get(l.status, LeadStatus.NEW) == s],
+        }
+        for s in order
+    ]
+    return render_template('leads_pipeline.html', columns=columns, total=len(leads))
 
 TIMELINE_STAGES = [
     ('lead',          'Lead'),
@@ -195,7 +227,23 @@ def new():
                 project_city=request.form.get('project_city') or None,
                 product_interest=request.form.get('product_interest') or None,
                 property_type=request.form.get('property_type') or None,
+                project_address=(request.form.get('project_address') or '').strip() or None,
+                estimated_dimensions=(request.form.get('estimated_dimensions') or '').strip() or None,
+                budget_band=(request.form.get('budget_band') or '').strip() or None,
             )
+            if lead.duplicate_of_lead_id:
+                        note_text = (request.form.get('notes') or '').strip()
+            if note_text:
+                from ..repositories import interaction_repo
+                interaction_repo.create(
+                    tenant_id=current_user.tenant_id,
+                    lead_id=lead.id,
+                    created_by=current_user.id,
+                    interaction_type='note',
+                    notes=note_text,
+                )
+                db.session.commit()
+                flash('Duplicate alert: a lead with the same phone or email already exists.', 'error')
             flash(f'Lead captured ({lead.status_label}).', 'success')
             return redirect(url_for('leads.detail', lead_id=lead.id))
         except ValueError as exc:
@@ -289,6 +337,16 @@ def lost(lead_id):
         flash(str(exc), 'error')
     return redirect(url_for('leads.detail', lead_id=lead_id))
 
+
+@leads_bp.route('/leads/<int:lead_id>/contacted', methods=['POST'])
+@login_required
+def contacted(lead_id):
+    try:
+        lead_service.mark_contacted(current_user.tenant_id, lead_id)
+        flash('Lead marked as contacted.', 'success')
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+    return redirect(url_for('leads.detail', lead_id=lead_id))
 
 @leads_bp.route('/leads/<int:lead_id>/interactions', methods=['POST'])
 @login_required

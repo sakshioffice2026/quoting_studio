@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+{% from '_ui_macros.html' import pill, avatar %}
+{% block title %}Lead Pipeline — FenestraOne{% endblock %}
+{% block body %}
+<div class="dash-layout">
+  {% include '_nav_sidebar.html' %}
+
+  <div class="dash-content">
+
+    <div class="page-header">
+      <div>
+        <h1>Lead Pipeline</h1>
+        <div class="sub mono">{{ total }} lead{{ 's' if total != 1 }}</div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <a href="{{ url_for('leads.index') }}" class="btn btn-secondary">List view</a>
+        <a href="{{ url_for('leads.new') }}" class="btn btn-primary">+ New Lead</a>
+      </div>
+    </div>
+
+    <style>
+      .kanban { display:grid; grid-template-columns:repeat(4, minmax(240px, 1fr)); gap:14px; align-items:start; overflow-x:auto; }
+      .kanban-col { background:var(--surface, #f5f6f8); border-radius:8px; padding:10px; min-width:240px; }
+      .kanban-col-head { display:flex; justify-content:space-between; align-items:center; font-weight:600; color:var(--navy); margin-bottom:10px; padding:0 4px; }
+      .kanban-count { font-size:12px; color:var(--steel); }
+      .kanban-card { display:block; background:#fff; border:1px solid rgba(0,0,0,.08); border-radius:6px; padding:10px 12px; margin-bottom:8px; color:inherit; text-decoration:none; }
+      .kanban-card:hover { border-color:var(--copper); }
+      .kanban-card-title { font-weight:600; color:var(--navy); margin-bottom:2px; }
+      .kanban-card-sub { font-size:12px; color:var(--steel); }
+      .kanban-card-meta { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+      .kanban-empty { font-size:12px; color:var(--steel); padding:8px 4px; }
+    </style>
+
+    {% set _src_lbl = {'website': 'Website Form', 'call': 'Phone'} %}
+
+    <div class="kanban">
+      {% for col in columns %}
+      <div class="kanban-col">
+        <div class="kanban-col-head">
+          <span>{{ col.label }}</span>
+          <span class="kanban-count">{{ col.leads|length }}</span>
+        </div>
+        {% for lead in col.leads %}
+        <a href="{{ url_for('leads.detail', lead_id=lead.id) }}" class="kanban-card">
+          <div class="kanban-card-title">{{ lead.display_name }}</div>
+          <div class="kanban-card-sub">{{ lead.customer_name }}</div>
+          <div class="kanban-card-sub">{{ lead.phone or lead.email or '—' }}</div>
+          <div class="kanban-card-meta">
+            {{ pill(_src_lbl.get(lead.source_channel, lead.source_channel.replace('_', ' ')|title), 'neutral') }}
+            {% if lead.assignee %}{{ pill(lead.assignee.full_name, 'info') }}{% else %}{{ pill('Unassigned', 'neutral') }}{% endif %}
+          </div>
+        </a>
+        {% else %}
+        <div class="kanban-empty">No leads</div>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+
+  </div>
+</div>
+{% endblock %}

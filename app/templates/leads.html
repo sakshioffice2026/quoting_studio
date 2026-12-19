@@ -15,9 +15,10 @@
       <div>
         <h1>Leads</h1>
         <div class="sub mono">{{ leads|length }} lead{{ 's' if leads|length != 1 }}</div>
+        <div style="display:flex; gap:8px;">
+        <a href="{{ url_for('leads.pipeline') }}" class="btn btn-secondary">Pipeline view</a>
+        <a href="{{ url_for('leads.new') }}" class="btn btn-primary">+ New Lead</a>
       </div>
-      <a href="{{ url_for('leads.new') }}" class="btn btn-primary">+ New Lead</a>
-    </div>
 
     <style>
       .lead-filters { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:16px; }
@@ -31,12 +32,20 @@
     <div class="ui-card">
       <div class="lead-filters">
         <a href="{{ url_for('leads.index') }}" class="btn btn-sm {{ 'btn-primary' if not status_filter else 'btn-secondary' }}">All</a>
-        {% for code in LeadStatus.ALL %}
+                {% for code in [LeadStatus.NEW, LeadStatus.CONTACTED, LeadStatus.QUALIFIED, LeadStatus.DISQUALIFIED] %}
         <a href="{{ url_for('leads.index', status=code) }}"
            class="btn btn-sm {{ 'btn-primary' if status_filter == code else 'btn-secondary' }}">{{ LeadStatus.LABELS[code] }}</a>
         {% endfor %}
       </div>
-
+            {% set _src_lbl = {'website': 'Website Form', 'customer_portal': 'Customer Portal', 'call': 'Phone', 'referral': 'Referral', 'meta_ad': 'Meta Ad', 'google_ad': 'Google Ad', 'walk_in': 'Walk-in', 'architect': 'Architect / Dealer', 'exhibition': 'Exhibition', 'social': 'Social'} %}
+      <div class="lead-filters">
+        <span class="lead-sub" style="align-self:center;">Source</span>
+        <a href="{{ url_for('leads.index', status=status_filter) }}" class="btn btn-sm {{ 'btn-primary' if not source_filter else 'btn-secondary' }}">All</a>
+        {% for code in SourceChannel.ALL %}
+        <a href="{{ url_for('leads.index', status=status_filter, source=code) }}"
+           class="btn btn-sm {{ 'btn-primary' if source_filter == code else 'btn-secondary' }}">{{ _src_lbl[code] }}</a>
+        {% endfor %}
+      </div>
       {% if leads %}
       <div style="overflow-x:auto;">
       <table class="data-table">
@@ -64,7 +73,7 @@
               <div class="lead-cell">{{ avatar(_initials, 'sm') }}<span>{{ lead.customer_name }}</span></div>
             </td>
             <td class="muted" style="font-size:12px;">{{ lead.phone or lead.email or '—' }}</td>
-            <td>{{ pill(lead.source_channel.replace('_', ' ')|title, 'neutral') }}</td>
+                       <td>{{ pill(({'website': 'Website Form', 'call': 'Phone'}).get(lead.source_channel, lead.source_channel.replace('_', ' ')|title), 'neutral') }}</td>
             <td>{{ pill(lead.status_label, lead_tone.get(lead.status, 'neutral')) }}</td>
             <td>
               {% if lead.follow_up_status_label %}

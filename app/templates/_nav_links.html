@@ -43,8 +43,7 @@
   <div class="nav-group-body">{{ caller() }}</div>
 </details>
 {%- endmacro %}
-
-{% set a_leads    = _bp in ('leads', 'presel') and _ep not in ('leads.timeline_index', 'leads.flow') %}
+{% set a_leads    = _bp in ('leads', 'presel') and _ep not in ('leads.timeline_index', 'leads.flow', 'leads.pipeline') %}
 {% set a_timeline = _ep in ('leads.timeline_index', 'leads.flow') %}
 {% set a_cust     = _bp == 'customers' %}
 {% set a_quote    = _bp in ('quotation', 'quotation_flow') %}
@@ -71,6 +70,7 @@
 {% call group('Sales', 'sales', a_leads or a_cust or a_quote) %}
   {% if u.can('leads') %}
   {{ item('leads.index', 'Leads', 'target', a_leads, true) }}
+    {{ item('leads.pipeline', 'Lead Pipeline', 'dot', _ep == 'leads.pipeline', true) }}
   {% endif %}
   {% if u.can('customers') %}
   {{ item('customers.index', 'Customers', 'user', a_cust, true) }}
@@ -88,11 +88,14 @@
 {% if u.is_admin or u.can('quotations') %}
 {{ item('order.index', 'Orders', 'briefcase', a_order) }}
 {{ item('manufacturing.index', 'Manufacturing', 'package', a_mfg) }}
+{{ item('reports.index', 'Reports', 'chart', _bp == 'reports') }}
 {% endif %}
 {% if u.can('installations') %}
 {{ item('installation.index', 'Installations', 'wrench', a_install) }}
 {% endif %}
-
+{% if u.is_admin or u.can('quotations') %}
+{{ item('amc.tickets', 'Service Tickets', 'message', _bp == 'amc') }}
+{% endif %}
 {% if u.can('calendar') %}
 {{ item('calendar.index', 'Calendar', 'calendar', _bp == 'calendar') }}
 {% endif %}

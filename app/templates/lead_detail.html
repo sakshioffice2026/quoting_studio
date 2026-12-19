@@ -87,7 +87,7 @@
           </span>
           <div>
             <div class="info-grid-label">Source</div>
-            <div class="info-grid-value">{{ pill(lead.source_channel.replace('_',' ')|title, 'neutral') }}</div>
+            <div class="info-grid-value">{{ pill(({'website': 'Website Form', 'call': 'Phone'}).get(lead.source_channel, lead.source_channel.replace('_', ' ')|title), 'neutral') }}</div>
           </div>
         </div>
 
@@ -107,7 +107,7 @@
           </span>
           <div>
             <div class="info-grid-label">Product interest</div>
-            <div class="info-grid-value {{ '' if lead.product_interest else 'muted-value' }}">{{ (lead.product_interest or '—')|title }}</div>
+                       <div class="info-grid-value {{ '' if lead.product_interest else 'muted-value' }}">{{ ({'doors': 'Door', 'windows': 'Window'}).get(lead.product_interest) or (lead.product_interest or '—')|title }}</div>
           </div>
         </div>
 
@@ -136,6 +136,12 @@
         </form>
         {% endif %}
 
+        {% if lead.status in ['LEAD-NEW', 'LEAD-ASSIGNED'] and lead.follow_up_status not in ['FUP-QUALIFIED', 'FUP-LOST'] %}
+        <form method="POST" action="{{ url_for('leads.contacted', lead_id=lead.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-secondary btn-sm">Mark Contacted</button>
+        </form>
+        {% endif %}
         {% if lead.follow_up_status not in ['FUP-QUALIFIED', 'FUP-LOST'] and lead.status not in ['LEAD-DUPLICATE', 'LEAD-INVALID'] %}
         <form method="POST" action="{{ url_for('leads.qualify', lead_id=lead.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -405,6 +411,7 @@
             <option value="whatsapp">WhatsApp</option>
             <option value="email">Email</option>
             <option value="visit">Visit</option>
+            <option value="note">Note</option><option value="visit">Visit</option>
           </select>
         </div>
 

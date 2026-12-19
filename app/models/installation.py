@@ -14,7 +14,7 @@ class InstallationStatus:
     LABELS = {
         SCHEDULED:   'Scheduled',
         IN_PROGRESS: 'In Progress',
-        SNAG:        'Snag',
+        SNAG:        'Issue Reported',
         COMPLETED:   'Completed',
     }
 

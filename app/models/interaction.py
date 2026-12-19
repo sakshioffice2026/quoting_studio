@@ -7,8 +7,9 @@ class InteractionType:
     WHATSAPP = 'whatsapp'
     EMAIL    = 'email'
     VISIT    = 'visit'
+    NOTE     = 'note'
 
-    ALL = [CALL, WHATSAPP, EMAIL, VISIT]
+    ALL = [CALL, WHATSAPP, EMAIL, VISIT, NOTE]
 
 
 class InteractionOutcome:

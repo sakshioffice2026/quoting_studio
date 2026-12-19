@@ -11,7 +11,7 @@ class OrderStatus:
     ALL = [PENDING_SIGNATURE, CONFIRMED, CANCELLED]
 
     LABELS = {
-        PENDING_SIGNATURE: 'Pending Signature',
+        PENDING_SIGNATURE: 'Pending',
         CONFIRMED:         'Confirmed',
         CANCELLED:         'Cancelled',
     }

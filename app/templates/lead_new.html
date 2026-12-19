@@ -67,13 +67,16 @@
         <label class="form-label" for="source_channel">Source channel</label>
         <select class="form-control" id="source_channel" name="source_channel"
                 data-rules="required" data-label="Source channel" required>
-          <option value="website"    {{ 'selected' if _src == 'website' }}>Website</option>
-          <option value="call"       {{ 'selected' if _src == 'call' }}>Call</option>
-          <option value="walk_in"    {{ 'selected' if _src == 'walk_in' }}>Walk-in</option>
-          <option value="referral"   {{ 'selected' if _src == 'referral' }}>Referral</option>
-          <option value="architect"  {{ 'selected' if _src == 'architect' }}>Architect / Dealer</option>
-          <option value="exhibition" {{ 'selected' if _src == 'exhibition' }}>Exhibition</option>
-          <option value="social"     {{ 'selected' if _src == 'social' }}>Social</option>
+                    <option value="website"         {{ 'selected' if _src == 'website' }}>Website Form</option>
+          <option value="customer_portal" {{ 'selected' if _src == 'customer_portal' }}>Customer Portal</option>
+          <option value="call"            {{ 'selected' if _src == 'call' }}>Phone</option>
+          <option value="referral"        {{ 'selected' if _src == 'referral' }}>Referral</option>
+          <option value="meta_ad"         {{ 'selected' if _src == 'meta_ad' }}>Meta Ad</option>
+          <option value="google_ad"       {{ 'selected' if _src == 'google_ad' }}>Google Ad</option>
+          <option value="walk_in"         {{ 'selected' if _src == 'walk_in' }}>Walk-in</option>
+          <option value="architect"       {{ 'selected' if _src == 'architect' }}>Architect / Dealer</option>
+          <option value="exhibition"      {{ 'selected' if _src == 'exhibition' }}>Exhibition</option>
+          <option value="social"          {{ 'selected' if _src == 'social' }}>Social</option>
         </select>
       </div>
 
@@ -88,12 +91,44 @@
         <label class="form-label" for="product_interest">Product interest</label>
         <select class="form-control" id="product_interest" name="product_interest">
           <option value="">—</option>
-          <option value="doors"   {{ 'selected' if _int == 'doors' }}>Doors</option>
-          <option value="windows" {{ 'selected' if _int == 'windows' }}>Windows</option>
+          <option value="doors"   {{ 'selected' if _int == 'doors' }}>Door</option>
+          <option value="windows" {{ 'selected' if _int == 'windows' }}>Window</option>
+          <option value="roof"    {{ 'selected' if _int == 'roof' }}>Roof</option>
+          <option value="garage"  {{ 'selected' if _int == 'garage' }}>Garage</option>
+          <option value="grill"   {{ 'selected' if _int == 'grill' }}>Grill</option>
           <option value="both"    {{ 'selected' if _int == 'both' }}>Both</option>
         </select>
       </div>
 
+      <div class="form-group">
+        <label class="form-label" for="project_address">Property address</label>
+        <input class="form-control" type="text" id="project_address" name="project_address"
+               value="{{ request.form.get('project_address', '') }}"
+               data-rules="required|maxlen:500" data-label="Property address"
+               maxlength="500" autocomplete="off" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="estimated_dimensions">Estimated dimensions</label>
+        <input class="form-control" type="text" id="estimated_dimensions" name="estimated_dimensions"
+               value="{{ request.form.get('estimated_dimensions', '') }}"
+               data-rules="maxlen:200" data-label="Estimated dimensions"
+               placeholder="e.g. 1200 × 2100 mm" maxlength="200">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="budget_band">Budget range (internal only)</label>
+        <input class="form-control" type="text" id="budget_band" name="budget_band"
+               value="{{ request.form.get('budget_band', '') }}"
+               data-rules="maxlen:60" data-label="Budget range"
+               maxlength="60">
+      </div>
+      
+      <div class="form-group">
+        <label class="form-label" for="notes">Notes</label>
+        <textarea class="form-control" id="notes" name="notes" rows="3"
+                  data-rules="maxlen:2000" data-label="Notes" maxlength="2000">{{ request.form.get('notes', '') }}</textarea>
+      </div>
       <div style="margin-top:16px;">
         <button type="submit" class="btn btn-primary" data-loading="Saving…">Capture Lead</button>
         <a href="{{ url_for('leads.index') }}" class="btn btn-secondary">Cancel</a>

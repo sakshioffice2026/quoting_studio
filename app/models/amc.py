@@ -47,17 +47,19 @@ class TicketStatus:
     OPEN        = 'TICKET-OPEN'
     IN_PROGRESS = 'TICKET-IN_PROGRESS'
     RESOLVED    = 'TICKET-RESOLVED'
+    CLOSED      = 'TICKET-CLOSED'
 
-    ALL = [OPEN, IN_PROGRESS, RESOLVED]
+    ALL = [OPEN, IN_PROGRESS, RESOLVED, CLOSED]
 
     LABELS = {
         OPEN:        'Open',
         IN_PROGRESS: 'In Progress',
         RESOLVED:    'Resolved',
+        CLOSED:      'Closed',
     }
 
     ACTIVE   = {OPEN, IN_PROGRESS}
-    TERMINAL = {RESOLVED}
+    TERMINAL = {RESOLVED, CLOSED}
 
 
 class ServiceType:

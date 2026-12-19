@@ -323,3 +323,17 @@ def ticket_resolve(ticket_id):
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('amc.ticket_detail', ticket_id=ticket_id))
+
+
+@amc_bp.route('/amc/tickets/<int:ticket_id>/close', methods=['POST'])
+@login_required
+def ticket_close(ticket_id):
+    try:
+        ticket = amc_service.close_ticket(
+            tenant_id = current_user.tenant_id,
+            ticket_id = ticket_id,
+        )
+        flash(f'Ticket {ticket.ticket_number} closed.', 'success')
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+    return redirect(url_for('amc.ticket_detail', ticket_id=ticket_id))
