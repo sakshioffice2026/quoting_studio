@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ticket {{ ticket.ticket_number }} — FenestraOne</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/quoting-studio.css') }}">
+  <style>
+    .portal-wrap { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
+    .portal-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+    .portal-top h1 { font-size: 20px; margin: 0; }
+    .portal-top .sub { font-size: 13px; color: #566; margin-top: 2px; }
+    .portal-card { background: #fff; border: 1px solid #DDE3EA; border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; }
+    .portal-card h2 { font-size: 14px; margin: 0 0 10px; }
+    .portal-badge { font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+    .portal-badge-open { background: #FFF3DC; color: #9A6200; }
+    .portal-badge-progress { background: #E6F0FB; color: #1F5FA8; }
+    .portal-badge-done { background: #E8F5EE; color: #1E7B4B; }
+    .kv { display: grid; grid-template-columns: 160px 1fr; gap: 8px 16px; font-size: 13px; margin: 0; }
+    .kv dt { color: #566; }
+    .kv dd { margin: 0; }
+    .tl { list-style: none; margin: 0; padding: 0; display: flex; gap: 0; }
+    .tl li { flex: 1 1 0; text-align: center; position: relative; }
+    .tl li::before { content: ""; position: absolute; top: 13px; left: -50%; width: 100%; height: 3px; background: #D5DAE0; z-index: 0; }
+    .tl li:first-child::before { display: none; }
+    .tl li.done::before, .tl li.current::before { background: #2E9E63; }
+    .tl-dot { position: relative; z-index: 1; width: 28px; height: 28px; border-radius: 50%; margin: 0 auto 8px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: #fff; background: #B8C0CA; }
+    .tl li.done .tl-dot { background: #2E9E63; }
+    .tl li.current .tl-dot { background: #F0A020; box-shadow: 0 0 0 4px #FFF3DC; }
+    .tl-label { font-size: 12px; color: #566; }
+    .tl li.done .tl-label { color: #1E7B4B; font-weight: 600; }
+    .tl li.current .tl-label { color: #9A6200; font-weight: 700; }
+    .pre { white-space: pre-wrap; font-size: 13px; margin: 0; }
+  </style>
+</head>
+<body>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="flash-stack">
+      {% for cat, msg in messages %}
+        <div class="flash flash-{{ cat }}">{{ msg }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+
+{% set order_of = {'TICKET-OPEN': 0, 'TICKET-IN_PROGRESS': 1, 'TICKET-RESOLVED': 2, 'TICKET-CLOSED': 3} %}
+{% set cur = order_of.get(ticket.status, 0) %}
+
+<div class="portal-wrap">
+
+  <div class="portal-top">
+    <div>
+      <h1>{{ ticket.ticket_number }}</h1>
+      <div class="sub">{{ ticket.title }}</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <a class="btn" href="{{ url_for('customer_auth.tickets') }}">Back to tickets</a>
+      <a class="btn" href="{{ url_for('customer_auth.home') }}">Home</a>
+    </div>
+  </div>
+
+  <div class="portal-card">
+    <h2>Status</h2>
+    <ol class="tl">
+      {% for label in ['Open', 'In Progress', 'Resolved', 'Closed'] %}
+        {% set st = 'done' if (loop.index0 < cur or cur == 3) else ('current' if loop.index0 == cur else 'todo') %}
+        <li class="{{ st }}">
+          <div class="tl-dot">{% if st == 'done' %}&#10003;{% else %}{{ loop.index }}{% endif %}</div>
+          <div class="tl-label">{{ label }}</div>
+        </li>
+      {% endfor %}
+    </ol>
+  </div>
+
+  <div class="portal-card">
+    <h2>Details</h2>
+    <dl class="kv">
+      <dt>Status</dt>
+      <dd>
+        <span class="portal-badge {% if ticket.status == 'TICKET-OPEN' %}portal-badge-open{% elif ticket.status == 'TICKET-IN_PROGRESS' %}portal-badge-progress{% else %}portal-badge-done{% endif %}">{{ ticket.status_label }}</span>
+      </dd>
+      <dt>Job</dt>
+      <dd>{{ ticket.order.order_number if ticket.order and ticket.order.order_number else ('#' ~ ticket.order_id) }}</dd>
+      <dt>Raised on</dt>
+      <dd>{{ ticket.opened_at.strftime('%d %b %Y, %H:%M') if ticket.opened_at else '' }}</dd>
+      <dt>Raised by</dt>
+      <dd>{{ ticket.reported_by or '—' }}</dd>
+      <dt>Scheduled visit</dt>
+      <dd>{{ ticket.scheduled_date.strftime('%d %b %Y') if ticket.scheduled_date else 'Not scheduled yet' }}</dd>
+      <dt>Technician</dt>
+      <dd>{{ ticket.technician_name or 'Not assigned yet' }}</dd>
+      {% if ticket.resolved_at %}
+      <dt>Resolved on</dt>
+      <dd>{{ ticket.resolved_at.strftime('%d %b %Y, %H:%M') }}</dd>
+      {% endif %}
+    </dl>
+  </div>
+
+  <div class="portal-card">
+    <h2>Your description</h2>
+    <p class="pre">{{ ticket.description or '—' }}</p>
+  </div>
+
+  {% if ticket.resolution_notes %}
+  <div class="portal-card">
+    <h2>Resolution notes</h2>
+    <p class="pre">{{ ticket.resolution_notes }}</p>
+  </div>
+  {% endif %}
+
+</div>
+
+</body>
+</html>

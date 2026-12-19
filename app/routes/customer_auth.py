@@ -332,3 +332,17 @@ def ticket_new():
 
     return render_template('portal/ticket_new.html', orders=orders,
                            issue_types=_TICKET_ISSUE_TYPES, form=request.form)
+
+
+
+@customer_auth_bp.route('/tickets/<int:ticket_id>')
+@login_required
+def ticket_detail(ticket_id):
+    if current_user.role != UserRole.CUSTOMER:
+        return redirect(url_for('home.index'))
+
+    ticket = next((t for t in _customer_tickets() if t.id == ticket_id), None)
+    if not ticket:
+        flash('Ticket not found.', 'error')
+        return redirect(url_for('customer_auth.tickets'))
+    return render_template('portal/ticket_detail.html', ticket=ticket)

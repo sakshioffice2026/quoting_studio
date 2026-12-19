@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Support Tickets — FenestraOne</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/quoting-studio.css') }}">
+  <style>
+    .portal-wrap { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+    .portal-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+    .portal-top h1 { font-size: 20px; margin: 0; }
+    .portal-top .sub { font-size: 13px; color: #566; margin-top: 2px; }
+    .portal-nav { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .tk { background: #fff; border: 1px solid #DDE3EA; border-radius: 10px; padding: 16px 20px; margin-bottom: 14px; }
+    .tk-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+    .tk-title { font-size: 15px; font-weight: 600; }
+    .tk-meta { font-size: 12px; color: #566; margin-top: 2px; }
+    .tk-badge { font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: #E8EEF5; color: #1F3A5F; }
+    .tk-badge.st-open { background: #FFF3DC; color: #9A6200; }
+    .tk-badge.st-progress { background: #E3F0FB; color: #1B5E9B; }
+    .tk-badge.st-done { background: #E8F5EE; color: #1E7B4B; }
+    .tk-body { font-size: 13px; color: #333; white-space: pre-wrap; margin: 6px 0; }
+    .tk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 16px; font-size: 12px; color: #566; margin-top: 10px; }
+    .tk-grid b { color: #333; font-weight: 600; display: block; }
+    .tk-resolution { margin-top: 10px; padding: 10px 12px; background: #F3F8F5; border-left: 3px solid #2E9E63; border-radius: 4px; font-size: 13px; white-space: pre-wrap; }
+    .portal-empty { background: #fff; border: 1px dashed #C5CCD6; border-radius: 10px; padding: 32px 20px; text-align: center; color: #566; font-size: 14px; }
+  </style>
+</head>
+<body>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="flash-stack">
+      {% for cat, msg in messages %}
+        <div class="flash flash-{{ cat }}">{{ msg }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+
+<div class="portal-wrap">
+
+  <div class="portal-top">
+    <div>
+      <h1>Support Tickets</h1>
+      <div class="sub">{{ current_user.full_name }} · {{ current_user.email }}</div>
+    </div>
+    <div class="portal-nav">
+      <a class="btn" href="{{ url_for('customer_auth.home') }}">Dashboard</a>
+      <a class="btn" href="{{ url_for('customer_auth.quotes') }}">My Quotes</a>
+      <a class="btn btn-primary" href="{{ url_for('customer_auth.ticket_new') }}">New Ticket</a>
+      <form method="POST" action="{{ url_for('customer_auth.logout') }}" style="margin:0;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn">Log out</button>
+      </form>
+    </div>
+  </div>
+
+  {% if tickets %}
+    {% for t in tickets %}
+      <div class="tk">
+        <div class="tk-head">
+          <div>
+            <div class="tk-title">{{ t.title }}</div>
+            <div class="tk-meta">
+              {{ t.ticket_number }}
+              {% if t.order %}
+                · {% if t.order.job_id %}{{ t.order.job_id }}{% else %}{{ t.order.order_number }}{% endif %}
+              {% endif %}
+              · Opened {{ t.opened_at.strftime('%d %b %Y') if t.opened_at else '' }}
+            </div>
+          </div>
+          {% if t.status == 'TICKET-OPEN' %}
+            <span class="tk-badge st-open">{{ t.status_label }}</span>
+          {% elif t.status == 'TICKET-IN_PROGRESS' %}
+            <span class="tk-badge st-progress">{{ t.status_label }}</span>
+          {% else %}
+            <span class="tk-badge st-done">{{ t.status_label }}</span>
+          {% endif %}
+        </div>
+
+        {% if t.description %}
+          <div class="tk-body">{{ t.description }}</div>
+        {% endif %}
+
+        <div class="tk-grid">
+          <div><b>Coverage</b>{{ t.coverage }}</div>
+          <div><b>Technician</b>{{ t.technician_name or 'Not assigned yet' }}</div>
+          <div><b>Scheduled visit</b>{{ t.scheduled_date.strftime('%d %b %Y') if t.scheduled_date else 'To be scheduled' }}</div>
+          {% if t.resolved_at %}
+            <div><b>Resolved</b>{{ t.resolved_at.strftime('%d %b %Y') }}</div>
+          {% endif %}
+        </div>
+
+        {% if t.resolution_notes %}
+          <div class="tk-resolution"><b>Resolution:</b> {{ t.resolution_notes }}</div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  {% else %}
+    <div class="portal-empty">
+      You have no support tickets.
+      <div style="margin-top:12px;">
+        <a class="btn btn-primary" href="{{ url_for('customer_auth.ticket_new') }}">Raise a ticket</a>
+      </div>
+    </div>
+  {% endif %}
+
+</div>
+
+</body>
+</html>

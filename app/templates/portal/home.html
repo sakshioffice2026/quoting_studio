@@ -58,6 +58,7 @@
     </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
       <a class="btn" href="{{ url_for('customer_auth.quotes') }}">My Quotes</a>
+      <a class="btn" href="{{ url_for('customer_auth.tickets') }}">Support Tickets</a>
       <form method="POST" action="{{ url_for('customer_auth.logout') }}" style="margin:0;">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="btn btn-primary">Log out</button>

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>New Ticket — FenestraOne</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/quoting-studio.css') }}">
+  <style>
+    .portal-wrap { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
+    .portal-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+    .portal-top h1 { font-size: 20px; margin: 0; }
+    .portal-top .sub { font-size: 13px; color: #566; margin-top: 2px; }
+    .portal-nav { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .tk-card { background: #fff; border: 1px solid #DDE3EA; border-radius: 10px; padding: 20px; }
+    .tk-field { margin-bottom: 14px; }
+    .tk-field label { display: block; font-size: 12px; font-weight: 600; color: #345; margin-bottom: 4px; }
+    .tk-field select, .tk-field input[type=text], .tk-field textarea { width: 100%; padding: 9px 10px; border: 1px solid #C5CCD6; border-radius: 6px; font: inherit; font-size: 14px; background: #fff; box-sizing: border-box; }
+    .tk-field textarea { min-height: 120px; resize: vertical; }
+    .tk-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .portal-empty { background: #fff; border: 1px dashed #C5CCD6; border-radius: 10px; padding: 28px 20px; text-align: center; color: #566; font-size: 14px; }
+  </style>
+</head>
+<body>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="flash-stack">
+      {% for cat, msg in messages %}
+        <div class="flash flash-{{ cat }}">{{ msg }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+
+<div class="portal-wrap">
+
+  <div class="portal-top">
+    <div>
+      <h1>New Support Ticket</h1>
+      <div class="sub">{{ current_user.full_name }} · {{ current_user.email }}</div>
+    </div>
+    <div class="portal-nav">
+      <a class="btn" href="{{ url_for('customer_auth.home') }}">Dashboard</a>
+      <a class="btn" href="{{ url_for('customer_auth.tickets') }}">My Tickets</a>
+    </div>
+  </div>
+
+  {% if orders %}
+    <form method="POST" action="{{ url_for('customer_auth.ticket_new') }}" class="tk-card">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="tk-field">
+        <label for="order_id">Job</label>
+        <select id="order_id" name="order_id" required>
+          <option value="">Select a job</option>
+          {% for o in orders %}
+            <option value="{{ o.id }}" {% if form.get('order_id') == o.id|string %}selected{% endif %}>
+              {% if o.job_id %}{{ o.job_id }} · {% endif %}{{ o.order_number }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="tk-field">
+        <label for="issue_type">Issue type</label>
+        <select id="issue_type" name="issue_type" required>
+          <option value="">Select an issue type</option>
+          {% for t in issue_types %}
+            <option value="{{ t }}" {% if form.get('issue_type') == t %}selected{% endif %}>{{ t }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="tk-field">
+        <label for="title">Short title (optional)</label>
+        <input type="text" id="title" name="title" maxlength="150" value="{{ form.get('title', '') }}">
+      </div>
+
+      <div class="tk-field">
+        <label for="description">Describe the problem</label>
+        <textarea id="description" name="description" required>{{ form.get('description', '') }}</textarea>
+      </div>
+
+      <div class="tk-actions">
+        <button type="submit" class="btn btn-primary">Submit ticket</button>
+        <a class="btn" href="{{ url_for('customer_auth.tickets') }}">Cancel</a>
+      </div>
+    </form>
+  {% else %}
+    <div class="portal-empty">
+      Support tickets can be raised once your installation is complete and your warranty is registered.
+    </div>
+  {% endif %}
+
+</div>
+
+</body>
+</html>
