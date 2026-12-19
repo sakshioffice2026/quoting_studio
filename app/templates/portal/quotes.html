@@ -55,6 +55,9 @@
     </div>
     <div class="portal-nav">
       <a class="btn" href="{{ url_for('customer_auth.home') }}">Dashboard</a>
+      <a class="btn" href="{{ url_for('customer_auth.invoices') }}">Invoices</a>
+     <a class="btn" href="{{ url_for('customer_auth.tickets') }}">Support Tickets</a>
+      <a class="btn" href="{{ url_for('customer_auth.account') }}">My Account</a>
       <form method="POST" action="{{ url_for('customer_auth.logout') }}" style="margin:0;">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="btn btn-primary">Log out</button>
@@ -136,6 +139,9 @@
           <div class="pq-note">Payment terms: {{ q.payment_terms_template }}</div>
         {% endif %}
 
+        <div class="pq-note">
+          <a class="btn" href="{{ url_for('customer_auth.quote_pdf', quotation_id=q.id) }}">Download PDF</a>
+        </div>
         {% if open_for_decision %}
           <div class="pq-actions">
             <form method="POST" action="{{ url_for('customer_auth.quote_approve', quotation_id=q.id) }}"

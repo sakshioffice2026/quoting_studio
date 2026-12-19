@@ -461,6 +461,28 @@ def open_ticket(
     )
     db.session.add(ticket)
     db.session.commit()
+
+    try:
+        from flask import current_app
+        from ...models.tenant import Tenant
+        from ...models.user import User, UserRole
+        from .email_service import send_email
+
+        tenant = db.session.get(Tenant, tenant_id)
+        body = (f'<p>Ticket <b>{ticket.ticket_number}</b> has been raised.</p>'
+                f'<p>{ticket.title}</p>')
+        if tenant and tenant.contact_email:
+            send_email(tenant, tenant.contact_email,
+                       f'New service ticket {ticket.ticket_number}', body)
+        raiser = db.session.get(User, created_by) if created_by else None
+        if tenant and raiser and raiser.role == UserRole.CUSTOMER and raiser.email:
+            send_email(tenant, raiser.email,
+                       f'We received your ticket {ticket.ticket_number}', body)
+    except Exception as exc:
+        from flask import current_app
+        current_app.logger.warning('Ticket notification failed for %s: %s',
+                                   ticket.ticket_number, exc)
+
     return ticket
 
 
@@ -481,6 +503,7 @@ def schedule_ticket(
         ticket.technician_name = technician_name
     ticket.updated_at = datetime.utcnow()
     db.session.commit()
+    _notify_ticket_customer(ticket, f'Ticket {ticket.ticket_number} visit scheduled')
     return ticket
 
 
@@ -500,6 +523,7 @@ def start_ticket(
         ticket.technician_name = technician_name
     ticket.updated_at = now
     db.session.commit()
+    _notify_ticket_customer(ticket, f'Ticket {ticket.ticket_number} is in progress')
     return ticket
 
 
@@ -524,6 +548,7 @@ def resolve_ticket(
     ticket.resolved_at      = now
     ticket.updated_at       = now
     db.session.commit()
+    _notify_ticket_customer(ticket, f'Ticket {ticket.ticket_number} resolved')
     return ticket
 
 
@@ -536,7 +561,41 @@ def close_ticket(tenant_id: int, ticket_id: int) -> ServiceTicket:
     ticket.status     = TicketStatus.CLOSED
     ticket.updated_at = now
     db.session.commit()
+    _notify_ticket_customer(ticket, f'Ticket {ticket.ticket_number} closed')
     return ticket
+
+
+def set_ticket_priority(tenant_id: int, ticket_id: int, priority: str) -> ServiceTicket:
+    from ...models.amc import TicketPriority
+
+    ticket = _ticket_or_raise(tenant_id, ticket_id)
+    if priority not in TicketPriority.ALL:
+        raise ValueError(f'Invalid priority: {priority}')
+
+    ticket.priority   = priority
+    ticket.updated_at = datetime.utcnow()
+    db.session.commit()
+    return ticket
+
+
+def _notify_ticket_customer(ticket: ServiceTicket, subject: str) -> None:
+    try:
+        from flask import current_app
+        from ...models.tenant import Tenant
+        from ...models.user import User, UserRole
+        from .email_service import send_email
+
+        tenant = db.session.get(Tenant, ticket.tenant_id)
+        raiser = db.session.get(User, ticket.created_by) if ticket.created_by else None
+        if not (tenant and raiser and raiser.role == UserRole.CUSTOMER and raiser.email):
+            return
+        body = (f'<p>Ticket <b>{ticket.ticket_number}</b>: {ticket.title}</p>'
+                f'<p>Status: <b>{ticket.status_label}</b></p>')
+        send_email(tenant, raiser.email, subject, body)
+    except Exception as exc:
+        from flask import current_app
+        current_app.logger.warning('Ticket status notification failed for %s: %s',
+                                   ticket.ticket_number, exc)
 
 # ------------------------------------------------------------------ #
 #  Summaries

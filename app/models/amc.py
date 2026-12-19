@@ -77,6 +77,14 @@ class Coverage:
     ALL = [WARRANTY, AMC, CHARGEABLE]
 
 
+class TicketPriority:
+    LOW    = 'Low'
+    MEDIUM = 'Medium'
+    HIGH   = 'High'
+    URGENT = 'Urgent'
+
+    ALL = [LOW, MEDIUM, HIGH, URGENT]
+
 def _add_months(start: date, months: int) -> date:
     """start + N calendar months (day clamped to month length)."""
     month_index = start.month - 1 + months
@@ -296,7 +304,7 @@ class ServiceTicket(db.Model):
     service_type         = db.Column(db.String(20), default=ServiceType.COMPLAINT, nullable=False, index=True)
     status               = db.Column(db.String(40), default=TicketStatus.OPEN, nullable=False, index=True)
     coverage             = db.Column(db.String(20), default=Coverage.CHARGEABLE, nullable=False)
-
+    priority             = db.Column(db.String(20), default='Medium', server_default='Medium', nullable=False, index=True)
     title                = db.Column(db.String(200), nullable=False)
     description          = db.Column(db.Text, nullable=True)
     reported_by          = db.Column(db.String(200), nullable=True)
@@ -345,6 +353,7 @@ class ServiceTicket(db.Model):
             'status':           self.status,
             'status_label':     self.status_label,
             'coverage':         self.coverage,
+            'priority':         self.priority,
             'title':            self.title,
             'description':      self.description,
             'reported_by':      self.reported_by,

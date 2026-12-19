@@ -317,7 +317,7 @@ def ticket_new():
             flash('Please describe the problem.', 'error')
         else:
             try:
-                amc_service.open_ticket(
+                                ticket = amc_service.open_ticket(
                     order.tenant_id, order.id, current_user.id,
                     ServiceType.COMPLAINT,
                     f'[{issue_type}] {(title or description)[:150]}',
@@ -327,14 +327,42 @@ def ticket_new():
             except (ValueError, LookupError) as exc:
                 flash(str(exc), 'error')
             else:
+                import os
+                from werkzeug.utils import secure_filename
+                allowed = {'.jpg', '.jpeg', '.png', '.webp', '.pdf'}
+                folder = os.path.join(current_app.config['UPLOAD_FOLDER'],
+                                      'ticket_files', str(ticket.id))
+                for f in request.files.getlist('attachments')[:5]:
+                    name = secure_filename(f.filename or '')
+                    if not name or os.path.splitext(name)[1].lower() not in allowed:
+                        continue
+                    os.makedirs(folder, exist_ok=True)
+                    f.save(os.path.join(folder, name))
                 flash('Your ticket has been submitted.', 'success')
                 return redirect(url_for('customer_auth.tickets'))
+               
 
     return render_template('portal/ticket_new.html', orders=orders,
                            issue_types=_TICKET_ISSUE_TYPES, form=request.form)
 
 
 
+
+@customer_auth_bp.route('/tickets/<int:ticket_id>/files/<path:filename>')
+@login_required
+def ticket_file(ticket_id, filename):
+    if current_user.role != UserRole.CUSTOMER:
+        return redirect(url_for('home.index'))
+    import os
+    from flask import send_from_directory
+    from werkzeug.utils import secure_filename
+
+    ticket = next((t for t in _customer_tickets() if t.id == ticket_id), None)
+    if not ticket or secure_filename(filename) != filename:
+        flash('File not found.', 'error')
+        return redirect(url_for('customer_auth.tickets'))
+    folder = os.path.join(current_app.config['UPLOAD_FOLDER'], 'ticket_files', str(ticket.id))
+    return send_from_directory(folder, filename)
 @customer_auth_bp.route('/tickets/<int:ticket_id>')
 @login_required
 def ticket_detail(ticket_id):
@@ -345,4 +373,102 @@ def ticket_detail(ticket_id):
     if not ticket:
         flash('Ticket not found.', 'error')
         return redirect(url_for('customer_auth.tickets'))
-    return render_template('portal/ticket_detail.html', ticket=ticket)
+    import os
+    folder = os.path.join(current_app.config['UPLOAD_FOLDER'], 'ticket_files', str(ticket.id))
+    files = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+    return render_template('portal/ticket_detail.html', ticket=ticket, files=files) 
+
+
+@customer_auth_bp.route('/quotes/<int:quotation_id>/pdf')
+@login_required
+def quote_pdf(quotation_id):
+    if current_user.role != UserRole.CUSTOMER:
+        return redirect(url_for('home.index'))
+    import io
+    from flask import send_file
+    from ..services.domain.pdf_quotation import generate_quotation_pdf
+
+    q = _own_quotation(quotation_id)
+    if not q:
+        flash('Quotation not found.', 'error')
+        return redirect(url_for('customer_auth.quotes'))
+    try:
+        pdf_bytes = generate_quotation_pdf(
+            quotation=q,
+            project=q.project,
+            tenant=current_user.tenant,
+        )
+    except Exception as exc:
+        current_app.logger.exception('Portal quote PDF failed for %s: %s', q.id, exc)
+        flash('Could not generate the PDF. Please try again.', 'error')
+        return redirect(url_for('customer_auth.quotes'))
+    return send_file(
+        io.BytesIO(pdf_bytes),
+        mimetype='application/pdf',
+        as_attachment=True,
+        download_name=f'{q.quotation_number}.pdf',
+    )
+
+
+@customer_auth_bp.route('/account')
+@login_required
+def account():
+    if current_user.role != UserRole.CUSTOMER:
+        return redirect(url_for('home.index'))
+    from ..extensions import db
+    from ..models import Lead
+    from ..models.customer import Customer
+
+    email = (current_user.email or '').strip().lower()
+    leads = (Lead.query
+             .outerjoin(Customer, Lead.customer_id == Customer.id)
+             .filter(Lead.tenant_id == current_user.tenant_id,
+                     db.or_(db.func.lower(Lead.email) == email,
+                            db.func.lower(Customer.email) == email))
+             .order_by(Lead.created_at.desc())
+             .all())
+    phone = next((l.phone for l in leads if l.phone), None)
+    addresses = []
+    for l in leads:
+        if l.project_address and l.project_address not in addresses:
+            addresses.append(l.project_address)
+    return render_template('portal/account.html', phone=phone, addresses=addresses)
+
+
+def _customer_payments():
+    from ..models.payment import Payment
+
+    order_ids = [o.id for o in _customer_orders()]
+    if not order_ids:
+        return []
+    return (Payment.query
+            .filter(Payment.tenant_id == current_user.tenant_id,
+                    Payment.order_id.in_(order_ids))
+            .order_by(Payment.created_at.desc())
+            .all())
+
+
+@customer_auth_bp.route('/invoices')
+@login_required
+def invoices():
+    if current_user.role != UserRole.CUSTOMER:
+        return redirect(url_for('home.index'))
+    return render_template('portal/invoices.html', payments=_customer_payments())
+
+
+@customer_auth_bp.route('/invoices/<int:payment_id>/download')
+@login_required
+def invoice_download(payment_id):
+    if current_user.role != UserRole.CUSTOMER:
+        return redirect(url_for('home.index'))
+    import os
+    from flask import send_file
+
+    p = next((x for x in _customer_payments() if x.id == payment_id), None)
+    full_path = (os.path.join(current_app.config['UPLOAD_FOLDER'], p.invoice_file_path)
+                 if p and p.invoice_file_path else None)
+    if not full_path or not os.path.exists(full_path):
+        flash('Invoice file not available.', 'error')
+        return redirect(url_for('customer_auth.invoices'))
+    return send_file(full_path, as_attachment=True,
+                     download_name=f'{p.payment_number}.pdf')

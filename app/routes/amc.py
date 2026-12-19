@@ -337,3 +337,18 @@ def ticket_close(ticket_id):
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('amc.ticket_detail', ticket_id=ticket_id))
+
+
+@amc_bp.route('/amc/tickets/<int:ticket_id>/priority', methods=['POST'])
+@login_required
+def ticket_priority(ticket_id):
+    try:
+        ticket = amc_service.set_ticket_priority(
+            tenant_id = current_user.tenant_id,
+            ticket_id = ticket_id,
+            priority  = (request.form.get('priority') or '').strip(),
+        )
+        flash(f'Ticket {ticket.ticket_number} priority set to {ticket.priority}.', 'success')
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+    return redirect(url_for('amc.ticket_detail', ticket_id=ticket_id))

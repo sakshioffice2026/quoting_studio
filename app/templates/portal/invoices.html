@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Invoices — FenestraOne</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/quoting-studio.css') }}">
+  <style>
+    .portal-wrap { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+    .portal-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+    .portal-top h1 { font-size: 20px; margin: 0; }
+    .portal-top .sub { font-size: 13px; color: #566; margin-top: 2px; }
+    .portal-nav { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .portal-card { background: #fff; border: 1px solid #DDE3EA; border-radius: 10px; padding: 8px 20px; overflow-x: auto; }
+    .inv-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .inv-table th, .inv-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #EEF1F5; white-space: nowrap; }
+    .inv-table th { font-size: 12px; color: #566; font-weight: 600; }
+    .inv-table .num { text-align: right; }
+    .inv-badge { font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: #E8EEF5; color: #1F3A5F; }
+    .inv-badge.st-ok { background: #E8F5EE; color: #1E7B4B; }
+    .inv-badge.st-warn { background: #FFF3DC; color: #9A6200; }
+    .inv-badge.st-bad { background: #FBE9E7; color: #B3261E; }
+    .portal-empty { background: #fff; border: 1px dashed #C5CCD6; border-radius: 10px; padding: 32px 20px; text-align: center; color: #566; font-size: 14px; }
+  </style>
+</head>
+<body>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="flash-stack">
+      {% for cat, msg in messages %}
+        <div class="flash flash-{{ cat }}">{{ msg }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+
+<div class="portal-wrap">
+
+  <div class="portal-top">
+    <div>
+      <h1>Invoices</h1>
+      <div class="sub">{{ current_user.full_name }} · {{ current_user.email }}</div>
+    </div>
+    <div class="portal-nav">
+      <a class="btn" href="{{ url_for('customer_auth.home') }}">Dashboard</a>
+      <a class="btn" href="{{ url_for('customer_auth.quotes') }}">My Quotes</a>
+      <a class="btn" href="{{ url_for('customer_auth.tickets') }}">Support Tickets</a>
+      <a class="btn" href="{{ url_for('customer_auth.account') }}">My Account</a>
+      <form method="POST" action="{{ url_for('customer_auth.logout') }}" style="margin:0;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-primary">Log out</button>
+      </form>
+    </div>
+  </div>
+
+  {% if payments %}
+    <div class="portal-card">
+      <table class="inv-table">
+        <thead>
+          <tr>
+            <th>Invoice</th>
+            <th>Job</th>
+            <th>Stage</th>
+            <th class="num">Amount</th>
+            <th class="num">Received</th>
+            <th>Due</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in payments %}
+            <tr>
+              <td>{{ p.payment_number }}</td>
+              <td>{% if p.order %}{{ p.order.job_id or p.order.order_number }}{% endif %}</td>
+              <td>{{ p.stage_label }}</td>
+              <td class="num">{{ '{:,.2f}'.format(p.invoice_amount or 0) }}</td>
+              <td class="num">{{ '{:,.2f}'.format(p.amount_received or 0) }}</td>
+              <td>{{ p.due_date.strftime('%d %b %Y') if p.due_date else '—' }}</td>
+              <td>
+                {% if p.status in ['PAY-RECEIVED', 'PAY-CLOSED'] %}
+                  <span class="inv-badge st-ok">{{ p.status_label }}</span>
+                {% elif p.status == 'PAY-OVERDUE' %}
+                  <span class="inv-badge st-bad">{{ p.status_label }}</span>
+                {% else %}
+                  <span class="inv-badge st-warn">{{ p.status_label }}</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if p.invoice_file_path %}
+                  <a class="btn" href="{{ url_for('customer_auth.invoice_download', payment_id=p.id) }}">Download PDF</a>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="portal-empty">No invoices have been issued yet.</div>
+  {% endif %}
+
+</div>
+
+</body>
+</html>

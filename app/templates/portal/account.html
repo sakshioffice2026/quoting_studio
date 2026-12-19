@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Account — FenestraOne</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/quoting-studio.css') }}">
+  <style>
+    .portal-wrap { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+    .portal-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+    .portal-top h1 { font-size: 20px; margin: 0; }
+    .portal-top .sub { font-size: 13px; color: #566; margin-top: 2px; }
+    .portal-nav { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .portal-card { background: #fff; border: 1px solid #DDE3EA; border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; }
+    .portal-card h2 { font-size: 14px; margin: 0 0 10px; }
+    .kv { display: grid; grid-template-columns: 140px 1fr; gap: 8px 16px; font-size: 13px; margin: 0; }
+    .kv dt { color: #566; }
+    .kv dd { margin: 0; }
+    .addr { margin: 0; padding-left: 18px; font-size: 13px; }
+    .addr li { margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="flash-stack">
+      {% for cat, msg in messages %}
+        <div class="flash flash-{{ cat }}">{{ msg }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+
+<div class="portal-wrap">
+
+  <div class="portal-top">
+    <div>
+      <h1>My Account</h1>
+      <div class="sub">{{ current_user.full_name }} · {{ current_user.email }}</div>
+    </div>
+    <div class="portal-nav">
+      <a class="btn" href="{{ url_for('customer_auth.home') }}">Dashboard</a>
+      <a class="btn" href="{{ url_for('customer_auth.quotes') }}">My Quotes</a>
+      <a class="btn" href="{{ url_for('customer_auth.tickets') }}">Support Tickets</a>
+      <a class="btn" href="{{ url_for('customer_auth.invoices') }}">Invoices</a>
+      <form method="POST" action="{{ url_for('customer_auth.logout') }}" style="margin:0;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-primary">Log out</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="portal-card">
+    <h2>Profile</h2>
+    <dl class="kv">
+      <dt>Name</dt><dd>{{ current_user.full_name }}</dd>
+      <dt>Email</dt><dd>{{ current_user.email }}</dd>
+      <dt>Phone</dt><dd>{{ phone or '—' }}</dd>
+      <dt>Last login</dt><dd>{{ current_user.last_login.strftime('%d %b %Y, %H:%M') if current_user.last_login else '—' }}</dd>
+    </dl>
+  </div>
+
+  <div class="portal-card">
+    <h2>Installation addresses</h2>
+    {% if addresses %}
+      <ul class="addr">
+        {% for a in addresses %}<li>{{ a }}</li>{% endfor %}
+      </ul>
+    {% else %}
+      <div style="font-size:13px;color:#566;">No addresses on file.</div>
+    {% endif %}
+  </div>
+
+  <div class="portal-card">
+    <h2>Notifications</h2>
+    <div style="font-size:13px;color:#566;">
+      Status updates are sent to {{ current_user.email }}. To change your details, please contact us.
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>

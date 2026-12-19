@@ -72,6 +72,7 @@
             <th>Title</th>
             <th>Coverage</th>
             <th>Status</th>
+            <th>Priority</th>
             <th>Scheduled</th>
             <th>Opened</th>
             <th></th>
@@ -94,6 +95,7 @@
             <td style="font-size:12px;">{{ t.title }}</td>
             <td><span class="amc-pill {{ t.coverage }}">{{ t.coverage }}</span></td>
             <td>{{ pill(t.status_label, tone_map.get(t.status, 'neutral')) }}</td>
+                        <td>{{ pill(t.priority or 'Medium', {'Low': 'neutral', 'Medium': 'info', 'High': 'warn', 'Urgent': 'danger'}.get(t.priority, 'info')) }}</td>
             <td class="muted mono" style="font-size:12px;">{{ t.scheduled_date.strftime('%d %b %Y') if t.scheduled_date else '—' }}</td>
             <td class="muted mono" style="font-size:12px;">{{ t.opened_at.strftime('%d %b %Y') if t.opened_at else '—' }}</td>
             <td style="text-align:right;">

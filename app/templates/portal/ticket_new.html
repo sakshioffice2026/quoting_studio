@@ -42,11 +42,13 @@
     <div class="portal-nav">
       <a class="btn" href="{{ url_for('customer_auth.home') }}">Dashboard</a>
       <a class="btn" href="{{ url_for('customer_auth.tickets') }}">My Tickets</a>
+      <a class="btn" href="{{ url_for('customer_auth.invoices') }}">Invoices</a>
+      <a class="btn" href="{{ url_for('customer_auth.account') }}">My Account</a>
     </div>
   </div>
 
   {% if orders %}
-    <form method="POST" action="{{ url_for('customer_auth.ticket_new') }}" class="tk-card">
+    <form method="POST" action="{{ url_for('customer_auth.ticket_new') }}" class="tk-card" enctype="multipart/form-data">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
       <div class="tk-field">
@@ -81,6 +83,11 @@
         <textarea id="description" name="description" required>{{ form.get('description', '') }}</textarea>
       </div>
 
+      <div class="tk-field">
+        <label for="attachments">Photos / documents (optional, up to 5)</label>
+        <input type="file" id="attachments" name="attachments" multiple
+               accept=".jpg,.jpeg,.png,.webp,.pdf">
+      </div>
       <div class="tk-actions">
         <button type="submit" class="btn btn-primary">Submit ticket</button>
         <a class="btn" href="{{ url_for('customer_auth.tickets') }}">Cancel</a>

@@ -108,7 +108,20 @@
     {% endif %}
 
     {# =================== 5. ACTION CARDS =================== #}
-
+    <form method="POST" class="ui-card action-panel"
+          action="{{ url_for('amc.ticket_priority', ticket_id=ticket.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="ui-card-title" style="margin-bottom:6px;">Priority</div>
+      <div class="form-group">
+        <label class="form-label" for="priority">Set priority</label>
+        <select class="form-control" id="priority" name="priority">
+          {% for p in ['Low', 'Medium', 'High', 'Urgent'] %}
+            <option value="{{ p }}" {{ 'selected' if ticket.priority == p else '' }}>{{ p }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-secondary btn-sm">Save Priority</button>
+    </form>
     {% if ticket.status in (TicketStatus.OPEN, TicketStatus.IN_PROGRESS) %}
     <div class="action-grid">
 

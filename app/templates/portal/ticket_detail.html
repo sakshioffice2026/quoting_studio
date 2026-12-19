@@ -103,6 +103,16 @@
     <p class="pre">{{ ticket.description or '—' }}</p>
   </div>
 
+  {% if files %}
+  <div class="portal-card">
+    <h2>Attachments</h2>
+    <ul style="margin:0;padding-left:18px;font-size:13px;">
+      {% for f in files %}
+        <li><a href="{{ url_for('customer_auth.ticket_file', ticket_id=ticket.id, filename=f) }}">{{ f }}</a></li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
   {% if ticket.resolution_notes %}
   <div class="portal-card">
     <h2>Resolution notes</h2>
