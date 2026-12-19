@@ -147,3 +147,188 @@ def home():
         jobs.append({'lead': lead, 'steps': steps, 'completed': idx == last})
 
     return render_template('portal/home.html', jobs=jobs)
+
+
+def _customer_quotations():
+    from ..extensions import db
+    from ..models import Lead
+    from ..models.customer import Customer
+    from ..models.quotation import Quotation, QuotationStatus
+
+    email = (current_user.email or '').strip().lower()
+    project_ids = [r[0] for r in (
+        db.session.query(Lead.project_id)
+        .outerjoin(Customer, Lead.customer_id == Customer.id)
+        .filter(Lead.tenant_id == current_user.tenant_id,
+                Lead.project_id.isnot(None),
+                db.or_(db.func.lower(Lead.email) == email,
+                       db.func.lower(Customer.email) == email))
+        .all())]
+    if not project_ids:
+        return []
+    visible = (QuotationStatus.SENT, QuotationStatus.NEGOTIATION,
+               QuotationStatus.ACCEPTED, QuotationStatus.LOST,
+               QuotationStatus.EXPIRED)
+    return (Quotation.query
+            .filter(Quotation.tenant_id == current_user.tenant_id,
+                    Quotation.project_id.in_(project_ids),
+                    Quotation.status.in_(visible))
+            .order_by(Quotation.created_at.desc())
+            .all())
+
+
+def _own_quotation(quotation_id):
+    return next((q for q in _customer_quotations() if q.id == quotation_id), None)
+
+
+@customer_auth_bp.route('/quotes')
+@login_required
+def quotes():
+    if current_user.role != UserRole.CUSTOMER:
+        return redirect(url_for('home.index'))
+    return render_template('portal/quotes.html', quotations=_customer_quotations())
+
+
+@customer_auth_bp.route('/quotes/<int:quotation_id>/approve', methods=['POST'])
+@login_required
+def quote_approve(quotation_id):
+    if current_user.role != UserRole.CUSTOMER:
+        return redirect(url_for('home.index'))
+    from ..services.domain import quotation_service
+
+    q = _own_quotation(quotation_id)
+    if not q:
+        flash('Quotation not found.', 'error')
+        return redirect(url_for('customer_auth.quotes'))
+    if q.is_expired:
+        flash('This quotation has expired. Please contact us for a new one.', 'error')
+        return redirect(url_for('customer_auth.quotes'))
+    try:
+        quotation_service.accept_quotation(
+            q.tenant_id, q.id,
+            acceptance_method='portal',
+            accepted_by_name=current_user.full_name,
+        )
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+        return redirect(url_for('customer_auth.quotes'))
+    flash('Quotation approved. Your survey will be scheduled shortly.', 'success')
+    return redirect(url_for('customer_auth.quotes'))
+
+
+@customer_auth_bp.route('/quotes/<int:quotation_id>/reject', methods=['POST'])
+@login_required
+def quote_reject(quotation_id):
+    if current_user.role != UserRole.CUSTOMER:
+        return redirect(url_for('home.index'))
+    from ..services.domain import quotation_service
+
+    q = _own_quotation(quotation_id)
+    if not q:
+        flash('Quotation not found.', 'error')
+        return redirect(url_for('customer_auth.quotes'))
+    reason = (request.form.get('comment') or '').strip() or 'Rejected by customer via portal'
+    try:
+        quotation_service.mark_lost(q.tenant_id, q.id, reason)
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+        return redirect(url_for('customer_auth.quotes'))
+    flash('Quotation rejected.', 'info')
+    return redirect(url_for('customer_auth.quotes'))
+
+
+_TICKET_ISSUE_TYPES = ['Service', 'Warranty', 'Damage', 'Billing', 'Other']
+
+
+def _customer_project_ids():
+    from ..extensions import db
+    from ..models import Lead
+    from ..models.customer import Customer
+
+    email = (current_user.email or '').strip().lower()
+    return [r[0] for r in (
+        db.session.query(Lead.project_id)
+        .outerjoin(Customer, Lead.customer_id == Customer.id)
+        .filter(Lead.tenant_id == current_user.tenant_id,
+                Lead.project_id.isnot(None),
+                db.or_(db.func.lower(Lead.email) == email,
+                       db.func.lower(Customer.email) == email))
+        .all())]
+
+
+def _customer_orders():
+    from ..models.order import Order, OrderStatus
+
+    project_ids = _customer_project_ids()
+    if not project_ids:
+        return []
+    return (Order.query
+            .filter(Order.tenant_id == current_user.tenant_id,
+                    Order.project_id.in_(project_ids),
+                    Order.status != OrderStatus.CANCELLED)
+            .order_by(Order.created_at.desc())
+            .all())
+
+
+def _customer_tickets():
+    from ..models.amc import ServiceTicket
+
+    order_ids = [o.id for o in _customer_orders()]
+    if not order_ids:
+        return []
+    return (ServiceTicket.query
+            .filter(ServiceTicket.tenant_id == current_user.tenant_id,
+                    ServiceTicket.order_id.in_(order_ids))
+            .order_by(ServiceTicket.opened_at.desc())
+            .all())
+
+
+@customer_auth_bp.route('/tickets')
+@login_required
+def tickets():
+    if current_user.role != UserRole.CUSTOMER:
+        return redirect(url_for('home.index'))
+    return render_template('portal/tickets.html', tickets=_customer_tickets())
+
+
+@customer_auth_bp.route('/tickets/new', methods=['GET', 'POST'])
+@login_required
+def ticket_new():
+    if current_user.role != UserRole.CUSTOMER:
+        return redirect(url_for('home.index'))
+    from ..models.amc import ServiceType
+    from ..services.domain import amc_service
+
+    orders = [o for o in _customer_orders()
+              if amc_service.get_warranty_for_order(o.tenant_id, o.id)]
+
+    if request.method == 'POST':
+        order_id    = request.form.get('order_id', type=int)
+        issue_type  = (request.form.get('issue_type') or '').strip()
+        title       = (request.form.get('title') or '').strip()
+        description = (request.form.get('description') or '').strip()
+        order = next((o for o in orders if o.id == order_id), None)
+
+        if not order:
+            flash('Please select a valid job.', 'error')
+        elif issue_type not in _TICKET_ISSUE_TYPES:
+            flash('Please select an issue type.', 'error')
+        elif not description:
+            flash('Please describe the problem.', 'error')
+        else:
+            try:
+                amc_service.open_ticket(
+                    order.tenant_id, order.id, current_user.id,
+                    ServiceType.COMPLAINT,
+                    f'[{issue_type}] {(title or description)[:150]}',
+                    description=description,
+                    reported_by=current_user.full_name,
+                )
+            except (ValueError, LookupError) as exc:
+                flash(str(exc), 'error')
+            else:
+                flash('Your ticket has been submitted.', 'success')
+                return redirect(url_for('customer_auth.tickets'))
+
+    return render_template('portal/ticket_new.html', orders=orders,
+                           issue_types=_TICKET_ISSUE_TYPES, form=request.form)

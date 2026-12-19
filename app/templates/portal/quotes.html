@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Quotes — FenestraOne</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/quoting-studio.css') }}">
+  <style>
+    .portal-wrap { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+    .portal-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+    .portal-top h1 { font-size: 20px; margin: 0; }
+    .portal-top .sub { font-size: 13px; color: #566; margin-top: 2px; }
+    .portal-nav { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pq { background: #fff; border: 1px solid #DDE3EA; border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; }
+    .pq-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .pq-title { font-size: 15px; font-weight: 600; }
+    .pq-meta { font-size: 12px; color: #566; margin-top: 2px; }
+    .pq-badge { font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: #E8EEF5; color: #1F3A5F; }
+    .pq-badge.st-sent, .pq-badge.st-neg { background: #FFF3DC; color: #9A6200; }
+    .pq-badge.st-ok { background: #E8F5EE; color: #1E7B4B; }
+    .pq-badge.st-bad { background: #FDECEC; color: #B3261E; }
+    .pq-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 10px; }
+    .pq-table th, .pq-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #EDF0F4; }
+    .pq-table th.num, .pq-table td.num { text-align: right; white-space: nowrap; }
+    .pq-totals { margin-left: auto; width: 100%; max-width: 320px; font-size: 13px; }
+    .pq-totals div { display: flex; justify-content: space-between; padding: 3px 0; }
+    .pq-totals .grand { border-top: 2px solid #1F3A5F; margin-top: 4px; padding-top: 6px; font-weight: 700; font-size: 15px; }
+    .pq-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-start; margin-top: 14px; padding-top: 14px; border-top: 1px solid #EDF0F4; }
+    .pq-reject summary { cursor: pointer; list-style: none; }
+    .pq-reject summary::-webkit-details-marker { display: none; }
+    .pq-reject form { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; min-width: 280px; }
+    .pq-reject textarea { width: 100%; min-height: 70px; padding: 8px; border: 1px solid #C5CCD6; border-radius: 6px; font: inherit; font-size: 13px; }
+    .pq-note { font-size: 12px; color: #566; margin-top: 8px; }
+    .portal-empty { background: #fff; border: 1px dashed #C5CCD6; border-radius: 10px; padding: 32px 20px; text-align: center; color: #566; font-size: 14px; }
+  </style>
+</head>
+<body>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="flash-stack">
+      {% for cat, msg in messages %}
+        <div class="flash flash-{{ cat }}">{{ msg }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+
+<div class="portal-wrap">
+
+  <div class="portal-top">
+    <div>
+      <h1>My Quotes</h1>
+      <div class="sub">{{ current_user.full_name }} · {{ current_user.email }}</div>
+    </div>
+    <div class="portal-nav">
+      <a class="btn" href="{{ url_for('customer_auth.home') }}">Dashboard</a>
+      <form method="POST" action="{{ url_for('customer_auth.logout') }}" style="margin:0;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-primary">Log out</button>
+      </form>
+    </div>
+  </div>
+
+  {% if quotations %}
+    {% for q in quotations %}
+      {% set sym = q.currency_symbol %}
+      {% set open_for_decision = (q.status in ['QUOTE-SENT', 'QUOTE-NEGOTIATION']) and not q.is_expired %}
+      <div class="pq">
+        <div class="pq-head">
+          <div>
+            <div class="pq-title">{{ q.quotation_number }} · v{{ q.quotation_version }}</div>
+            <div class="pq-meta">
+              {% if q.job_id %}{{ q.job_id }} · {% endif %}
+              {% if q.sent_at %}Sent {{ q.sent_at.strftime('%d %b %Y') }} · {% endif %}
+              {% if q.validity_date %}Valid until {{ q.validity_date.strftime('%d %b %Y') }}{% endif %}
+            </div>
+          </div>
+          {% if q.status == 'QUOTE-ACCEPTED' %}
+            <span class="pq-badge st-ok">{{ q.status_label }}</span>
+          {% elif q.status == 'QUOTE-LOST' %}
+            <span class="pq-badge st-bad">{{ q.status_label }}</span>
+          {% elif q.status == 'QUOTE-EXPIRED' or q.is_expired %}
+            <span class="pq-badge st-bad">Expired</span>
+          {% elif q.status == 'QUOTE-NEGOTIATION' %}
+            <span class="pq-badge st-neg">{{ q.status_label }}</span>
+          {% else %}
+            <span class="pq-badge st-sent">{{ q.status_label }}</span>
+          {% endif %}
+        </div>
+
+        {% if q.line_items %}
+          <div style="overflow-x:auto;">
+            <table class="pq-table">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th class="num">Qty</th>
+                  <th class="num">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for item in q.line_items %}
+                  <tr>
+                    <td>
+                      {{ item.get('label') or 'Item' }}
+                      {% if item.get('width_mm') and item.get('height_mm') %}
+                        <span class="pq-meta">— {{ item.get('width_mm') }} × {{ item.get('height_mm') }} mm</span>
+                      {% endif %}
+                    </td>
+                    <td class="num">{{ item.get('qty') or 1 }}</td>
+                    <td class="num">{{ sym }}{{ '{:,.2f}'.format(item.get('amount') or 0) }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
+
+        <div class="pq-totals">
+          <div><span>Subtotal</span><span>{{ sym }}{{ '{:,.2f}'.format(q.subtotal or 0) }}</span></div>
+          {% if q.discount_amount and q.discount_amount > 0 %}
+            <div><span>Discount</span><span>−{{ sym }}{{ '{:,.2f}'.format(q.discount_amount) }}</span></div>
+          {% endif %}
+          {% if q.installation_charge and q.installation_charge > 0 %}
+            <div><span>Installation</span><span>{{ sym }}{{ '{:,.2f}'.format(q.installation_charge) }}</span></div>
+          {% endif %}
+          {% if q.transport_charge and q.transport_charge > 0 %}
+            <div><span>Delivery</span><span>{{ sym }}{{ '{:,.2f}'.format(q.transport_charge) }}</span></div>
+          {% endif %}
+          <div><span>Tax</span><span>{{ sym }}{{ '{:,.2f}'.format(q.tax_amount or 0) }}</span></div>
+          <div class="grand"><span>Total</span><span>{{ sym }}{{ '{:,.2f}'.format(q.grand_total or 0) }}</span></div>
+        </div>
+
+        {% if q.payment_terms_template %}
+          <div class="pq-note">Payment terms: {{ q.payment_terms_template }}</div>
+        {% endif %}
+
+        {% if open_for_decision %}
+          <div class="pq-actions">
+            <form method="POST" action="{{ url_for('customer_auth.quote_approve', quotation_id=q.id) }}"
+                  onsubmit="return confirm('Approve this quotation?');" style="margin:0;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-primary">Approve</button>
+            </form>
+
+            <details class="pq-reject">
+              <summary class="btn">Reject</summary>
+              <form method="POST" action="{{ url_for('customer_auth.quote_reject', quotation_id=q.id) }}"
+                    onsubmit="return confirm('Reject this quotation?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <textarea name="comment" placeholder="Optional: tell us why"></textarea>
+                <button type="submit" class="btn">Confirm rejection</button>
+              </form>
+            </details>
+          </div>
+        {% elif q.status == 'QUOTE-ACCEPTED' and q.accepted_at %}
+          <div class="pq-note">Approved on {{ q.accepted_at.strftime('%d %b %Y') }}.</div>
+        {% elif q.status == 'QUOTE-LOST' and q.lost_reason %}
+          <div class="pq-note">Your comment: {{ q.lost_reason }}</div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  {% else %}
+    <div class="portal-empty">No quotes have been issued to you yet.</div>
+  {% endif %}
+
+</div>
+
+</body>
+</html>

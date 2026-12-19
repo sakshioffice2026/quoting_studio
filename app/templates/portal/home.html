@@ -5,6 +5,37 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Customer portal — FenestraOne</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/quoting-studio.css') }}">
+  <style>
+    .portal-wrap { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
+    .portal-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+    .portal-top h1 { font-size: 20px; margin: 0; }
+    .portal-top .sub { font-size: 13px; color: #566; margin-top: 2px; }
+    .portal-job { background: #fff; border: 1px solid #DDE3EA; border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; }
+    .portal-job-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .portal-job-title { font-size: 15px; font-weight: 600; }
+    .portal-job-meta { font-size: 12px; color: #566; }
+    .portal-badge { font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+    .portal-badge-done { background: #E8F5EE; color: #1E7B4B; }
+    .portal-badge-active { background: #FFF3DC; color: #9A6200; }
+    .tl { list-style: none; margin: 0; padding: 0; display: flex; gap: 0; overflow-x: auto; }
+    .tl li { flex: 1 1 0; min-width: 96px; text-align: center; position: relative; padding-top: 0; }
+    .tl li::before { content: ""; position: absolute; top: 13px; left: -50%; width: 100%; height: 3px; background: #D5DAE0; z-index: 0; }
+    .tl li:first-child::before { display: none; }
+    .tl li.done::before, .tl li.current::before { background: #2E9E63; }
+    .tl-dot { position: relative; z-index: 1; width: 28px; height: 28px; border-radius: 50%; margin: 0 auto 8px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: #fff; background: #B8C0CA; }
+    .tl li.done .tl-dot { background: #2E9E63; }
+    .tl li.current .tl-dot { background: #F0A020; box-shadow: 0 0 0 4px #FFF3DC; }
+    .tl li.todo .tl-dot { background: #B8C0CA; }
+    .tl-label { font-size: 12px; line-height: 1.3; padding: 0 4px; color: #566; }
+    .tl li.done .tl-label { color: #1E7B4B; font-weight: 600; }
+    .tl li.current .tl-label { color: #9A6200; font-weight: 700; }
+    .portal-empty { background: #fff; border: 1px dashed #C5CCD6; border-radius: 10px; padding: 32px 20px; text-align: center; color: #566; font-size: 14px; }
+    .portal-legend { display: flex; gap: 16px; font-size: 12px; color: #566; margin: 0 0 14px; flex-wrap: wrap; }
+    .portal-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: baseline; }
+    .portal-legend .lg-done::before { background: #2E9E63; }
+    .portal-legend .lg-current::before { background: #F0A020; }
+    .portal-legend .lg-todo::before { background: #B8C0CA; }
+  </style>
 </head>
 <body>
 
@@ -18,21 +49,64 @@
   {% endif %}
 {% endwith %}
 
-<div class="auth-shell">
-  <div class="auth-card">
-    <div class="auth-logo">FenestraOne</div>
-    <div class="auth-sub">Customer portal</div>
+<div class="portal-wrap">
 
-    <h2>Welcome, {{ current_user.full_name }}</h2>
-    <p style="font-size:13px;color:#566;">You are signed in as {{ current_user.email }}.</p>
-
-    <form method="POST" action="{{ url_for('customer_auth.logout') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;">
-        Log out
-      </button>
-    </form>
+  <div class="portal-top">
+    <div>
+      <h1>FenestraOne — Customer portal</h1>
+      <div class="sub">Welcome, {{ current_user.full_name }} · {{ current_user.email }}</div>
+    </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <a class="btn" href="{{ url_for('customer_auth.quotes') }}">My Quotes</a>
+      <form method="POST" action="{{ url_for('customer_auth.logout') }}" style="margin:0;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-primary">Log out</button>
+      </form>
+    </div>
   </div>
+
+  <div class="portal-legend">
+    <span class="lg-done">Completed</span>
+    <span class="lg-current">Current stage</span>
+    <span class="lg-todo">Upcoming</span>
+  </div>
+
+  {% if jobs %}
+    {% for job in jobs %}
+      {% set lead = job.lead %}
+      <div class="portal-job">
+        <div class="portal-job-head">
+          <div>
+            <div class="portal-job-title">
+              {{ lead.project_name or lead.product_interest or 'Your enquiry' }}
+            </div>
+            <div class="portal-job-meta">
+              {% if lead.job_id %}{{ lead.job_id }} · {% endif %}
+              {% if lead.product_interest %}{{ lead.product_interest }} · {% endif %}
+              Enquiry received {{ lead.created_at.strftime('%d %b %Y') if lead.created_at else '' }}
+            </div>
+          </div>
+          {% if job.completed %}
+            <span class="portal-badge portal-badge-done">Completed</span>
+          {% else %}
+            <span class="portal-badge portal-badge-active">In progress</span>
+          {% endif %}
+        </div>
+
+        <ol class="tl">
+          {% for step in job.steps %}
+            <li class="{{ step.state }}">
+              <div class="tl-dot">{% if step.state == 'done' %}&#10003;{% else %}{{ loop.index }}{% endif %}</div>
+              <div class="tl-label">{{ step.label }}</div>
+            </li>
+          {% endfor %}
+        </ol>
+      </div>
+    {% endfor %}
+  {% else %}
+    <div class="portal-empty">No jobs are linked to your account yet.</div>
+  {% endif %}
+
 </div>
 
 </body>
