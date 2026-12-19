@@ -62,6 +62,10 @@ def create_order(
     if not project:
         raise LookupError('Project not found')
 
+    if str(project.job_id or '').startswith('JOB-LD'):
+        from . import survey_service
+        if not survey_service.has_approved_survey(tenant_id, project.id):
+            raise ValueError('Survey must be Approved by Admin before a Sales Order can be created.')
     order = Order(
         tenant_id              = tenant_id,
         project_id             = quotation.project_id,
@@ -103,18 +107,16 @@ def confirm_order(
     order.status = OrderStatus.CONFIRMED
     order.order_confirmed_by_name = order_confirmed_by_name.strip()
     order.order_confirmed_at = now
-    order.confirmation_method = confirmation_method
-    if assigned_project_manager is not None:
-        order.assigned_project_manager = assigned_project_manager
-    order.updated_at = now
-    db.session.commit()
-    
+    db.session.flush()
+
     from . import manufacturing_service
     try:
         manufacturing_service.generate_jobs_for_order(tenant_id, order.id)
-    except (ValueError, LookupError):
+    except Exception:
         db.session.rollback()
+        raise
     return order
+    
 
 
 def cancel_order(tenant_id: int, order_id: int, cancelled_reason: str) -> Order:

@@ -161,15 +161,16 @@ def attach_lead_to_project(tenant_id: int, lead_id: int, created_by: int,
         )
         customer_id = customer.id
 
-        if project_id:
-             raise ValueError('A lead creates its own Project; linking to an existing Project is not allowed')
-    else:
-        project = create_project_for_customer(
-            tenant_id, customer_id, created_by,
-            project_name=new_project_name or lead.project_name,
-            address=getattr(lead, 'project_address', None),
-            job_id=lead.job_id,
-        )
+        
+    if project_id:
+        raise ValueError('A lead creates its own Project; linking to an existing Project is not allowed')
+
+    project = create_project_for_customer(
+        tenant_id, customer_id, created_by,
+        project_name=new_project_name or lead.project_name,
+        address=getattr(lead, 'project_address', None),
+        job_id=lead.job_id,
+    )
 
     lead_repo.update(lead, project_id=project.id, customer_id=customer_id)
     db.session.commit()

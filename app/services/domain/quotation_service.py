@@ -340,7 +340,6 @@ def create_quotation(
     )
     db.session.add(quotation)
     db.session.commit()
-    return quotation
 
     db.session.commit()
     if parent_id:

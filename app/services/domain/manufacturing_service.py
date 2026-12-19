@@ -76,6 +76,7 @@ def generate_jobs_for_order(
 
 
     jobs = []
+    windows = [w for w in all_windows if w.id not in queued_ids]
     for w in windows:
         profile_codes = []
         if getattr(w, 'profile_system', None):
