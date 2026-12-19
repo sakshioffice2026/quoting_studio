@@ -271,99 +271,7 @@
     </form>
     {% endif %}
 
-    {% endif %} {# end _installations or _jobs #}
-        <div class="info-grid-item">
-          <div>
-            <div class="info-grid-label">Period</div>
-            <div class="info-grid-value">
-              {{ _warranty.warranty_start_date.strftime('%d %b %Y') }} →
-              {{ _warranty.warranty_end_date.strftime('%d %b %Y') }}
-              ({{ _warranty.warranty_months }} months)
-            </div>
-          </div>
-        </div>
-        <div class="info-grid-item">
-          <div>
-            <div class="info-grid-label">Status</div>
-            <div class="info-grid-value">
-              {% if _warranty.in_period %}
-                {{ pill('Active — ' ~ _warranty.days_remaining ~ ' days remaining', 'success') }}
-              {% else %}
-                {{ pill('Warranty ended', 'neutral') }}
-              {% endif %}
-            </div>
-          </div>
-        </div>
-      </div>
 
-      {% if _amc_contracts %}
-      <div style="overflow-x:auto; margin-bottom:12px;">
-        <table class="data-table">
-          <thead>
-            <tr><th>AMC #</th><th>Plan</th><th>Annual Fee</th><th>Term</th><th>Status</th><th></th></tr>
-          </thead>
-          <tbody>
-            {% for _c in _amc_contracts %}
-            <tr>
-              <td class="mono" style="font-size:12px; font-weight:600;">{{ _c.amc_number }}</td>
-              <td style="font-size:12px;">{{ _c.plan_tier }} · {{ _c.visits_per_year }} visit(s)/yr</td>
-              <td style="font-size:12px;">{{ currency_symbol ~ '{:,.2f}'.format(_c.annual_fee|float) if _c.annual_fee else '—' }}</td>
-              <td style="font-size:12px;">
-                {% if _c.amc_start_date and _c.amc_end_date %}
-                  {{ _c.amc_start_date.strftime('%d %b %Y') }} → {{ _c.amc_end_date.strftime('%d %b %Y') }}
-                {% else %}—{% endif %}
-              </td>
-              <td>
-                {% if _c.status == AmcStatus.ACTIVE %}
-                  {{ pill(_c.status_label, 'success') }}
-                {% elif _c.status == AmcStatus.OFFERED %}
-                  {{ pill(_c.status_label, 'info') }}
-                {% else %}
-                  {{ pill(_c.status_label, 'neutral') }}
-                {% endif %}
-              </td>
-              <td style="text-align:right;">
-                <a href="{{ url_for('amc.detail', contract_id=_c.id) }}" class="btn btn-secondary btn-sm">View →</a>
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% endif %}
-
-      <a href="{{ url_for('amc.index') }}" class="btn btn-secondary btn-sm">AMC Dashboard →</a>
-
-      {% else %}
-      {# Warranty not yet registered — show registration form #}
-      <div class="empty-state" style="text-align:left; margin-bottom:16px;">
-        <div class="empty-state-icon">🛡️</div>
-        <p>All openings installed and signed off. Register the warranty to begin the post-handover coverage period.</p>
-      </div>
-      <form method="POST" action="{{ url_for('amc.register_warranty', order_id=order.id) }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="slide-panel-grid">
-          <div class="form-group">
-            <label class="form-label" for="warranty_months">Warranty period (months)</label>
-            <input type="number" class="form-control" id="warranty_months" name="warranty_months"
-                   value="12" min="1" max="120">
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="warranty_start_date">Start date (optional — defaults to handover date)</label>
-            <input type="date" class="form-control" id="warranty_start_date" name="start_date">
-          </div>
-          <div class="form-group form-group-full">
-            <label class="form-label" for="warranty_terms">Terms (optional)</label>
-            <textarea class="form-control" id="warranty_terms" name="terms" rows="2"></textarea>
-          </div>
-        </div>
-        <button type="submit" class="btn btn-primary btn-sm" style="margin-top:8px;">Register Warranty →</button>
-      </form>
-      {% endif %}
-    </div>
-    {% endif %}
-
-    {% endif %} {# end order.status == CONFIRMED #}
 
     {% if order.status == OrderStatus.CANCELLED %}
     <div class="ui-card action-panel-warning" style="max-width:600px;">
@@ -374,4 +282,5 @@
 
   </div>
 </div>
+{% endif %} {# end order.status == CONFIRMED #}
 {% endblock %}
