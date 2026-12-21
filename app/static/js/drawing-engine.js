@@ -1184,6 +1184,8 @@ class DrawingCanvas {
 
     // ── realistic handle on the operating side (opposite the hinge) ──
     this._renderHandle(p, x, y, w, h);
+    this._renderHinges(p, x, y, w, h);
+    this._renderLock(p, x, y, w, h);
 
     // ── sash horns (traditional detail on vertical sliders) ──
     if (this.model.frame.sashHorns && op === 'Sliding' && p.y <= 0.001) {
@@ -1289,6 +1291,89 @@ class DrawingCanvas {
     if (type === 'lever' || type === 'monkeytail' || type === 'cockspur') {
       circ(hx, hy, s*0.16, 'rgba(0,0,0,0.35)');
     }
+    this.svg.appendChild(g);
+  }
+
+  // Hinge leaves on the hinge side (opposite the handle) — illustrative only
+  _renderHinges(p, x, y, w, h) {
+    const op = p.opening || '';
+    if (op === 'Fixed' || op.includes('Slid')) return;
+    let side;
+    if (op.includes('Left') || op === 'Casement' || op === 'French') side = 'left';
+    else if (op.includes('Right')) side = 'right';
+    else if (op.includes('Top') || op.includes('Tilt')) side = 'top';
+    else if (op === 'Bottom Hung') side = 'bottom';
+    else return;
+    const horizontal = side === 'top' || side === 'bottom';
+    const len = horizontal ? w : h;
+    if (len < 40) return;
+    const hingeLen = Math.max(8, Math.min(22, len * 0.08));
+    const thick = 4;
+    const fracs = len > this.mmToPx(1500) ? [0.15, 0.5, 0.85] : [0.15, 0.85];
+    const g = document.createElementNS(SVGNS, 'g');
+    g.setAttribute('fill', '#8a95a3');
+    g.setAttribute('stroke', 'rgba(0,0,0,0.45)');
+    g.setAttribute('stroke-width', '0.8');
+    g.setAttribute('pointer-events', 'none');
+    fracs.forEach(f => {
+      let rx, ry, rw, rh;
+      if (horizontal) {
+        rw = hingeLen; rh = thick;
+        rx = x + w * f - rw / 2;
+        ry = side === 'top' ? y + 1 : y + h - thick - 1;
+      } else {
+        rw = thick; rh = hingeLen;
+        rx = side === 'left' ? x + 1 : x + w - thick - 1;
+        ry = y + h * f - rh / 2;
+      }
+      const r = document.createElementNS(SVGNS, 'rect');
+      r.setAttribute('x', rx);
+      r.setAttribute('y', ry);
+      r.setAttribute('width', rw);
+      r.setAttribute('height', rh);
+      r.setAttribute('rx', 1);
+      g.appendChild(r);
+    });
+    this.svg.appendChild(g);
+  }
+
+  // Lock case + keyhole on the operating side, beside the handle — illustrative only
+  _renderLock(p, x, y, w, h) {
+    const op = p.opening || '';
+    if (op === 'Fixed' || op.includes('Slid')) return;
+    if (Math.min(w, h) < 60) return;
+    const inset = Math.min(14, Math.min(w, h) * 0.08);
+    const off = Math.max(20, Math.min(Math.min(w, h) * 0.16, 44));
+    let lx, ly, vertical = true;
+    if (op.includes('Left') || op === 'Casement' || op === 'French') {
+      lx = x + w - inset; ly = y + h / 2 + off;
+    } else if (op.includes('Right')) {
+      lx = x + inset; ly = y + h / 2 + off;
+    } else if (op.includes('Top') || op.includes('Tilt')) {
+      lx = x + w / 2 + off; ly = y + h - inset; vertical = false;
+    } else if (op === 'Bottom Hung') {
+      lx = x + w / 2 + off; ly = y + inset; vertical = false;
+    } else return;
+    const cw = vertical ? 5 : 12;
+    const ch = vertical ? 12 : 5;
+    const g = document.createElementNS(SVGNS, 'g');
+    g.setAttribute('pointer-events', 'none');
+    const body = document.createElementNS(SVGNS, 'rect');
+    body.setAttribute('x', lx - cw / 2);
+    body.setAttribute('y', ly - ch / 2);
+    body.setAttribute('width', cw);
+    body.setAttribute('height', ch);
+    body.setAttribute('rx', 1.5);
+    body.setAttribute('fill', '#d9dde2');
+    body.setAttribute('stroke', 'rgba(0,0,0,0.5)');
+    body.setAttribute('stroke-width', '0.8');
+    g.appendChild(body);
+    const key = document.createElementNS(SVGNS, 'circle');
+    key.setAttribute('cx', lx);
+    key.setAttribute('cy', ly);
+    key.setAttribute('r', 1.3);
+    key.setAttribute('fill', '#3b4350');
+    g.appendChild(key);
     this.svg.appendChild(g);
   }
 
