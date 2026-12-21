@@ -95,10 +95,10 @@
         <div class="row-label">Total</div>
         <div class="row-value">{{ quotation.currency_symbol ~ '{:,.2f}'.format(quotation.grand_total|float) if quotation.grand_total is not none else '—' }}</div>
       </div>
-    <!-- </div>
+    </div>
 
     <a class="btn btn-secondary" href="{{ url_for('public_share.quotation_pdf', token=link.token) }}">Download PDF</a>
-  </div> -->
+  </div>
 
   {% set items = quotation.line_items %}
   <div class="card">
@@ -172,24 +172,24 @@
   {% if can_respond %}
 
     <div class="card">
-      <h2>Accept this quotation</h2>
+      <h2>Approve this quote</h2>
       <p class="muted">Type your full name to confirm your acceptance.</p>
       <form method="post" action="{{ url_for('public_share.quotation_accept', token=link.token) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label for="accepted_by_name">Full name</label>
         <input type="text" id="accepted_by_name" name="accepted_by_name" required maxlength="200" autocomplete="name">
-        <button type="submit" class="btn btn-primary">Accept quotation</button>
+        <button type="submit" class="btn btn-primary">Approve quote</button>
       </form>
     </div>
 
     <div class="card">
-      <h2>Decline this quotation</h2>
+      <h2>Reject this quote</h2>
       <p class="muted">Let us know briefly why you are declining.</p>
       <form method="post" action="{{ url_for('public_share.quotation_reject', token=link.token) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label for="reason">Reason</label>
         <textarea id="reason" name="reason" required maxlength="1000"></textarea>
-        <button type="submit" class="btn btn-secondary">Decline quotation</button>
+        <button type="submit" class="btn btn-secondary">Reject quote</button>
       </form>
     </div>
 

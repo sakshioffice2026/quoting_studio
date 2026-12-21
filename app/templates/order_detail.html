@@ -170,7 +170,7 @@
       {% endif %}
     </div>
 
-  
+
       {# =================== 8. INSTALLATION =================== #}
     {% if _installations or _jobs %}
 
@@ -271,7 +271,8 @@
     </form>
     {% endif %}
 
-
+    {% endif %} {# end _installations or _jobs #}
+    {% endif %} {# end order.status == CONFIRMED #}
 
     {% if order.status == OrderStatus.CANCELLED %}
     <div class="ui-card action-panel-warning" style="max-width:600px;">
@@ -282,5 +283,4 @@
 
   </div>
 </div>
-{% endif %} {# end order.status == CONFIRMED #}
 {% endblock %}

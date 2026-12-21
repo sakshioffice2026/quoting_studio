@@ -230,9 +230,9 @@ def new():
                 project_address=(request.form.get('project_address') or '').strip() or None,
                 estimated_dimensions=(request.form.get('estimated_dimensions') or '').strip() or None,
                 budget_band=(request.form.get('budget_band') or '').strip() or None,
+                assigned_to=request.form.get('assigned_to', type=int) or None,
             )
-            if lead.duplicate_of_lead_id:
-                        note_text = (request.form.get('notes') or '').strip()
+            note_text = (request.form.get('notes') or '').strip()
             if note_text:
                 from ..repositories import interaction_repo
                 interaction_repo.create(
@@ -243,12 +243,14 @@ def new():
                     notes=note_text,
                 )
                 db.session.commit()
+            if lead.duplicate_of_lead_id:
                 flash('Duplicate alert: a lead with the same phone or email already exists.', 'error')
             flash(f'Lead captured ({lead.status_label}).', 'success')
             return redirect(url_for('leads.detail', lead_id=lead.id))
         except ValueError as exc:
             flash(str(exc), 'error')
-    return render_template('lead_new.html')
+    team = User.query.filter_by(tenant_id=current_user.tenant_id, is_active=True).all()
+    return render_template('lead_new.html', team=team)
 
 
 @leads_bp.route('/leads/<int:lead_id>')
@@ -471,76 +473,3 @@ def flow(lead_id):
         })
 
     return render_template('project_timeline.html', lead=lead, stages=stages)
-
-TIMELINE_STAGES = [
-    ('lead',          'Lead'),
-    ('config',        'Configuration'),
-    ('quotation',     'Quote'),
-    ('survey',        'Survey'),
-    ('order',         'Sales Order'),
-    ('manufacturing', 'Manufacturing'),
-    ('installation',  'Installation'),
-    ('service',       'Service'),
-]
-TIMELINE_STAGE_LABELS = dict(TIMELINE_STAGES)
-TIMELINE_STAGE_ORDER = {key: i for i, (key, _) in enumerate(TIMELINE_STAGES)}
-TIMELINE_PAGE_SIZE = 20
-
-
-def _lead_stages(leads) -> dict:
-    """Furthest PRD stage reached per lead (batched, no per-lead queries)."""
-    from ..models import (PreliminarySelection, Survey, Quotation, QuotationStatus,
-                          Order, ManufacturingJob, Installation, InstallationStatus)
-
-    lead_ids = [l.id for l in leads]
-    project_ids = list({l.project_id for l in leads if l.project_id})
-    if not lead_ids:
-        return {}
-
-    presel_leads = {r[0] for r in db.session.query(PreliminarySelection.lead_id)
-                    .filter(PreliminarySelection.lead_id.in_(lead_ids)).all()}
-    survey_leads = {r[0] for r in db.session.query(Survey.lead_id)
-                    .filter(Survey.lead_id.in_(lead_ids)).all()}
-
-    quoted_projects, accepted_projects, orders_by_project = set(), set(), {}
-    mfg_orders, installed_orders, open_install_orders = set(), set(), set()
-    if project_ids:
-        for pid, status in (db.session.query(Quotation.project_id, Quotation.status)
-                            .filter(Quotation.project_id.in_(project_ids)).all()):
-            quoted_projects.add(pid)
-            if status == QuotationStatus.ACCEPTED:
-                accepted_projects.add(pid)
-        for oid, pid in (db.session.query(Order.id, Order.project_id)
-                         .filter(Order.project_id.in_(project_ids)).all()):
-            orders_by_project.setdefault(pid, []).append(oid)
-        all_order_ids = [oid for ids in orders_by_project.values() for oid in ids]
-        if all_order_ids:
-            mfg_orders = {r[0] for r in db.session.query(ManufacturingJob.order_id)
-                          .filter(ManufacturingJob.order_id.in_(all_order_ids)).all()}
-            for oid, status in (db.session.query(Installation.order_id, Installation.status)
-                                .filter(Installation.order_id.in_(all_order_ids)).all()):
-                installed_orders.add(oid)
-                if status != InstallationStatus.COMPLETED:
-                    open_install_orders.add(oid)
-
-    stages = {}
-    for l in leads:
-        stage = 'lead'
-        if l.id in presel_leads or l.project_id:
-            stage = 'config'
-        quoted = bool(l.project_id) and l.project_id in quoted_projects
-        if quoted:
-            stage = 'quotation'
-        if l.id in survey_leads and (not quoted or l.project_id in accepted_projects):
-            stage = 'survey'
-        order_ids = orders_by_project.get(l.project_id, []) if l.project_id else []
-        if order_ids:
-            stage = 'order'
-            if any(o in mfg_orders for o in order_ids):
-                stage = 'manufacturing'
-            if any(o in installed_orders for o in order_ids):
-                stage = 'installation'
-                if not any(o in open_install_orders for o in order_ids):
-                    stage = 'service'
-        stages[l.id] = stage
-    return stages

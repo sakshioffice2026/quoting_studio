@@ -19,7 +19,8 @@
         <a href="{{ url_for('leads.pipeline') }}" class="btn btn-secondary">Pipeline view</a>
         <a href="{{ url_for('leads.new') }}" class="btn btn-primary">+ New Lead</a>
       </div>
-
+      </div>
+    </div>
     <style>
       .lead-filters { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:16px; }
       .lead-cell { display:flex; align-items:center; gap:10px; }
@@ -73,7 +74,7 @@
               <div class="lead-cell">{{ avatar(_initials, 'sm') }}<span>{{ lead.customer_name }}</span></div>
             </td>
             <td class="muted" style="font-size:12px;">{{ lead.phone or lead.email or '—' }}</td>
-                       <td>{{ pill(({'website': 'Website Form', 'call': 'Phone'}).get(lead.source_channel, lead.source_channel.replace('_', ' ')|title), 'neutral') }}</td>
+            <td>{{ pill(_src_lbl.get(lead.source_channel, lead.source_channel.replace('_', ' ')|title), 'neutral') }}</td>
             <td>{{ pill(lead.status_label, lead_tone.get(lead.status, 'neutral')) }}</td>
             <td>
               {% if lead.follow_up_status_label %}

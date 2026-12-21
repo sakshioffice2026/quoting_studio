@@ -76,7 +76,7 @@
   {{ item('customers.index', 'Customers', 'user', a_cust, true) }}
   {% endif %}
   {% if u.can('quotations') %}
-  {{ item('quotation.index', 'Quotations', 'file', a_quote, true) }}
+  {{ item('quotation.index', 'Quotes', 'file', a_quote, true) }}
   {% endif %}
 {% endcall %}
 {% endif %}
@@ -86,7 +86,7 @@
 {% endif %}
 
 {% if u.is_admin or u.can('quotations') %}
-{{ item('order.index', 'Orders', 'briefcase', a_order) }}
+{{ item('order.index', 'Sales Orders', 'briefcase', a_order) }}
 {{ item('manufacturing.index', 'Manufacturing', 'package', a_mfg) }}
 {{ item('reports.index', 'Reports', 'chart', _bp == 'reports') }}
 {% endif %}

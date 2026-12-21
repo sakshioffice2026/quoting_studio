@@ -95,8 +95,7 @@
           <option value="windows" {{ 'selected' if _int == 'windows' }}>Window</option>
           <option value="roof"    {{ 'selected' if _int == 'roof' }}>Roof</option>
           <option value="garage"  {{ 'selected' if _int == 'garage' }}>Garage</option>
-          <option value="grill"   {{ 'selected' if _int == 'grill' }}>Grill</option>
-          <option value="both"    {{ 'selected' if _int == 'both' }}>Both</option>
+          <option value="grill"   {{ 'selected' if _int == 'grill' }}>Grill</option>  
         </select>
       </div>
 
@@ -124,6 +123,15 @@
                maxlength="60">
       </div>
       
+      <div class="form-group">
+        <label class="form-label" for="assigned_to">Assigned to</label>
+        <select class="form-control" id="assigned_to" name="assigned_to">
+          <option value="">Unassigned</option>
+          {% for u in team %}
+          <option value="{{ u.id }}" {{ 'selected' if (request.form.get('assigned_to') or current_user.id|string) == u.id|string }}>{{ u.full_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
       <div class="form-group">
         <label class="form-label" for="notes">Notes</label>
         <textarea class="form-control" id="notes" name="notes" rows="3"

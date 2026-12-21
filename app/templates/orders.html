@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% from '_ui_macros.html' import pill %}
-{% block title %}Orders — FenestraOne{% endblock %}
+{% block title %}Sales Orders — FenestraOne{% endblock %}
 {% block body %}
 <div class="dash-layout">
   {% include '_nav_sidebar.html' %}
@@ -14,7 +14,7 @@
     {# =================== 1. HEADER =================== #}
     <div class="page-header">
       <div>
-        <h1>Orders</h1>
+         <h1>Sales Orders</h1>
         <div class="sub mono">{{ orders|length }} record{{ 's' if orders|length != 1 }}</div>
       </div>
     </div>
@@ -92,7 +92,7 @@
       <div class="empty-state">
         <div class="icon">📦</div>
                 <p>No orders yet. Orders are raised after the survey is approved.</p>
-        <a href="{{ url_for('quotation.index') }}" class="btn btn-primary">Go to Quotations</a>
+                <a href="{{ url_for('quotation.index') }}" class="btn btn-primary">Go to Quotes</a>
       </div>
       {% endif %}
     </div>

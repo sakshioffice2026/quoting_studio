@@ -49,6 +49,7 @@
       <a class="btn" href="{{ url_for('customer_auth.home') }}">Dashboard</a>
       <a class="btn" href="{{ url_for('customer_auth.quotes') }}">My Quotes</a>
       <a class="btn" href="{{ url_for('customer_auth.invoices') }}">Invoices</a>
+     <a class="btn" href="{{ url_for('customer_auth.account') }}">My Account</a>
       <a class="btn btn-primary" href="{{ url_for('customer_auth.ticket_new') }}">New Ticket</a>
       <form method="POST" action="{{ url_for('customer_auth.logout') }}" style="margin:0;">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

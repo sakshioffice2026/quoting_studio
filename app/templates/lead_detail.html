@@ -87,7 +87,7 @@
           </span>
           <div>
             <div class="info-grid-label">Source</div>
-            <div class="info-grid-value">{{ pill(({'website': 'Website Form', 'call': 'Phone'}).get(lead.source_channel, lead.source_channel.replace('_', ' ')|title), 'neutral') }}</div>
+                        <div class="info-grid-value">{{ pill(({'website': 'Website Form', 'customer_portal': 'Customer Portal', 'call': 'Phone', 'referral': 'Referral', 'meta_ad': 'Meta Ad', 'google_ad': 'Google Ad', 'walk_in': 'Walk-in', 'architect': 'Architect / Dealer', 'exhibition': 'Exhibition', 'social': 'Social'}).get(lead.source_channel, lead.source_channel.replace('_', ' ')|title), 'neutral') }}</div>
           </div>
         </div>
 
@@ -411,7 +411,7 @@
             <option value="whatsapp">WhatsApp</option>
             <option value="email">Email</option>
             <option value="visit">Visit</option>
-            <option value="note">Note</option><option value="visit">Visit</option>
+            <option value="note">Note</option>
           </select>
         </div>
 
