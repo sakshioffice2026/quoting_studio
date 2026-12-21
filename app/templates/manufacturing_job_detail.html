@@ -23,6 +23,8 @@
         <div class="lead-header-actions" style="display:flex; gap:8px;">
           {% if job.order %}
           <a href="{{ url_for('order.detail', order_id=job.order_id) }}" class="btn btn-secondary btn-sm">Order</a>
+          <a href="{{ url_for('manufacturing.export_csv', order_id=job.order_id) }}" class="btn btn-secondary btn-sm">Export CSV</a>
+          <a href="{{ url_for('manufacturing.export_pdf', order_id=job.order_id) }}" class="btn btn-secondary btn-sm">Export PDF</a>
           {% endif %}
           <a href="{{ url_for('manufacturing.index') }}" class="btn btn-secondary btn-sm">← All Jobs</a>
         </div>

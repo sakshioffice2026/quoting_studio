@@ -9,7 +9,7 @@ from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 
 from ..models.installation import Installation, InstallationStatus, TestResult
-from ..models.user import UserRole
+from ..models.user import User, UserRole
 from ..services.domain import installation_service
 
 installation_bp = Blueprint('installation', __name__)
@@ -94,6 +94,11 @@ def index():
         'installations.html',
         installations=installations,
         ready_orders=ready_orders,
+        installers=[] if installer_only else User.query.filter_by(
+            tenant_id=current_user.tenant_id,
+            role=UserRole.INSTALLER,
+            is_active=True,
+        ).order_by(User.full_name).all(),
         status_filter=status,
         InstallationStatus=InstallationStatus,
     )
@@ -170,6 +175,11 @@ def create(order_id):
             team_lead_name=(
                 request.form.get('team_lead_name') or ''
             ).strip() or None,
+            installer_user_id=(
+                int(request.form['installer_user_id'])
+                if (request.form.get('installer_user_id') or '').isdigit()
+                else None
+            ),
             installer_name=(
                 request.form.get('installer_name') or ''
             ).strip() or None,
@@ -382,7 +392,32 @@ def resolve_all(installation_id):
         )
     )
 
+# ------------------------------------------------------------------ #
+#  POST /installations/<id>/signoff-otp
+# ------------------------------------------------------------------ #
+@installation_bp.route(
+    '/installations/<int:installation_id>/signoff-otp',
+    methods=['POST'],
+)
+@login_required
+def signoff_otp(installation_id):
+    try:
+        email = installation_service.request_signoff_otp(
+            current_user.tenant_id,
+            installation_id,
+        )
+        flash(f'Sign-off OTP sent to {email}.', 'success')
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+    except Exception:
+        flash('Could not send the OTP email. Check email settings and try again.', 'error')
 
+    return redirect(
+        url_for(
+            'installation.detail',
+            installation_id=installation_id,
+        )
+    )
 # ------------------------------------------------------------------ #
 #  POST /installations/<id>/signoff
 # ------------------------------------------------------------------ #
@@ -419,6 +454,7 @@ def signoff(installation_id):
             ),
             handover_notes=request.form.get('handover_notes') or None,
             handover_file_path=file_path,
+            otp_code=(request.form.get('otp_code') or '').strip() or None,
         )
 
         flash(

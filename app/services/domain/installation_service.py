@@ -552,7 +552,50 @@ def resolve_all_snags(
 
     return installation
 
+# ------------------------------------------------------------------ #
+#  Customer sign-off OTP
+# ------------------------------------------------------------------ #
 
+SIGNOFF_OTP_VALID_MINUTES = 30
+
+
+def request_signoff_otp(tenant_id: int, installation_id: int) -> str:
+    import secrets
+    from datetime import timedelta
+    from werkzeug.security import generate_password_hash
+    from ...models.lead import Lead
+    from ...models.tenant import Tenant
+    from .email_service import send_email
+
+    installation = _get_or_raise(tenant_id, installation_id)
+    if installation.status != InstallationStatus.IN_PROGRESS:
+        raise ValueError('OTP can only be requested while the installation is In Progress.')
+
+    order = db.session.get(Order, installation.order_id)
+    lead = Lead.query.filter_by(tenant_id=tenant_id, project_id=order.project_id).first()
+    if not lead or not (lead.email or '').strip():
+        raise ValueError('Customer email not found; cannot send OTP.')
+
+    code = f'{secrets.randbelow(1000000):06d}'
+    installation.signoff_otp_hash = generate_password_hash(code)
+    installation.signoff_otp_expires_at = datetime.utcnow() + timedelta(minutes=SIGNOFF_OTP_VALID_MINUTES)
+    installation.signoff_otp_attempts = 0
+
+    tenant = db.session.get(Tenant, tenant_id)
+    try:
+        send_email(
+            tenant,
+            lead.email.strip(),
+            f'Your installation sign-off code ({installation.install_number})',
+            f'<p>Your sign-off code is <strong>{code}</strong>.</p>'
+            f'<p>Share it with the installer only if the installation is complete. '
+            f'Valid for {SIGNOFF_OTP_VALID_MINUTES} minutes.</p>',
+        )
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+    return lead.email.strip()
 # ------------------------------------------------------------------ #
 #  Customer sign-off / handover  ->  INSTALL-COMPLETED
 # ------------------------------------------------------------------ #
@@ -563,6 +606,7 @@ def sign_off(
     signed_by:          str,
     handover_notes:     str | None = None,
     handover_file_path: str | None = None,
+    otp_code:           str | None = None,
 ) -> Installation:
     installation = _get_or_raise(tenant_id, installation_id)
 
@@ -580,6 +624,24 @@ def sign_off(
             'Every opening must pass its functional test before customer sign-off.'
         )
 
+    if not otp_code:
+        raise ValueError('Customer OTP is required for sign-off.')
+    if not installation.signoff_otp_hash or not installation.signoff_otp_expires_at:
+        raise ValueError('No OTP has been sent. Request a sign-off OTP first.')
+    if installation.signoff_otp_expires_at < datetime.utcnow():
+        raise ValueError('OTP has expired. Request a new one.')
+    if (installation.signoff_otp_attempts or 0) >= 3:
+        raise ValueError('Too many wrong attempts. Request a new OTP.')
+
+    from werkzeug.security import check_password_hash
+    if not check_password_hash(installation.signoff_otp_hash, otp_code.strip()):
+        installation.signoff_otp_attempts = (installation.signoff_otp_attempts or 0) + 1
+        db.session.commit()
+        raise ValueError('Incorrect OTP.')
+
+    installation.signoff_otp_hash = None
+    installation.signoff_otp_expires_at = None
+    installation.signoff_otp_attempts = 0
     now = datetime.utcnow()
 
     installation.status = InstallationStatus.COMPLETED

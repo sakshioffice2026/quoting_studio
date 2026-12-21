@@ -313,6 +313,7 @@ class ServiceTicket(db.Model):
 
     scheduled_date       = db.Column(db.Date, nullable=True)
     technician_name      = db.Column(db.String(200), nullable=True)
+    assigned_to          = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True, index=True)
     started_at           = db.Column(db.DateTime, nullable=True)
 
     resolution_notes     = db.Column(db.Text, nullable=True)

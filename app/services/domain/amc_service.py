@@ -61,13 +61,16 @@ def get_ticket(tenant_id: int, ticket_id: int) -> ServiceTicket | None:
 
 
 def list_tickets(tenant_id: int, status: str | None = None,
-                 service_type: str | None = None) -> list[ServiceTicket]:
+                                  service_type: str | None = None,
+                                  assigned_to: int | None = None) -> list[ServiceTicket]:
     from sqlalchemy import desc
     q = ServiceTicket.query.filter_by(tenant_id=tenant_id)
     if status:
         q = q.filter_by(status=status)
     if service_type:
         q = q.filter_by(service_type=service_type)
+    if assigned_to:
+        q = q.filter_by(assigned_to=assigned_to)
     return q.order_by(desc(ServiceTicket.opened_at)).all()
 
 
@@ -491,13 +494,23 @@ def schedule_ticket(
     ticket_id:       int,
     scheduled_date:  date,
     technician_name: str | None = None,
+    technician_user_id: int | None = None,
 ) -> ServiceTicket:
     ticket = _ticket_or_raise(tenant_id, ticket_id)
     if ticket.status not in TicketStatus.ACTIVE:
         raise ValueError(f'Only open tickets can be scheduled; status={ticket.status}')
     if not scheduled_date:
         raise ValueError('A valid scheduled date is required.')
-
+    if technician_user_id:
+        from ...models.user import User, UserRole
+        tech = User.query.filter_by(
+            id=technician_user_id, tenant_id=tenant_id,
+            role=UserRole.INSTALLER, is_active=True,
+        ).first()
+        if not tech:
+            raise ValueError('Selected technician was not found or is not an active installer.')
+        ticket.assigned_to = tech.id
+        ticket.technician_name = tech.full_name
     ticket.scheduled_date = scheduled_date
     if technician_name:
         ticket.technician_name = technician_name

@@ -49,6 +49,7 @@ class Survey(db.Model):
     scheduled_date = db.Column(db.Date, nullable=True)
     completed_date = db.Column(db.Date, nullable=True)
     surveyor_name  = db.Column(db.String(200), nullable=True)
+    surveyor_user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True, index=True)
     notes          = db.Column(db.Text, nullable=True)
 
     status = db.Column(db.String(20), default=SurveyStatus.SCHEDULED, nullable=False, index=True)

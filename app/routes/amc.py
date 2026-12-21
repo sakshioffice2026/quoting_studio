@@ -12,6 +12,7 @@ from werkzeug.utils import secure_filename
 from ..models.amc import (
     AmcContract, AmcStatus, AmcTier, TicketStatus, ServiceType, Coverage,
 )
+from ..models.user import User, UserRole
 from ..services.domain import amc_service, installation_service
 
 amc_bp = Blueprint('amc', __name__)
@@ -213,7 +214,10 @@ def tickets():
     service_type = request.args.get('service_type') or None
     return render_template(
         'service_tickets.html',
-        tickets=amc_service.list_tickets(tenant_id, status=status, service_type=service_type),
+                tickets=amc_service.list_tickets(
+            tenant_id, status=status, service_type=service_type,
+            assigned_to=current_user.id if current_user.role == UserRole.INSTALLER else None,
+        ),
         warranties=amc_service.list_warranties(tenant_id),
         status_filter=status,
         type_filter=service_type,
@@ -271,10 +275,18 @@ def ticket_detail(ticket_id):
     if not ticket:
         flash('Service ticket not found.', 'error')
         return redirect(url_for('amc.tickets'))
+    if current_user.role == UserRole.INSTALLER and ticket.assigned_to != current_user.id:
+        flash('Service ticket not found.', 'error')
+        return redirect(url_for('amc.tickets'))
     return render_template(
         'service_ticket_detail.html',
         ticket=ticket,
         TicketStatus=TicketStatus,
+        installers=User.query.filter_by(
+            tenant_id=current_user.tenant_id,
+            role=UserRole.INSTALLER,
+            is_active=True,
+        ).order_by(User.full_name).all(),
     )
 
 
@@ -287,6 +299,7 @@ def ticket_schedule(ticket_id):
             ticket_id       = ticket_id,
             scheduled_date  = _parse_date(request.form.get('scheduled_date')),
             technician_name = (request.form.get('technician_name') or '').strip() or None,
+            technician_user_id = request.form.get('technician_user_id', type=int),
         )
         flash(f'Ticket {ticket.ticket_number} scheduled.', 'success')
     except (ValueError, LookupError) as exc:

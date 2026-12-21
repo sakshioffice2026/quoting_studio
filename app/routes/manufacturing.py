@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+from flask import Blueprint, render_template, request, redirect, url_for, flash, Response
 from flask_login import login_required, current_user
 
 from ..models.manufacturing_job import JobStatus, ProductionStage, QcResult
@@ -141,3 +141,43 @@ def complete(job_id):
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('manufacturing.detail', job_id=job_id))
+
+
+# ------------------------------------------------------------------ #
+#  GET /orders/<id>/manufacturing/export.csv
+# ------------------------------------------------------------------ #
+@manufacturing_bp.route('/orders/<int:order_id>/manufacturing/export.csv')
+@login_required
+def export_csv(order_id):
+    try:
+        filename, text = manufacturing_service.export_csv(current_user.tenant_id, order_id)
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+        return redirect(url_for('manufacturing.index'))
+    return Response(
+        text,
+        mimetype='text/csv',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'},
+    )
+
+
+# ------------------------------------------------------------------ #
+#  GET /orders/<id>/manufacturing/export.pdf
+# ------------------------------------------------------------------ #
+@manufacturing_bp.route('/orders/<int:order_id>/manufacturing/export.pdf')
+@login_required
+def export_pdf(order_id):
+    from ..services.domain.pdf_manufacturing import build_manufacturing_pdf
+    try:
+        filename, pdf_bytes = build_manufacturing_pdf(current_user.tenant_id, order_id)
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+        return redirect(url_for('manufacturing.index'))
+    except Exception:
+        flash('Could not generate the manufacturing PDF.', 'error')
+        return redirect(url_for('manufacturing.index'))
+    return Response(
+        pdf_bytes,
+        mimetype='application/pdf',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'},
+    )

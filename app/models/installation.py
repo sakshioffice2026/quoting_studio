@@ -125,7 +125,9 @@ class Installation(db.Model):
     signed_by            = db.Column(db.String(200), nullable=True)
     handover_notes       = db.Column(db.Text, nullable=True)
     handover_file_path   = db.Column(db.String(500), nullable=True)
-
+    signoff_otp_hash       = db.Column(db.String(256), nullable=True)
+    signoff_otp_expires_at = db.Column(db.DateTime, nullable=True)
+    signoff_otp_attempts   = db.Column(db.Integer, default=0, nullable=False, server_default='0')
     assigned_to          = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
     created_by           = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
 

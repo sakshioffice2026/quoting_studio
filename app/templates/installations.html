@@ -101,7 +101,20 @@
                    id="installer_name_{{ row.order.id }}"
                    name="installer_name">
           </div>
-
+          <div class="form-group">
+            <label class="form-label"
+                   for="installer_user_id_{{ row.order.id }}">
+              Assign Installer (login)
+            </label>
+            <select class="form-control"
+                    id="installer_user_id_{{ row.order.id }}"
+                    name="installer_user_id">
+              <option value="">— None —</option>
+              {% for u in installers %}
+              <option value="{{ u.id }}">{{ u.full_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
           <div class="form-group">
             <label class="form-label"
                    for="site_contact_name_{{ row.order.id }}">

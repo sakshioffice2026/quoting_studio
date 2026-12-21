@@ -1,0 +1,136 @@
+{% extends 'base.html' %}
+{% block title %}PRD Reports — FenestraOne{% endblock %}
+{% block body %}
+<div class="dash-layout">
+  {% include '_nav_sidebar.html' %}
+
+  <div class="dash-content">
+
+    <style>
+      .rep-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:12px; }
+      .rep-grid .info-card { margin:0; }
+      .rep-table { width:100%; border-collapse:collapse; font-size:13px; }
+      .rep-table th, .rep-table td { padding:6px 8px; border-bottom:1px solid #EFEAE0; text-align:left; }
+    </style>
+
+    <div class="page-header">
+      <div><h1>Reports &amp; Analytics</h1><div class="sub mono">Last {{ data.days }} days</div></div>
+      <form method="GET" style="display:flex; gap:8px; align-items:center;">
+        <select name="days" class="form-control" onchange="this.form.submit()">
+          {% for d in [30, 90, 180, 365] %}
+          <option value="{{ d }}" {{ 'selected' if data.days == d else '' }}>{{ d }} days</option>
+          {% endfor %}
+        </select>
+      </form>
+    </div>
+
+    {# 1. Lead Report #}
+    <div class="ui-card">
+      <div class="ui-card-title">Lead Report</div>
+      <div class="rep-grid">
+        <div class="info-card"><div class="info-card-label">Total leads</div><div class="info-card-value">{{ data.leads.total }}</div></div>
+        <div class="info-card"><div class="info-card-label">Qualified</div><div class="info-card-value">{{ data.leads.qualified }}</div></div>
+        <div class="info-card"><div class="info-card-label">Lead → Qualified</div><div class="info-card-value">{{ data.leads.conversion_pct }}%</div></div>
+      </div>
+      <table class="rep-table">
+        <tr><th>Source</th><th>Leads</th></tr>
+        {% for k, v in data.leads.by_source.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% else %}<tr><td colspan="2">No data</td></tr>{% endfor %}
+      </table>
+      <table class="rep-table" style="margin-top:10px;">
+        <tr><th>Status</th><th>Leads</th></tr>
+        {% for k, v in data.leads.by_status.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% else %}<tr><td colspan="2">No data</td></tr>{% endfor %}
+      </table>
+    </div>
+
+    {# 2. Quote Report #}
+    <div class="ui-card">
+      <div class="ui-card-title">Quote Report</div>
+      <div class="rep-grid">
+        <div class="info-card"><div class="info-card-label">Issued</div><div class="info-card-value">{{ data.quotes.issued }}</div></div>
+        <div class="info-card"><div class="info-card-label">Approved</div><div class="info-card-value">{{ data.quotes.accepted }}</div></div>
+        <div class="info-card"><div class="info-card-label">Rejected</div><div class="info-card-value">{{ data.quotes.rejected }}</div></div>
+        <div class="info-card"><div class="info-card-label">Expired</div><div class="info-card-value">{{ data.quotes.expired }}</div></div>
+        <div class="info-card"><div class="info-card-label">Average value</div><div class="info-card-value">{{ data.quotes.avg_value }}</div></div>
+        <div class="info-card"><div class="info-card-label">Approval rate</div><div class="info-card-value">{{ data.quotes.approval_pct }}%</div></div>
+      </div>
+    </div>
+
+    {# 3. Job Pipeline Report #}
+    <div class="ui-card">
+      <div class="ui-card-title">Job Pipeline Report</div>
+      <table class="rep-table">
+        <tr><th>Stage</th><th>Active jobs</th><th>Avg days open</th></tr>
+        {% for r in data.pipeline.by_stage %}
+        <tr><td>{{ r.stage }}</td><td>{{ r.count }}</td><td>{{ r.avg_days_open }}</td></tr>
+        {% endfor %}
+      </table>
+      <div class="ui-card-title" style="margin-top:14px;">Overdue ({{ data.pipeline.overdue|length }})</div>
+      <table class="rep-table">
+        <tr><th>Order</th><th>Promised date</th><th>Current stage</th></tr>
+        {% for o in data.pipeline.overdue %}
+        <tr><td>{{ o.order_number }}</td><td>{{ o.promised.strftime('%d %b %Y') }}</td><td>{{ o.stage }}</td></tr>
+        {% else %}<tr><td colspan="3">None</td></tr>{% endfor %}
+      </table>
+    </div>
+
+    {# 4. Installer Report #}
+    <div class="ui-card">
+      <div class="ui-card-title">Installer Report</div>
+      <table class="rep-table">
+        <tr><th>Installer</th><th>Jobs</th><th>Completed</th><th>Avg completion (hrs)</th><th>Issue rate</th></tr>
+        {% for r in data.installers %}
+        <tr><td>{{ r.installer }}</td><td>{{ r.jobs }}</td><td>{{ r.completed }}</td><td>{{ r.avg_hours }}</td><td>{{ r.issue_pct }}%</td></tr>
+        {% else %}<tr><td colspan="5">No data</td></tr>{% endfor %}
+      </table>
+    </div>
+
+    {# 5. Survey Report #}
+    <div class="ui-card">
+      <div class="ui-card-title">Survey Report</div>
+      <div class="rep-grid">
+        <div class="info-card"><div class="info-card-label">Surveys</div><div class="info-card-value">{{ data.surveys.total }}</div></div>
+        <div class="info-card"><div class="info-card-label">No Change</div><div class="info-card-value">{{ data.surveys.no_change }}</div></div>
+        <div class="info-card"><div class="info-card-label">Minor Change</div><div class="info-card-value">{{ data.surveys.minor_change }}</div></div>
+        <div class="info-card"><div class="info-card-label">Requote Required</div><div class="info-card-value">{{ data.surveys.requote }}</div></div>
+        <div class="info-card"><div class="info-card-label">Avg width delta (mm)</div><div class="info-card-value">{{ data.surveys.avg_width_delta_mm }}</div></div>
+        <div class="info-card"><div class="info-card-label">Avg height delta (mm)</div><div class="info-card-value">{{ data.surveys.avg_height_delta_mm }}</div></div>
+      </div>
+    </div>
+
+    {# 6. Service Report #}
+    <div class="ui-card">
+      <div class="ui-card-title">Service Report</div>
+      <div class="rep-grid">
+        <div class="info-card"><div class="info-card-label">Tickets</div><div class="info-card-value">{{ data.service.total }}</div></div>
+        <div class="info-card"><div class="info-card-label">Avg resolution (hrs)</div><div class="info-card-value">{{ data.service.avg_resolution_hours }}</div></div>
+      </div>
+      <table class="rep-table">
+        <tr><th>Open by priority</th><th>Tickets</th></tr>
+        {% for k, v in data.service.open_by_priority.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% else %}<tr><td colspan="2">None open</td></tr>{% endfor %}
+      </table>
+      <table class="rep-table" style="margin-top:10px;">
+        <tr><th>Issue type</th><th>Tickets</th></tr>
+        {% for k, v in data.service.by_type.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% else %}<tr><td colspan="2">No data</td></tr>{% endfor %}
+      </table>
+    </div>
+
+    {# 7. Revenue Report #}
+    <div class="ui-card">
+      <div class="ui-card-title">Revenue Report (confirmed orders)</div>
+      <div class="rep-grid">
+        <div class="info-card"><div class="info-card-label">Confirmed order value</div><div class="info-card-value">{{ data.revenue.total }}</div></div>
+        <div class="info-card"><div class="info-card-label">Confirmed orders</div><div class="info-card-value">{{ data.revenue.orders }}</div></div>
+      </div>
+      <table class="rep-table">
+        <tr><th>Month</th><th>Order value</th></tr>
+        {% for k, v in data.revenue.by_month.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% else %}<tr><td colspan="2">No data</td></tr>{% endfor %}
+      </table>
+      <table class="rep-table" style="margin-top:10px;">
+        <tr><th>Material</th><th>Order value</th></tr>
+        {% for k, v in data.revenue.by_material.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% else %}<tr><td colspan="2">No data</td></tr>{% endfor %}
+      </table>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

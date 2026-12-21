@@ -268,8 +268,13 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="slide-panel-body">
       <div class="form-group">
-        <label class="form-label" for="surveyor_name">Surveyor</label>
-        <input class="form-control" type="text" id="surveyor_name" name="surveyor_name" value="{{ survey.surveyor_name or '' }}" required>
+        <label class="form-label" for="surveyor_user_id">Surveyor</label>
+        <select class="form-control" id="surveyor_user_id" name="surveyor_user_id" required>
+          <option value="">— Select surveyor —</option>
+          {% for u in surveyors %}
+          <option value="{{ u.id }}" {{ 'selected' if survey.surveyor_user_id == u.id else '' }}>{{ u.full_name }}</option>
+          {% endfor %}
+        </select>
       </div>
       <div class="form-group">
         <label class="form-label" for="scheduled_date">Visit date</label>

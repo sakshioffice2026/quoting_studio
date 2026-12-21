@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, current_app
+from flask import Blueprint, render_template, current_app, request, abo
 from flask_login import login_required, current_user
 from ..models import Project, Quotation, QuotationStatus, ProjectStatus, Order, ManufacturingJob
 from ..models.order import OrderStatus
@@ -94,3 +94,18 @@ def index():
     except Exception as exc:
         current_app.logger.exception('Reports page error: %s', exc)
         return render_template('reports.html', stats={}, recent_quotes=[])
+
+
+@reports_bp.route('/reports/prd')
+@login_required
+def prd_reports():
+    if not current_user.is_admin:
+        abort(403)
+    from ..services.domain import report_service
+    days = request.args.get('days', 90, type=int)
+    if days not in (30, 90, 180, 365):
+        days = 90
+    return render_template(
+        'reports_prd.html',
+        data=report_service.all_reports(current_user.tenant_id, days),
+    )

@@ -88,19 +88,31 @@ def create_for_accepted_quotation(tenant_id: int, quotation, created_by=None):
     return survey
 
 
-def assign_and_schedule(tenant_id: int, survey_id: int, surveyor_name, scheduled_date, notes=None):
+def assign_and_schedule(tenant_id: int, survey_id: int, surveyor_name, scheduled_date, notes=None, surveyor_user_id=None):
     survey = survey_repo.get_by_id(tenant_id, survey_id)
     if not survey:
         raise LookupError('Survey not found')
     if survey.status in (SurveyStatus.COMPLETED, SurveyStatus.APPROVED, SurveyStatus.REQUOTE):
         raise ValueError('This survey can no longer be rescheduled')
-    if not surveyor_name or not scheduled_date:
+    if not (surveyor_name or surveyor_user_id) or not scheduled_date:
         raise ValueError('Surveyor and visit date are required')
     fields = {
         'surveyor_name': surveyor_name,
         'scheduled_date': scheduled_date,
         'status': SurveyStatus.SCHEDULED,
     }
+    if surveyor_user_id:
+        from ...models.user import User, UserRole
+        surveyor = User.query.filter(
+            User.id == surveyor_user_id,
+            User.tenant_id == tenant_id,
+            User.is_active.is_(True),
+            User.role.in_([UserRole.SURVEYOR, UserRole.ENGINEER]),
+        ).first()
+        if not surveyor:
+            raise ValueError('Selected surveyor was not found or is not an active surveyor.')
+        fields['surveyor_user_id'] = surveyor.id
+        fields['surveyor_name'] = surveyor.full_name
     if notes:
         fields['notes'] = notes
     survey_repo.update(survey, **fields)

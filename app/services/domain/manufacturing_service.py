@@ -1,4 +1,6 @@
 import json
+import csv
+import io
 from datetime import datetime, date
 
 from ...extensions import db
@@ -290,3 +292,39 @@ def complete_job(tenant_id: int, job_id: int) -> ManufacturingJob:
     except Exception as exc:
         current_app.logger.warning('Manufacturing completed notification failed for job %s: %s', job.id, exc)
     return job
+
+
+def export_csv(tenant_id: int, order_id: int) -> tuple[str, str]:
+    """Returns (filename, csv_text) for all manufacturing jobs of an order."""
+    order = Order.query.filter_by(id=order_id, tenant_id=tenant_id).first()
+    if not order:
+        raise LookupError('Order not found.')
+    jobs = list_for_order(tenant_id, order_id)
+    if not jobs:
+        raise ValueError('No manufacturing jobs exist for this order yet.')
+
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow([
+        'job_id', 'order_number', 'job_number', 'opening', 'width_mm', 'height_mm',
+        'shape', 'material_and_finish', 'profile_codes', 'material_batch_ref',
+        'status', 'production_stage', 'planned_completion_date',
+    ])
+    for j in jobs:
+        o = j.opening
+        w.writerow([
+            j.job_id or order.job_id if hasattr(order, 'job_id') else j.job_id,
+            order.order_number,
+            j.job_number,
+            o.label if o else '',
+            o.width_mm if o else '',
+            o.height_mm if o else '',
+            o.shape if o else '',
+            o.material_spec if o else '',
+            j.profile_codes_json or '',
+            j.material_batch_ref or '',
+            JobStatus.LABELS.get(j.status, j.status),
+            j.production_stage,
+            j.planned_completion_date.isoformat() if j.planned_completion_date else '',
+        ])
+    return f'{order.order_number}_manufacturing.csv', buf.getvalue()

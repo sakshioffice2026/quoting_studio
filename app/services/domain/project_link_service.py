@@ -150,6 +150,8 @@ def attach_lead_to_project(tenant_id: int, lead_id: int, created_by: int,
   
     if lead.status != LeadStatus.QUALIFIED:
         raise ValueError('Lead must be Qualified before a Project can be created')
+    if lead.project_id:
+        raise ValueError('This lead already has a Project / Configuration.')
     customer_id = lead.customer_id
     if not customer_id:
         customer = get_or_create_customer(

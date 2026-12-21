@@ -104,7 +104,10 @@ def enforce_role_access():
         if any(current_user.can(s) for s in sections):
             return None
         return _deny()
-
+    if (current_user.role == UserRole.INSTALLER
+            and request.method == 'GET'
+            and (request.endpoint or '') in {'amc.tickets', 'amc.ticket_detail'}):
+        return None
     if bp in OPS:
         if current_user.is_admin or current_user.can('quotations'):
             return None

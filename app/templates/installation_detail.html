@@ -605,6 +605,32 @@
 
       <div class="form-group">
         <label class="form-label"
+               for="otp_code">
+          Customer OTP *
+        </label>
+
+        <input type="text"
+               class="form-control"
+               id="otp_code"
+               name="otp_code"
+               inputmode="numeric"
+               maxlength="6"
+               autocomplete="one-time-code"
+               placeholder="6-digit code">
+
+        <button type="submit"
+                class="btn btn-secondary btn-sm"
+                style="margin-top:6px;"
+                formnovalidate
+                formaction="{{ url_for(
+                  'installation.signoff_otp',
+                  installation_id=installation.id
+                ) }}">
+          Send OTP to customer
+        </button>
+      </div>
+      <div class="form-group">
+        <label class="form-label"
                for="handover_notes">
           Handover notes
         </label>

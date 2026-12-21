@@ -94,6 +94,7 @@
 {{ item('installation.index', 'Installations', 'wrench', a_install) }}
 {% endif %}
 {% if u.is_admin or u.can('quotations') %}
+{% if u.is_admin or u.can('quotations') or u.role == 'installer' %}
 {{ item('amc.tickets', 'Service Tickets', 'message', _bp == 'amc') }}
 {% endif %}
 {% if u.can('calendar') %}

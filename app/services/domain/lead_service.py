@@ -121,6 +121,21 @@ def qualify_lead(tenant_id: int, lead_id: int):
     lead_repo.update(lead, status=LeadStatus.QUALIFIED,
                       follow_up_status=FollowUpStatus.QUALIFIED, customer_id=customer.id)
     db.session.commit()
+    if not lead.project_id:
+        try:
+            from flask_login import current_user
+            from . import project_link_service
+            creator_id = (
+                current_user.id
+                if getattr(current_user, 'is_authenticated', False)
+                else lead.assigned_to
+            )
+            if creator_id:
+                project_link_service.attach_lead_to_project(tenant_id, lead_id, creator_id)
+        except Exception as exc:
+            db.session.rollback()
+            from flask import current_app
+            current_app.logger.warning('Auto-create configuration failed for lead %s: %s', lead_id, exc)
     from flask import current_app
     try:
         from ...models.tenant import Tenant

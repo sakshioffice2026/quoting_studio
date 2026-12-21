@@ -3,7 +3,7 @@ from flask_login import login_required, current_user
 
 from ..services.domain import survey_service, preliminary_selection_service, lead_service
 from ..models.survey import SurveyStatus, SurveyFlag
-
+from ..models.user import User, UserRole
 survey_bp = Blueprint('survey', __name__)
 
 
@@ -76,8 +76,12 @@ def detail(survey_id):
                               .first())
     return render_template('survey_detail.html', survey=survey, lead=lead, openings=openings,
                            comparison=comparison, accepted_quotation=accepted_quotation,
-                           SurveyStatus=SurveyStatus, SurveyFlag=SurveyFlag)
-
+                           SurveyStatus=SurveyStatus, SurveyFlag=SurveyFlag,
+                           surveyors=User.query.filter(
+                               User.tenant_id == current_user.tenant_id,
+                               User.is_active.is_(True),
+                               User.role.in_([UserRole.SURVEYOR, UserRole.ENGINEER]),
+                           ).order_by(User.full_name).all())
 @survey_bp.route('/surveys/<int:survey_id>/reschedule', methods=['POST'])
 @login_required
 def reschedule(survey_id):
@@ -144,6 +148,7 @@ def assign(survey_id):
         survey_service.assign_and_schedule(
             current_user.tenant_id, survey_id,
             surveyor_name=request.form.get('surveyor_name') or None,
+            surveyor_user_id=request.form.get('surveyor_user_id', type=int),
             scheduled_date=_parse_date(request.form.get('scheduled_date')),
             notes=request.form.get('notes') or None,
         )
