@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Job — FenestraOne</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/quoting-studio.css') }}">
+  <style>
+    .portal-wrap { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
+    .portal-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+    .portal-top h1 { font-size: 20px; margin: 0; }
+    .portal-top .sub { font-size: 13px; color: #566; margin-top: 2px; }
+    .portal-job { background: #fff; border: 1px solid #DDE3EA; border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; }
+    .portal-job-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .portal-job-title { font-size: 15px; font-weight: 600; }
+    .portal-job-meta { font-size: 12px; color: #566; }
+    .portal-badge { font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+    .portal-badge-done { background: #E8F5EE; color: #1E7B4B; }
+    .portal-badge-active { background: #FFF3DC; color: #9A6200; }
+    .tl { list-style: none; margin: 0; padding: 0; display: flex; gap: 0; overflow-x: auto; }
+    .tl li { flex: 1 1 0; min-width: 96px; text-align: center; position: relative; padding-top: 0; }
+    .tl li::before { content: ""; position: absolute; top: 13px; left: -50%; width: 100%; height: 3px; background: #D5DAE0; z-index: 0; }
+    .tl li:first-child::before { display: none; }
+    .tl li.done::before, .tl li.current::before { background: #2E9E63; }
+    .tl-dot { position: relative; z-index: 1; width: 28px; height: 28px; border-radius: 50%; margin: 0 auto 8px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: #fff; background: #B8C0CA; }
+    .tl li.done .tl-dot { background: #2E9E63; }
+    .tl li.current .tl-dot { background: #F0A020; box-shadow: 0 0 0 4px #FFF3DC; }
+    .tl li.todo .tl-dot { background: #B8C0CA; }
+    .tl-label { font-size: 12px; line-height: 1.3; padding: 0 4px; color: #566; }
+    .tl li.done .tl-label { color: #1E7B4B; font-weight: 600; }
+    .tl li.current .tl-label { color: #9A6200; font-weight: 700; }
+    .portal-section-title { font-size: 14px; font-weight: 600; margin: 0 0 10px; }
+    .portal-next { font-size: 14px; color: #1a1a1a; margin: 0; }
+    .portal-dates { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .portal-dates td { padding: 8px 0; border-bottom: 1px solid #EEF1F5; }
+    .portal-dates td:last-child { text-align: right; font-weight: 600; white-space: nowrap; }
+    .portal-empty { font-size: 13px; color: #566; }
+  </style>
+</head>
+<body>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="flash-stack">
+      {% for cat, msg in messages %}
+        <div class="flash flash-{{ cat }}">{{ msg }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+
+<div class="portal-wrap">
+
+  <div class="portal-top">
+    <div>
+      <h1>{{ lead.project_name or lead.product_interest or 'Your job' }}</h1>
+      <div class="sub">
+        {% if lead.job_id %}{{ lead.job_id }} · {% endif %}
+        {% if lead.product_interest %}{{ lead.product_interest }} · {% endif %}
+        Enquiry received {{ lead.created_at.strftime('%d %b %Y') if lead.created_at else '' }}
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <a class="btn" href="{{ url_for('customer_auth.documents') }}">Documents</a>
+      <a class="btn" href="{{ url_for('customer_auth.home') }}">&larr; All Jobs</a>
+    </div>
+  </div>
+
+  <div class="portal-job">
+    <div class="portal-job-head">
+      <div class="portal-job-title">Current status</div>
+      {% if completed %}
+        <span class="portal-badge portal-badge-done">Completed</span>
+      {% else %}
+        <span class="portal-badge portal-badge-active">In progress</span>
+      {% endif %}
+    </div>
+    <ol class="tl">
+      {% for step in steps %}
+        <li class="{{ step.state }}">
+          <div class="tl-dot">{% if step.state == 'done' %}&#10003;{% else %}{{ loop.index }}{% endif %}</div>
+          <div class="tl-label">{{ step.label }}</div>
+        </li>
+      {% endfor %}
+    </ol>
+  </div>
+
+  <div class="portal-job">
+    <div class="portal-section-title">Next step</div>
+    <p class="portal-next">{{ next_step }}</p>
+  </div>
+
+  <div class="portal-job">
+    <div class="portal-section-title">Key dates</div>
+    {% if dates %}
+      <table class="portal-dates">
+        {% for label, d in dates %}
+        <tr>
+          <td>{{ label }}</td>
+          <td>{{ d.strftime('%d %b %Y') }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    {% else %}
+      <div class="portal-empty">Dates will appear here as your job progresses.</div>
+    {% endif %}
+  </div>
+
+</div>
+
+</body>
+</html>

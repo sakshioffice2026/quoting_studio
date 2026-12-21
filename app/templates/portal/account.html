@@ -51,10 +51,15 @@
     </div>
   </div>
 
+  <form method="POST" action="{{ url_for('customer_auth.account') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
   <div class="portal-card">
     <h2>Profile</h2>
     <dl class="kv">
-      <dt>Name</dt><dd>{{ current_user.full_name }}</dd>
+      <dt>Name</dt>
+      <dd><input type="text" name="full_name" maxlength="150" required
+                 value="{{ current_user.full_name }}" style="width:100%;max-width:320px;"></dd>
       <dt>Email</dt><dd>{{ current_user.email }}</dd>
       <dt>Phone</dt><dd>{{ phone or '—' }}</dd>
       <dt>Last login</dt><dd>{{ current_user.last_login.strftime('%d %b %Y, %H:%M') if current_user.last_login else '—' }}</dd>
@@ -74,10 +79,25 @@
 
   <div class="portal-card">
     <h2>Notifications</h2>
-    <div style="font-size:13px;color:#566;">
-      Status updates are sent to {{ current_user.email }}. To change your details, please contact us.
+    <div style="font-size:13px;color:#566;margin-bottom:10px;">
+      Status updates are sent to {{ current_user.email }}.
     </div>
+    {% if current_user.notify_email is defined %}
+    <label style="display:block;font-size:13px;margin-bottom:6px;">
+      <input type="checkbox" name="notify_email" {{ 'checked' if current_user.notify_email else '' }}>
+      Email notifications
+    </label>
+    {% endif %}
+    {% if current_user.notify_sms is defined %}
+    <label style="display:block;font-size:13px;margin-bottom:6px;">
+      <input type="checkbox" name="notify_sms" {{ 'checked' if current_user.notify_sms else '' }}>
+      SMS notifications
+    </label>
+    {% endif %}
   </div>
+
+  <button type="submit" class="btn btn-primary">Save changes</button>
+  </form>
 
 </div>
 

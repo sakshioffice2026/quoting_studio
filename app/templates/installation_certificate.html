@@ -19,6 +19,9 @@
     .statement { margin-top: 24px; line-height: 1.6; }
     .sign { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; margin-top: 64px; }
     .sign div { border-top: 1px solid #1a1a1a; padding-top: 6px; font-size: 12px; text-align: center; }
+    .logo { max-height: 56px; max-width: 180px; display: block; margin-bottom: 8px; }
+    .photos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+    .photos img { width: 120px; height: 120px; object-fit: cover; border: 1px solid #999; }
     .toolbar { max-width: 800px; margin: 0 auto 16px; text-align: right; }
     .toolbar button { padding: 8px 16px; font-size: 13px; cursor: pointer; }
     @media print { .toolbar { display: none; } body { padding: 0; } }
@@ -30,6 +33,9 @@
   <div class="sheet">
     <div class="head">
       <div>
+        {% if current_user.tenant and current_user.tenant.logo_path %}
+        <img class="logo" src="{{ url_for('uploaded_file', filename=current_user.tenant.logo_path) }}" alt="">
+        {% endif %}
         <h1>Installation Handover Certificate</h1>
         <div class="muted">{{ current_user.tenant.name if current_user.tenant else '' }}</div>
       </div>
@@ -49,6 +55,10 @@
       <div><span>Team lead:</span> {{ installation.team_lead_name or '—' }}</div>
       <div><span>Site contact:</span> {{ installation.site_contact_name or '—' }}{% if installation.site_contact_phone %} ({{ installation.site_contact_phone }}){% endif %}</div>
       <div style="grid-column:1 / -1;"><span>Site address:</span> {{ installation.installation_address or '—' }}</div>
+      {% set _warranty_start = installation.customer_signoff_at or installation.completed_at %}
+      {% if _warranty_start %}
+      <div><span>Warranty start date:</span> {{ _warranty_start.strftime('%d %b %Y') }}</div>
+      {% endif %}
     </div>
 
     <h2>Installation Checklist</h2>
@@ -107,6 +117,24 @@
     {% if installation.handover_notes %}
     <h2>Handover Notes</h2>
     <p>{{ installation.handover_notes }}</p>
+    {% endif %}
+
+    {% if installation.photos_before_list %}
+    <h2>Before Installation</h2>
+    <div class="photos">
+      {% for p in installation.photos_before_list %}
+      <img src="{{ url_for('uploaded_file', filename=p) }}" alt="Before installation">
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if installation.photos_after_list %}
+    <h2>After Installation</h2>
+    <div class="photos">
+      {% for p in installation.photos_after_list %}
+      <img src="{{ url_for('uploaded_file', filename=p) }}" alt="After installation">
+      {% endfor %}
+    </div>
     {% endif %}
 
     <p class="statement">

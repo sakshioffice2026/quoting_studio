@@ -393,6 +393,93 @@ def resolve_all(installation_id):
     )
 
 # ------------------------------------------------------------------ #
+#  POST /installations/<id>/photos   (before / after site photos)
+# ------------------------------------------------------------------ #
+_ALLOWED_PHOTO_EXT = {'.jpg', '.jpeg', '.png', '.webp'}
+
+
+@installation_bp.route(
+    '/installations/<int:installation_id>/photos',
+    methods=['POST'],
+)
+@login_required
+def upload_photos(installation_id):
+    kind = (request.form.get('kind') or '').strip().lower()
+    try:
+        saved = []
+        folder = os.path.join(
+            current_app.config['UPLOAD_FOLDER'],
+            'installation_photos', str(installation_id),
+        )
+        for f in request.files.getlist('photos')[:10]:
+            if not f or not f.filename:
+                continue
+            ext = os.path.splitext(secure_filename(f.filename))[1].lower()
+            if ext not in _ALLOWED_PHOTO_EXT:
+                raise ValueError('Photos must be JPG, PNG or WEBP files.')
+            os.makedirs(folder, exist_ok=True)
+            name = f'{uuid.uuid4().hex}{ext}'
+            f.save(os.path.join(folder, name))
+            saved.append(f'installation_photos/{installation_id}/{name}')
+        if not saved:
+            raise ValueError('Select at least one photo to upload.')
+        installation_service.add_photos(
+            current_user.tenant_id, installation_id, kind, saved,
+        )
+        flash(f'{len(saved)} {kind} photo(s) uploaded.', 'success')
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+
+    return redirect(url_for('installation.detail', installation_id=installation_id))
+
+
+# ------------------------------------------------------------------ #
+#  GET /installations/<id>/photos/<filename>
+# ------------------------------------------------------------------ #
+@installation_bp.route('/installations/<int:installation_id>/photos/<path:filename>')
+@login_required
+def photo_file(installation_id, filename):
+    from flask import send_from_directory
+
+    installation = installation_service.get_installation(
+        current_user.tenant_id, installation_id,
+    )
+    if not installation or not _installer_may_view(installation):
+        abort(404)
+    stored = f'installation_photos/{installation_id}/{filename}'
+    if stored not in (list(installation.photos_before_list)
+                      + list(installation.photos_after_list)):
+        abort(404)
+    folder = os.path.join(
+        current_app.config['UPLOAD_FOLDER'],
+        'installation_photos', str(installation_id),
+    )
+    return send_from_directory(folder, filename)
+
+
+# ------------------------------------------------------------------ #
+#  POST /installations/<id>/notes   (installer site notes)
+# ------------------------------------------------------------------ #
+@installation_bp.route(
+    '/installations/<int:installation_id>/notes',
+    methods=['POST'],
+)
+@login_required
+def save_notes(installation_id):
+    try:
+        installation_service.save_installer_notes(
+            current_user.tenant_id,
+            installation_id,
+            request.form.get('installer_notes'),
+        )
+        flash('Site notes saved.', 'success')
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+
+    return redirect(url_for('installation.detail', installation_id=installation_id))
+
+
+# ------------------------------------------------------------------ #
 #  POST /installations/<id>/signoff-otp
 # ------------------------------------------------------------------ #
 @installation_bp.route(

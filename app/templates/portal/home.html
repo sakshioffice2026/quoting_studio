@@ -58,6 +58,7 @@
     </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
       <a class="btn" href="{{ url_for('customer_auth.quotes') }}">My Quotes</a>
+      <a class="btn" href="{{ url_for('customer_auth.documents') }}">Documents</a>
       <a class="btn" href="{{ url_for('customer_auth.tickets') }}">Support Tickets</a>
       <a class="btn" href="{{ url_for('customer_auth.account') }}">My Account</a>
       <a class="btn" href="{{ url_for('customer_auth.invoices') }}">Invoices</a>
@@ -89,11 +90,14 @@
               Enquiry received {{ lead.created_at.strftime('%d %b %Y') if lead.created_at else '' }}
             </div>
           </div>
-          {% if job.completed %}
-            <span class="portal-badge portal-badge-done">Completed</span>
-          {% else %}
-            <span class="portal-badge portal-badge-active">In progress</span>
-          {% endif %}
+          <div style="display:flex;gap:8px;align-items:center;">
+            {% if job.completed %}
+              <span class="portal-badge portal-badge-done">Completed</span>
+            {% else %}
+              <span class="portal-badge portal-badge-active">In progress</span>
+            {% endif %}
+            <a class="btn" href="{{ url_for('customer_auth.job', lead_id=lead.id) }}">My Job</a>
+          </div>
         </div>
 
         <ol class="tl">

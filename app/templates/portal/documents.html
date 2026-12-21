@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Documents — FenestraOne</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/quoting-studio.css') }}">
+  <style>
+    .portal-wrap { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
+    .portal-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+    .portal-top h1 { font-size: 20px; margin: 0; }
+    .portal-top .sub { font-size: 13px; color: #566; margin-top: 2px; }
+    .portal-job { background: #fff; border: 1px solid #DDE3EA; border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; }
+    .portal-section-title { font-size: 14px; font-weight: 600; margin: 0 0 10px; }
+    .portal-docs { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .portal-docs td { padding: 10px 0; border-bottom: 1px solid #EEF1F5; }
+    .portal-docs td:last-child { text-align: right; white-space: nowrap; }
+    .portal-empty { background: #fff; border: 1px dashed #C5CCD6; border-radius: 10px; padding: 32px 20px; text-align: center; color: #566; font-size: 14px; }
+  </style>
+</head>
+<body>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="flash-stack">
+      {% for cat, msg in messages %}
+        <div class="flash flash-{{ cat }}">{{ msg }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+
+<div class="portal-wrap">
+
+  <div class="portal-top">
+    <div>
+      <h1>Documents</h1>
+      <div class="sub">Quotations, survey reports, order confirmations and completion certificates</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <a class="btn" href="{{ url_for('customer_auth.invoices') }}">Invoices</a>
+      <a class="btn" href="{{ url_for('customer_auth.home') }}">&larr; Back</a>
+    </div>
+  </div>
+
+  {% if docs %}
+    {% for group in ['Quotations', 'Survey reports', 'Order confirmations', 'Completion certificates'] %}
+      {% set items = docs | selectattr('group', 'equalto', group) | list %}
+      {% if items %}
+      <div class="portal-job">
+        <div class="portal-section-title">{{ group }}</div>
+        <table class="portal-docs">
+          {% for d in items %}
+          <tr>
+            <td>{{ d.label }}</td>
+            <td><a class="btn" href="{{ d.url }}">Download</a></td>
+          </tr>
+          {% endfor %}
+        </table>
+      </div>
+      {% endif %}
+    {% endfor %}
+  {% else %}
+    <div class="portal-empty">No documents are available yet.</div>
+  {% endif %}
+
+</div>
+
+</body>
+</html>

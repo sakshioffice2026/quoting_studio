@@ -114,6 +114,10 @@
             <div class="info-grid-label">Site Address</div>
             <div class="info-grid-value">
               {{ installation.installation_address or '—' }}
+              {% if installation.installation_address %}
+              · <a href="https://www.google.com/maps/search/?api=1&query={{ installation.installation_address|urlencode }}"
+                   target="_blank" rel="noopener">Open in Maps</a>
+              {% endif %}
             </div>
           </div>
         </div>
@@ -200,6 +204,55 @@
         {% endif %}
 
       </div>
+    </div>
+
+    {# =================== 3b. SITE PHOTOS & NOTES =================== #}
+    <div class="ui-card">
+      <div class="ui-card-title">Site Photos &amp; Notes</div>
+
+      {% for kind, label, photos in [
+           ('before', 'Before installation', installation.photos_before_list),
+           ('after',  'After installation',  installation.photos_after_list)] %}
+      <div style="margin-bottom:14px;">
+        <div class="info-grid-label" style="margin-bottom:6px;">{{ label }}</div>
+        {% if photos %}
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+          {% for p in photos %}
+          {% set fn = p.split('/')[-1] %}
+          <a href="{{ url_for('installation.photo_file', installation_id=installation.id, filename=fn) }}" target="_blank">
+            <img src="{{ url_for('installation.photo_file', installation_id=installation.id, filename=fn) }}"
+                 alt="{{ label }}" style="width:96px; height:96px; object-fit:cover; border-radius:6px; border:1px solid #DDE3EA;">
+          </a>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="action-note" style="margin-bottom:8px;">No photos uploaded.</div>
+        {% endif %}
+
+        {% if installation.status != InstallationStatus.COMPLETED %}
+        <form method="POST" enctype="multipart/form-data"
+              action="{{ url_for('installation.upload_photos', installation_id=installation.id) }}"
+              style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="kind" value="{{ kind }}">
+          <input type="file" name="photos" multiple accept=".jpg,.jpeg,.png,.webp" required>
+          <button type="submit" class="btn btn-secondary btn-sm">Upload {{ kind }} photos</button>
+        </form>
+        {% endif %}
+      </div>
+      {% endfor %}
+
+      <div class="info-grid-label" style="margin-bottom:6px;">Installer site notes</div>
+      {% if installation.status != InstallationStatus.COMPLETED %}
+      <form method="POST" action="{{ url_for('installation.save_notes', installation_id=installation.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <textarea class="form-control" name="installer_notes" rows="3"
+                  placeholder="Site observations, access issues, deviations">{{ installation.installer_notes or '' }}</textarea>
+        <button type="submit" class="btn btn-secondary btn-sm" style="margin-top:8px;">Save notes</button>
+      </form>
+      {% else %}
+      <div class="info-grid-value" style="white-space:pre-line;">{{ installation.installer_notes or '—' }}</div>
+      {% endif %}
     </div>
 
     {# =================== 4. ORDER PROGRESS =================== #}

@@ -8,11 +8,16 @@ from ...models.amc import (
     Warranty, WarrantyStatus,
     AmcContract, AmcStatus, AmcTier,
     ServiceTicket, TicketStatus, ServiceType, Coverage,
+    TicketMessage,
 )
 from . import installation_service
 
 
 DEFAULT_WARRANTY_MONTHS = 12
+
+# PRD F-116 — ticket issue categories.
+ISSUE_TYPES = ('Service', 'Warranty', 'Damage', 'Billing', 'Other')
+MESSAGE_SENDER_TYPES = ('staff', 'customer')
 
 
 # ------------------------------------------------------------------ #
@@ -417,11 +422,14 @@ def open_ticket(
     reported_by:     str | None = None,
     scheduled_date:  date | None = None,
     technician_name: str | None = None,
+    issue_type:      str | None = None,
 ) -> ServiceTicket:
     order = _require_order(tenant_id, order_id)
 
     if service_type not in ServiceType.ALL:
         raise ValueError('Service type must be Preventive or Complaint.')
+    if issue_type and issue_type not in ISSUE_TYPES:
+        raise ValueError('Issue type must be one of: ' + ', '.join(ISSUE_TYPES) + '.')
     if not title or not title.strip():
         raise ValueError('A short title is required.')
     if not get_warranty_for_order(tenant_id, order_id):
@@ -457,6 +465,7 @@ def open_ticket(
         reported_by     = reported_by,
         scheduled_date  = scheduled_date,
         technician_name = technician_name,
+        issue_type      = issue_type or None,
         opened_at       = now,
         created_by      = created_by,
         created_at      = now,
@@ -589,6 +598,54 @@ def set_ticket_priority(tenant_id: int, ticket_id: int, priority: str) -> Servic
     ticket.updated_at = datetime.utcnow()
     db.session.commit()
     return ticket
+
+
+# ------------------------------------------------------------------ #
+#  Ticket message thread (PRD F-121)
+# ------------------------------------------------------------------ #
+
+def list_messages(tenant_id: int, ticket_id: int) -> list[TicketMessage]:
+    return (
+        TicketMessage.query
+        .filter_by(tenant_id=tenant_id, ticket_id=ticket_id)
+        .order_by(TicketMessage.created_at.asc(), TicketMessage.id.asc())
+        .all()
+    )
+
+
+def add_message(
+    tenant_id:       int,
+    ticket_id:       int,
+    message:         str,
+    sender_type:     str = 'staff',
+    sender_user_id:  int | None = None,
+    sender_name:     str | None = None,
+    attachment_path: str | None = None,
+) -> TicketMessage:
+    ticket = _ticket_or_raise(tenant_id, ticket_id)
+    if sender_type not in MESSAGE_SENDER_TYPES:
+        raise ValueError('Sender type must be staff or customer.')
+    if not message or not message.strip():
+        raise ValueError('Message text is required.')
+
+    now = datetime.utcnow()
+    msg = TicketMessage(
+        tenant_id       = tenant_id,
+        ticket_id       = ticket.id,
+        sender_type     = sender_type,
+        sender_user_id  = sender_user_id,
+        sender_name     = sender_name,
+        message         = message.strip(),
+        attachment_path = attachment_path,
+        created_at      = now,
+    )
+    db.session.add(msg)
+    ticket.updated_at = now
+    db.session.commit()
+
+    if sender_type == 'staff':
+        _notify_ticket_customer(ticket, f'New reply on ticket {ticket.ticket_number}')
+    return msg
 
 
 def _notify_ticket_customer(ticket: ServiceTicket, subject: str) -> None:

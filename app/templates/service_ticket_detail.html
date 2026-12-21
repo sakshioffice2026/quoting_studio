@@ -62,6 +62,12 @@
           <div class="info-grid-label">Title</div>
           <div class="info-grid-value">{{ ticket.title }}</div>
         </div></div>
+        {% if ticket.issue_type %}
+        <div class="info-grid-item"><div>
+          <div class="info-grid-label">Issue Type</div>
+          <div class="info-grid-value">{{ ticket.issue_type }}</div>
+        </div></div>
+        {% endif %}
         <div class="info-grid-item"><div>
           <div class="info-grid-label">Customer</div>
           <div class="info-grid-value">{{ project.customer_name if project else '—' }}</div>
@@ -106,6 +112,46 @@
       <div class="amc-card ok" style="white-space:pre-line; font-size:13px; margin-bottom:0;">{{ ticket.resolution_notes }}</div>
     </div>
     {% endif %}
+
+    {# =================== 4b. MESSAGE THREAD =================== #}
+    <div class="ui-card">
+      <div class="ui-card-title">Messages</div>
+      {% if messages %}
+        {% for m in messages %}
+        <div style="padding:10px 12px; margin-bottom:8px; border-radius:8px;
+                    background:{{ 'var(--surface-2, #eef4ff)' if m.sender_type == 'staff' else 'var(--surface-3, #f6f6f6)' }};">
+          <div style="font-size:12px; opacity:.7; margin-bottom:4px;">
+            <strong>{{ m.sender_name or ('Staff' if m.sender_type == 'staff' else 'Customer') }}</strong>
+            · {{ m.sender_type|capitalize }}
+            · {{ m.created_at.strftime('%d %b %Y, %H:%M') if m.created_at else '' }}
+          </div>
+          <div style="white-space:pre-line; font-size:13px;">{{ m.message }}</div>
+          {% if m.attachment_path %}
+          <div style="font-size:12px; margin-top:4px;">📎 {{ m.attachment_path }}</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      {% else %}
+        <p class="action-note">No messages yet.</p>
+      {% endif %}
+
+      {% if ticket.status != TicketStatus.CLOSED %}
+      <form method="POST" enctype="multipart/form-data"
+            action="{{ url_for('amc.ticket_reply', ticket_id=ticket.id) }}" style="margin-top:10px;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-group">
+          <label class="form-label" for="reply_message">Reply to customer</label>
+          <textarea class="form-control" id="reply_message" name="message" rows="3" required></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="reply_attachment">Attachment (optional)</label>
+          <input type="file" class="form-control" id="reply_attachment" name="attachment"
+                 accept=".jpg,.jpeg,.png,.webp,.pdf">
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">Send Reply</button>
+      </form>
+      {% endif %}
+    </div>
 
     {# =================== 5. ACTION CARDS =================== #}
     <form method="POST" class="ui-card action-panel"

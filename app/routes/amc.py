@@ -261,6 +261,7 @@ def ticket_create(order_id):
             reported_by     = (request.form.get('reported_by') or '').strip() or None,
             scheduled_date  = _parse_date(request.form.get('scheduled_date')),
             technician_name = (request.form.get('technician_name') or '').strip() or None,
+            issue_type      = (request.form.get('issue_type') or '').strip() or None,
         )
         flash(f'Ticket {ticket.ticket_number} opened ({ticket.coverage}).', 'success')
         return redirect(url_for('amc.ticket_detail', ticket_id=ticket.id))
@@ -282,6 +283,7 @@ def ticket_detail(ticket_id):
     return render_template(
         'service_ticket_detail.html',
         ticket=ticket,
+        messages=amc_service.list_messages(current_user.tenant_id, ticket.id),
         TicketStatus=TicketStatus,
         installers=User.query.filter_by(
             tenant_id=current_user.tenant_id,
@@ -348,6 +350,42 @@ def ticket_close(ticket_id):
             ticket_id = ticket_id,
         )
         flash(f'Ticket {ticket.ticket_number} closed.', 'success')
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+    return redirect(url_for('amc.ticket_detail', ticket_id=ticket_id))
+
+
+@amc_bp.route('/amc/tickets/<int:ticket_id>/reply', methods=['POST'])
+@login_required
+def ticket_reply(ticket_id):
+    ticket = amc_service.get_ticket(current_user.tenant_id, ticket_id)
+    if not ticket or (current_user.role == UserRole.INSTALLER
+                      and ticket.assigned_to != current_user.id):
+        flash('Service ticket not found.', 'error')
+        return redirect(url_for('amc.tickets'))
+    try:
+        attachment = None
+        f = request.files.get('attachment')
+        if f and f.filename:
+            name = secure_filename(f.filename)
+            ext = os.path.splitext(name)[1].lower()
+            if not name or ext not in {'.jpg', '.jpeg', '.png', '.webp', '.pdf'}:
+                raise ValueError('Attachment must be a JPG, PNG, WEBP or PDF file.')
+            folder = os.path.join(current_app.config['UPLOAD_FOLDER'],
+                                  'ticket_files', str(ticket.id))
+            os.makedirs(folder, exist_ok=True)
+            f.save(os.path.join(folder, name))
+            attachment = name
+        amc_service.add_message(
+            tenant_id       = current_user.tenant_id,
+            ticket_id       = ticket_id,
+            message         = request.form.get('message') or '',
+            sender_type     = 'staff',
+            sender_user_id  = current_user.id,
+            sender_name     = current_user.full_name,
+            attachment_path = attachment,
+        )
+        flash('Reply sent.', 'success')
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('amc.ticket_detail', ticket_id=ticket_id))

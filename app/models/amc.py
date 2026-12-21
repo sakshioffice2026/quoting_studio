@@ -324,7 +324,7 @@ class ServiceTicket(db.Model):
     created_by           = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
     created_at           = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     updated_at           = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
-
+    issue_type           = db.Column(db.String(20), nullable=True)
     order    = db.relationship(
         'Order',
         backref=db.backref('service_tickets', lazy='dynamic', cascade='all, delete-orphan'),
@@ -367,8 +367,32 @@ class ServiceTicket(db.Model):
             'resolved_at':      self.resolved_at.isoformat() if self.resolved_at else None,
         }
 
+    
+
+class TicketMessage(db.Model):
+    """PRD F-121 — message thread on a service ticket (staff and customer)."""
+    __tablename__ = 'ticket_messages'
+
+    id              = db.Column(db.Integer, primary_key=True)
+    tenant_id       = db.Column(db.Integer, db.ForeignKey('tenants.id'), nullable=False, index=True)
+    ticket_id       = db.Column(db.Integer, db.ForeignKey('service_tickets.id', ondelete='CASCADE'),
+                                nullable=False, index=True)
+    sender_type     = db.Column(db.String(20), default='staff', nullable=False)
+    sender_user_id  = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    sender_name     = db.Column(db.String(200), nullable=True)
+    message         = db.Column(db.Text, nullable=False)
+    attachment_path = db.Column(db.String(500), nullable=True)
+    created_at      = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    ticket = db.relationship(
+        'ServiceTicket',
+        backref=db.backref('messages', lazy='dynamic',
+                           order_by='TicketMessage.created_at',
+                           cascade='all, delete-orphan'),
+    )
+
     def __repr__(self):
-        return f'<ServiceTicket {self.ticket_number} {self.status}>'
+        return f'<TicketMessage {self.id} ticket={self.ticket_id} {self.sender_type}>'
 
 @event.listens_for(Warranty, 'before_insert')
 @event.listens_for(AmcContract, 'before_insert')

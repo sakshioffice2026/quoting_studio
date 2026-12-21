@@ -392,12 +392,24 @@ def _send_quote_email(q: Quotation, to_email: str) -> None:
     from .email_service import send_email
     tenant = db.session.get(Tenant, q.tenant_id)
     link = url_for('customer_auth.login', _external=True)
+
+    # PRD F-069 — attach the quote PDF; fall back to a link-only email if the PDF fails.
+    attachments = None
+    try:
+        from .pdf_quotation import generate_quotation_pdf
+        pdf_bytes = generate_quotation_pdf(quotation=q, project=q.project, tenant=tenant)
+        attachments = [(f'{q.quotation_number}.pdf', pdf_bytes)]
+    except Exception as exc:
+        from flask import current_app
+        current_app.logger.warning('Quote PDF attach failed for %s: %s', q.quotation_number, exc)
+
     send_email(
         tenant,
         to_email,
         'Your FenestraOne quote is ready',
         f'<p>Your quote {q.quotation_number} is ready.</p>'
         f'<p>Log in to view and approve it: <a href="{link}">{link}</a></p>',
+        attachments=attachments,
     )
 def send_to_customer(tenant_id: int, quotation_id: int, sent_by: int) -> Quotation:
     q = get_quotation(tenant_id, quotation_id)
