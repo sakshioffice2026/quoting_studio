@@ -549,7 +549,116 @@ body { overflow:hidden; }
             <option>Aluminium</option><option>PVCu</option><option>Timber</option><option>Steel</option>
           </select>
         </div>
+<!-- Product Configuration -->
+<div class="sec-head" style="margin-top:16px;">Product Configuration</div>
+<div class="field">
+  <label>Product category</label>
+  <select id="foProductType" onchange="onFenestraConfigChange()">
+    <option value="Window">Window</option>
+    <option value="Door">Door</option>
+    <option value="Roof">Roof</option>
+    <option value="Garage">Garage</option>
+    <option value="Grill">Grill</option>
+  </select>
+</div>
+<div class="field">
+  <label>Product subtype</label>
+  <select id="foSubtype" onchange="validateFenestraConfig()">
+    <option value="standard">Standard</option>
+    <option value="sliding">Sliding</option>
+    <option value="casement">Casement</option>
+    <option value="bi-fold">Bi-fold</option>
+    <option value="tilt-turn">Tilt & Turn</option>
+  </select>
+</div>
 
+<div class="row2">
+  <div class="field">
+    <label>Depth (mm)</label>
+    <input type="number" id="foDepth" value="70" min="20" max="300"
+           onchange="validateFenestraConfig()">
+  </div>
+  <div class="field">
+    <label>Glazing</label>
+    <select id="foGlazing" onchange="validateFenestraConfig()">
+      <option value="Single">Single</option>
+      <option value="Double" selected>Double</option>
+      <option value="Triple">Triple</option>
+      <option value="Frosted">Frosted</option>
+      <option value="None">None</option>
+    </select>
+  </div>
+</div>
+
+<div class="field">
+  <label>Surface finish</label>
+  <select id="foFinish" onchange="validateFenestraConfig()">
+    <option value="Powder Coat">Powder Coat</option>
+    <option value="Anodised">Anodised</option>
+    <option value="Paint">Paint</option>
+    <option value="Natural">Natural</option>
+  </select>
+</div>
+
+<div class="field">
+  <label>Colour / RAL code</label>
+ <input type="text" id="foColour" value="RAL 7016"
+       placeholder="e.g. RAL 7016"
+       list="foRalColours"
+       onchange="applyFenestraRalColour(); onFenestraConfigChange()">
+<datalist id="foRalColours"></datalist>
+</div>
+
+<div class="field">
+  <label>Security rating</label>
+  <select id="foSecurity" onchange="validateFenestraConfig()">
+    <option value="None">None</option>
+    <option value="RC2">RC2</option>
+    <option value="RC3">RC3</option>
+    <option value="RC4">RC4</option>
+  </select>
+</div>
+
+<div class="field">
+  <label>Fire rating</label>
+  <select id="foFire" onchange="validateFenestraConfig()">
+    <option value="None">None</option>
+    <option value="FD30">FD30</option>
+    <option value="FD60">FD60</option>
+  </select>
+</div>
+
+<div class="field">
+  <label>Add-ons</label>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+    <label><input type="checkbox" class="fo-addon" value="Automation"> Automation</label>
+    <label><input type="checkbox" class="fo-addon" value="Insulation"> Insulation</label>
+    <label><input type="checkbox" class="fo-addon" value="Letter Plate"> Letter Plate</label>
+    <label><input type="checkbox" class="fo-addon" value="Spy Hole"> Spy Hole</label>
+    <label><input type="checkbox" class="fo-addon" value="Threshold Bar"> Threshold Bar</label>
+    <label><input type="checkbox" class="fo-addon" value="Multi-point Lock"> Multi-point Lock</label>
+  </div>
+</div>
+
+<div id="foComplianceNotes"
+     style="font-size:11px;padding:9px;background:var(--panel2);border-radius:6px;margin-top:8px;">
+  Configuration checks will appear here.
+</div>
+<div class="sec-head" style="margin-top:16px;">
+  Configuration Review
+</div>
+
+<div id="foReviewSummary"
+     style="font-size:12px;padding:10px;background:var(--panel2);border-radius:6px;">
+  Change your product options to build the configuration summary.
+</div>
+
+<button type="button"
+        class="btn"
+        style="width:100%;margin-top:8px;"
+        onclick="refreshFenestraReview()">
+  Review Configuration
+</button>
         <div class="sec-head" style="margin-top:12px;">Appearance</div>
         <div style="display:flex;gap:14px;margin-bottom:8px;">
           <label style="font-size:12px;display:flex;align-items:center;gap:5px;cursor:pointer;">
@@ -696,12 +805,42 @@ const FRAME_COLORS = [
 ];
 
 let model, dc, currentTab='openers', saveTimer=null;
+let fenestraConfig = null;
 
 /* ---------- boot ---------- */
 function boot() {
   const {WindowModel, DrawingCanvas} = window.QSDraw;
-  const initial = {{ design_json|safe if design_json else 'null' }};
-  if (initial) {
+ const initial = {{ design_json|safe if design_json else 'null' }};
+const initialData = initial
+  ? (typeof initial === 'string' ? JSON.parse(initial) : initial)
+  : null;
+
+fenestraConfig = initialData?.product_config || null;
+window.FENESTRA_CONFIG = fenestraConfig;
+
+if (initialData) {
+  model = WindowModel.fromJSON(initialData);
+} else {
+  model = new WindowModel({
+    width: {{ window.width_mm }}, height: {{ window.height_mm }},
+    material: '{{ window.material }}',
+    color: '{{ window.frame_colour_hex or "#2B2F33" }}',
+  });
+}
+const ralList = document.getElementById('foRalColours');
+
+if (ralList && window.QSFinish?.RAL) {
+  ralList.innerHTML = window.QSFinish.RAL
+    .filter(item => item.code)
+    .map(item => {
+      const option = document.createElement('option');
+      option.value = 'RAL ' + item.code;
+      option.label = item.name;
+      return option;
+    })
+    .map(option => option.outerHTML)
+    .join('');
+}
     model = WindowModel.fromJSON(typeof initial === 'string' ? JSON.parse(initial) : initial);
   } else {
     model = new WindowModel({
@@ -714,6 +853,38 @@ function boot() {
   const _fW=document.getElementById('fW'); if(_fW) _fW.value=model.width;
   const _fH=document.getElementById('fH'); if(_fH) _fH.value=model.height;
   document.getElementById('fMat').value = model.frame.material || 'Aluminium';
+  // Restore saved Product Configuration fields
+if (fenestraConfig) {
+  document.getElementById('foProductType').value =
+  fenestraConfig.product_type || 'Window';
+
+  document.getElementById('foSubtype').value =
+    fenestraConfig.product_subtype || 'standard';
+
+  document.getElementById('foDepth').value =
+    fenestraConfig.depth || 70;
+
+  document.getElementById('foGlazing').value =
+    fenestraConfig.glazing_type || 'Double';
+
+  document.getElementById('foFinish').value =
+    fenestraConfig.finish || 'Powder Coat';
+
+  document.getElementById('foColour').value =
+    fenestraConfig.colour || 'RAL 7016';
+
+  document.getElementById('foSecurity').value =
+    fenestraConfig.security_rating || 'None';
+
+  document.getElementById('foFire').value =
+    fenestraConfig.fire_rating || 'None';
+
+  document.querySelectorAll('.fo-addon').forEach(el => {
+    el.checked = (fenestraConfig.add_ons || []).includes(el.value);
+  });
+
+  validateFenestraConfig();
+}
   document.getElementById('archR').value = model.archRise || 400;
   // shape cards
   document.querySelectorAll('.shape-card').forEach(c=>c.classList.remove('on'));
@@ -740,7 +911,35 @@ function boot() {
     const _dSlR=document.getElementById('dSlR'); if(_dSlR) _dSlR.value=model.door.slR||0;
     const _dFlH=document.getElementById('dFlH'); if(_dFlH) _dFlH.value=model.door.flH||0;
   }
+// Restore saved Product Configuration fields
+const cfg = window.FENESTRA_CONFIG || {};
 
+if (cfg.product_subtype)
+  document.getElementById('foSubtype').value = cfg.product_subtype;
+
+if (cfg.depth != null)
+  document.getElementById('foDepth').value = cfg.depth;
+
+if (cfg.glazing_type)
+  document.getElementById('foGlazing').value = cfg.glazing_type;
+
+if (cfg.finish)
+  document.getElementById('foFinish').value = cfg.finish;
+
+if (cfg.colour)
+  document.getElementById('foColour').value = cfg.colour;
+
+if (cfg.security_rating)
+  document.getElementById('foSecurity').value = cfg.security_rating;
+
+if (cfg.fire_rating)
+  document.getElementById('foFire').value = cfg.fire_rating;
+
+document.querySelectorAll('.fo-addon').forEach(el => {
+  el.checked = (cfg.add_ons || []).includes(el.value);
+});
+
+validateFenestraConfig();
   const svg = document.getElementById('dzsvg');
   dc = new DrawingCanvas(svg, model, {
     onSelect: onPaneSelect,
@@ -1031,6 +1230,135 @@ function setTool(t){
   });
   document.getElementById('hudTool').textContent='TOOL: '+t.toUpperCase();
 }
+/* ---------- Product Configuration ---------- */
+
+function getFenestraConfig() {
+  const addons = Array.from(
+    document.querySelectorAll('.fo-addon:checked')
+  ).map(el => el.value);
+
+  return {
+    config_id: window.FENESTRA_CONFIG?.config_id || null,
+    job_id: QS_PROJECT_ID,
+    product_type: document.getElementById('foProductType').value,
+    product_subtype: document.getElementById('foSubtype').value,
+    width: model.width,
+    height: model.height,
+    depth: Number(document.getElementById('foDepth').value),
+    material: model.frame.material,
+    glazing_type: document.getElementById('foGlazing').value,
+    finish: document.getElementById('foFinish').value,
+    colour: document.getElementById('foColour').value.trim(),
+    security_rating: document.getElementById('foSecurity').value,
+    fire_rating: document.getElementById('foFire').value,
+    add_ons: addons,
+    compliance_notes: validateFenestraConfig(false)
+  };
+}
+function refreshFenestraReview() {
+  const config = getFenestraConfig();
+  const output = document.getElementById('foReviewSummary');
+
+  if (!output) return;
+
+  const summary = [
+    'Product: ' + config.product_type,
+    'Subtype: ' + config.product_subtype,
+    'Dimensions: ' + config.width + ' × ' + config.height + ' mm',
+    'Frame depth: ' + config.depth + ' mm',
+    'Material: ' + config.material,
+    'Glazing: ' + config.glazing_type,
+    'Finish: ' + config.finish,
+    'Colour: ' + config.colour,
+    'Security: ' + config.security_rating,
+    'Fire rating: ' + config.fire_rating,
+    'Add-ons: ' + (config.add_ons.length
+      ? config.add_ons.join(', ')
+      : 'None'),
+    'Compliance: ' + config.compliance_notes
+  ];
+
+  output.textContent = summary.join('\n');
+  output.style.whiteSpace = 'pre-line';
+}
+function validateFenestraConfig(showMessage = true) {
+  const material = document.getElementById('fMat').value;
+  const security = document.getElementById('foSecurity').value;
+  const fire = document.getElementById('foFire').value;
+  const subtype = document.getElementById('foSubtype').value;
+
+  const addons = Array.from(
+    document.querySelectorAll('.fo-addon:checked')
+  ).map(el => el.value);
+
+  const errors = [];
+
+  // Security compatibility
+  if (security === 'RC3' &&
+      !['Steel', 'Aluminium'].includes(material)) {
+    errors.push('RC3 requires Steel or Aluminium.');
+  }
+
+  // Fire compatibility
+  if (fire !== 'None' &&
+      ['Timber', 'PVCu'].includes(material)) {
+    errors.push('Selected fire rating is not available for Timber or uPVC.');
+  }
+
+  // Automation compatibility
+  if (addons.includes('Automation') &&
+      !['Steel', 'Aluminium'].includes(material)) {
+    errors.push('Automation requires Steel or Aluminium.');
+  }
+
+  // Bi-fold width limits
+  if (subtype === 'bi-fold') {
+    if (model.width < 1800) {
+      errors.push('Bi-fold width must be at least 1800 mm.');
+    }
+
+    if (model.width > 4200) {
+      errors.push('Bi-fold width must not exceed 4200 mm.');
+    }
+  }
+
+  const notes = errors.length
+    ? errors.join(' ')
+    : 'No configuration conflicts detected by the current editor rules.';
+
+  const output = document.getElementById('foComplianceNotes');
+
+  if (output && showMessage) {
+    output.textContent = notes;
+    output.style.color = errors.length ? '#d97706' : 'inherit';
+  }
+
+  return notes;
+}
+function applyFenestraRalColour() {
+  const input = document.getElementById('foColour');
+  const value = input.value.trim().toUpperCase();
+
+  const match = value.match(/^(?:RAL\s*)?(\d{4})$/);
+  if (!match || !window.QSFinish?.RAL) return;
+
+  const colour = window.QSFinish.RAL.find(
+    item => item.code === match[1]
+  );
+
+  if (!colour) return;
+
+  model.frame.color = colour.hex;
+  model.frame.colorName = colour.name;
+  model.frame.ral = match[1];
+
+  if (dc) dc.render();
+}
+function onFenestraConfigChange() {
+  validateFenestraConfig();
+  refreshFenestraReview();
+  scheduleSave();
+}
 function onPaneSelect(id){
   document.getElementById('selId').textContent=id;
   renderTab();
@@ -1109,10 +1437,18 @@ function setQuickAxis(a){ window._quickAxis=a;
 function setSize(){
   model.width=+document.getElementById('fW').value||1200;
   model.height=+document.getElementById('fH').value||1500;
-  dc.fitView();updateHud();scheduleSave();fetchPricing();
+  dc.fitView();
+  updateHud();
+  validateFenestraConfig();
+  scheduleSave();
+  fetchPricing();
 }
-function setMaterial(){ model.frame.material=document.getElementById('fMat').value;
-  scheduleSave();fetchPricing(); }
+function setMaterial(){
+  model.frame.material = document.getElementById('fMat').value;
+  validateFenestraConfig();
+  scheduleSave();
+  fetchPricing();
+}
 function setCill(){ model.frame.cill=document.getElementById('fCill').checked;
   dc.render();scheduleSave(); }
 function setHorns(){ model.frame.sashHorns=document.getElementById('fHorns').checked;
@@ -1303,20 +1639,44 @@ function scheduleSave(){
 }
 async function saveModel(){
   try{
+        const complianceNotes = validateFenestraConfig();
+
+    if (complianceNotes !==
+        'No configuration conflicts detected by the current editor rules.') {
+      setSaveStatus('error');
+      alert('Please correct the Product Configuration before saving:\n\n' +
+            complianceNotes);
+      return;
+    }
+    const designData = model.toJSON();
+    designData.product_config = getFenestraConfig();
+    const designData = model.toJSON();
+    designData.product_config = getFenestraConfig();
     const cells=model.panes.map(p=>({
       id:p.id,x:p.x,y:p.y,w:p.w,h:p.h,
       opener:p.opening||p.opener||'Fixed',
       infill:p.infill||'glass',
       glazing:p.glazing||'Double, Low-E'}));
+    const designData = model.toJSON();
+    designData.product_configuration = getFenestraConfig();
     const r=await fetch(`${API}/windows/${QS_WINDOW_ID}/design`,{
       method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':CSRF},
-      body:JSON.stringify({design_json:JSON.stringify(model.toJSON()),
+     body:JSON.stringify({design_json:JSON.stringify(designData),
         width:model.width,height:model.height,
         material:model.frame.material,frameColor:model.frame.color,
         frameColorName:model.frame.colorName,
         profileSystemId:CURRENT_SYSTEM_ID||null,cells})});
-    if(r.ok){ _dirty=false; setSaveStatus('saved'); }
-    else setSaveStatus('error');
+    if (r.ok) {
+  _dirty = false;
+  setSaveStatus('saved');
+} else {
+  const errorData = await r.json().catch(() => ({}));
+  const messages = errorData.validation_errors ||
+    [errorData.error || 'The configuration could not be saved.'];
+
+  setSaveStatus('error');
+  alert(messages.join('\n'));
+}
   }catch(e){ setSaveStatus('error'); console.error('[QS] save failed',e); }
 }
 function saveNow(){ clearTimeout(saveTimer); saveModel(); }
@@ -1330,7 +1690,10 @@ function setSaveStatus(s){
 
 /* ---------- exports ---------- */
 function exportJSON(){
-  const data=JSON.stringify(model.toJSON(),null,2);
+ const exportData = model.toJSON();
+exportData.product_config = getFenestraConfig();
+
+const data = JSON.stringify(exportData, null, 2);
   const blob=new Blob([data],{type:'application/json'});
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
@@ -1345,6 +1708,43 @@ function importJSON(evt){
       const json=JSON.parse(e.target.result);
       const {WindowModel}=window.QSDraw;
       model=WindowModel.fromJSON(json);
+      const importedConfig = json.product_config || null;
+
+if (importedConfig) {
+  fenestraConfig = importedConfig;
+  window.FENESTRA_CONFIG = importedConfig;
+
+  document.getElementById('foProductType').value =
+    importedConfig.product_type || 'Window';
+
+  document.getElementById('foSubtype').value =
+    importedConfig.product_subtype || 'standard';
+
+  document.getElementById('foDepth').value =
+    importedConfig.depth || 70;
+
+  document.getElementById('foGlazing').value =
+    importedConfig.glazing_type || 'Double';
+
+  document.getElementById('foFinish').value =
+    importedConfig.finish || 'Powder Coat';
+
+  document.getElementById('foColour').value =
+    importedConfig.colour || 'RAL 7016';
+
+  document.getElementById('foSecurity').value =
+    importedConfig.security_rating || 'None';
+
+  document.getElementById('foFire').value =
+    importedConfig.fire_rating || 'None';
+
+  document.querySelectorAll('.fo-addon').forEach(el => {
+    el.checked = (importedConfig.add_ons || []).includes(el.value);
+  });
+
+  validateFenestraConfig();
+  refreshFenestraReview();
+}
       window.model=model;
       dc.model=model;
       dc.selectedPaneId=model.panes[0]?.id;

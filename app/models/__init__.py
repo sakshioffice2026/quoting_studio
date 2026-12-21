@@ -39,6 +39,7 @@ from .proposal import Proposal
 from .master_quote_config import MasterQuoteConfig
 from .project_file import ProjectFile, FileCategory, FileSource, PreviewStatus
 from .quotation_attachment import QuotationAttachment, AttachMode
+from .config_rule import ConfigRule
 __all__ = [
     'Tenant',
     'TeamInvite',
@@ -79,4 +80,5 @@ __all__ = [
     'ProjectFile', 'FileCategory', 'FileSource', 'PreviewStatus',
         'QuotationAttachment', 'AttachMode',
     'MasterQuoteConfig',
+    'ConfigRule',
 ]

@@ -1275,7 +1275,7 @@ async function saveModel(){
       glazing:p.glazing||'Double, Low-E'}));
     const r=await fetch(`${API}/windows/${QS_WINDOW_ID}/design`,{
       method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':CSRF},
-      body:JSON.stringify({design_json:JSON.stringify(model.toJSON()),
+      body:JSON.stringify({design_json:JSON.stringify(designData),
         width:model.width,height:model.height,
         material:model.frame.material,frameColor:model.frame.color,
         frameColorName:model.frame.colorName,

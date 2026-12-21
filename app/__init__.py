@@ -73,6 +73,7 @@ def create_app(config_name=None):
     from .routes.requirement_template import template_bp
     from .routes.share_link import share_link_bp
     from .routes.public_share import public_share_bp
+    from .routes.config_rules import config_rules_bp
     from .api.v1 import api_v1_bp
 
     app.register_blueprint(customer_auth_bp)
@@ -102,6 +103,7 @@ def create_app(config_name=None):
     app.register_blueprint(template_bp)
     app.register_blueprint(share_link_bp)
     app.register_blueprint(public_share_bp)
+    app.register_blueprint(config_rules_bp)
     app.register_blueprint(public_scene_bp)
     app.register_blueprint(api_v1_bp, url_prefix='/api/v1')
     

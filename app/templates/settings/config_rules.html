@@ -1,0 +1,179 @@
+{% extends 'base.html' %}
+{% block title %}Configurator Rules — Settings — FenestraOne{% endblock %}
+{% block body %}
+<div style="display:flex;min-height:calc(100vh - 52px);">
+  {% include 'settings/_sidebar.html' %}
+  <div style="flex:1;padding:28px 32px;max-width:1100px;">
+
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:22px;">
+      <div>
+        <h1 style="margin:0 0 4px;font-size:20px;">Configurator Rules</h1>
+        <div class="sub mono">{{ rules|length }} rules — IF / THEN compatibility conditions</div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        {% if not rules %}
+        <form method="POST" action="{{ url_for('config_rules.seed') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-secondary btn-sm">⬇ Seed PRD example rules</button>
+        </form>
+        {% endif %}
+        <button type="button" class="btn btn-primary btn-sm" onclick="openRuleForm()">+ Add Rule</button>
+      </div>
+    </div>
+
+    <!-- Add / Edit form -->
+    <div id="rule-form-wrap" style="display:none;background:white;border:1px solid var(--line);
+         border-radius:8px;padding:18px 20px;margin-bottom:20px;">
+      <form method="POST" action="{{ url_for('config_rules.save') }}" id="rule-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="rule_id" id="f-rule_id" value="">
+
+        <div style="margin-bottom:14px;">
+          <label style="font-size:11px;font-weight:600;color:var(--steel);">Rule name</label>
+          <input type="text" name="name" id="f-name" required maxlength="160"
+                 style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;">
+        </div>
+
+        <div style="display:grid;grid-template-columns:auto 1fr 1fr 1fr;gap:10px;align-items:end;margin-bottom:12px;">
+          <div style="font-size:12px;font-weight:700;color:var(--copper);padding-bottom:9px;">IF</div>
+          <div>
+            <label style="font-size:11px;font-weight:600;color:var(--steel);">Field</label>
+            <select name="if_field" id="f-if_field" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;">
+              {% for f in fields %}<option value="{{ f }}">{{ f }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label style="font-size:11px;font-weight:600;color:var(--steel);">Operator</label>
+            <select name="if_op" id="f-if_op" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;">
+              {% for o in if_ops %}<option value="{{ o }}">{{ o }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label style="font-size:11px;font-weight:600;color:var(--steel);">Value (comma-separated for in / not_in)</label>
+            <input type="text" name="if_value" id="f-if_value" required
+                   style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;">
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:auto 1fr 1fr 1fr;gap:10px;align-items:end;margin-bottom:14px;">
+          <div style="font-size:12px;font-weight:700;color:var(--copper);padding-bottom:9px;">THEN</div>
+          <div>
+            <label style="font-size:11px;font-weight:600;color:var(--steel);">Field</label>
+            <select name="then_field" id="f-then_field" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;">
+              {% for f in fields %}<option value="{{ f }}">{{ f }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label style="font-size:11px;font-weight:600;color:var(--steel);">Operator</label>
+            <select name="then_op" id="f-then_op" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;">
+              {% for o in then_ops %}<option value="{{ o }}">{{ o }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label style="font-size:11px;font-weight:600;color:var(--steel);">Value (number for min / max)</label>
+            <input type="text" name="then_value" id="f-then_value" required
+                   style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;">
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">
+          <div>
+            <label style="font-size:11px;font-weight:600;color:var(--steel);">Message shown when blocked</label>
+            <input type="text" name="message" id="f-message" maxlength="255"
+                   style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;">
+          </div>
+          <div>
+            <label style="font-size:11px;font-weight:600;color:var(--steel);">Compliance note (auto-populated on quote / order)</label>
+            <input type="text" name="compliance_note" id="f-compliance_note"
+                   style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;">
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-primary btn-sm">Save rule</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="closeRuleForm()">Cancel</button>
+        </div>
+      </form>
+    </div>
+
+    {% if rules %}
+    <div style="background:white;border:1px solid var(--line);border-radius:8px;overflow:hidden;">
+      <table class="data-table" style="margin:0;">
+        <thead>
+          <tr>
+            <th>Rule</th>
+            <th>IF</th>
+            <th>THEN</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rules %}
+          <tr style="{{ '' if r.is_active else 'opacity:.55;' }}">
+            <td style="font-weight:600;">{{ r.name }}</td>
+            <td class="mono" style="font-size:12px;">{{ r.if_field }} {{ r.if_op }} <strong>{{ fmt(r.if_value) }}</strong></td>
+            <td class="mono" style="font-size:12px;">{{ r.then_field }} {{ r.then_op }} <strong>{{ fmt(r.then_value) }}</strong></td>
+            <td>
+              {% if r.is_active %}<span class="badge badge-sent">Active</span>
+              {% else %}<span class="badge badge-draft">Inactive</span>{% endif %}
+            </td>
+            <td style="white-space:nowrap;">
+              <button type="button" class="btn btn-secondary btn-sm" style="font-size:11px;"
+                      data-rule='{{ {"id": r.id, "name": r.name,
+                                     "if_field": r.if_field, "if_op": r.if_op, "if_value": fmt(r.if_value),
+                                     "then_field": r.then_field, "then_op": r.then_op, "then_value": fmt(r.then_value),
+                                     "message": r.message or "", "compliance_note": r.compliance_note or ""}|tojson|forceescape }}'
+                      onclick="editRule(this)">Edit</button>
+              <form method="POST" action="{{ url_for('config_rules.toggle', rule_id=r.id) }}" style="display:inline;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-secondary btn-sm" style="font-size:11px;">
+                  {{ 'Deactivate' if r.is_active else 'Activate' }}
+                </button>
+              </form>
+              <form method="POST" action="{{ url_for('config_rules.delete', rule_id=r.id) }}"
+                    style="display:inline;" onsubmit="return confirm('Delete this rule?')">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-danger btn-sm" style="font-size:11px;">✕</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <div class="icon">◻</div>
+      <p>No configurator rules yet.</p>
+    </div>
+    {% endif %}
+
+  </div>
+</div>
+
+<script>
+  var _wrap = document.getElementById('rule-form-wrap');
+  var _form = document.getElementById('rule-form');
+  var _ids  = ['rule_id','name','if_field','if_op','if_value',
+               'then_field','then_op','then_value','message','compliance_note'];
+
+  function openRuleForm() {
+    _form.reset();
+    document.getElementById('f-rule_id').value = '';
+    _wrap.style.display = 'block';
+    document.getElementById('f-name').focus();
+  }
+  function closeRuleForm() { _wrap.style.display = 'none'; }
+  function editRule(btn) {
+    var d = JSON.parse(btn.getAttribute('data-rule'));
+    d.rule_id = d.id;
+    _ids.forEach(function (k) {
+      var el = document.getElementById('f-' + k);
+      if (el) el.value = d[k] === undefined ? '' : d[k];
+    });
+    _wrap.style.display = 'block';
+    window.scrollTo({top: 0, behavior: 'smooth'});
+  }
+</script>
+{% endblock %}
