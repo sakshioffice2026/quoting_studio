@@ -315,7 +315,8 @@ def save_design(window_id):
 
             allowed_types = {'Window', 'Door', 'Roof', 'Garage', 'Grill'}
             allowed_subtypes = {
-                'standard', 'sliding', 'casement', 'bi-fold', 'tilt-turn'
+                'standard', 'sliding', 'casement', 'bi-fold', 'tilt-turn',
+                'entrance', 'french'
             }
             allowed_materials = {'Steel', 'Aluminium', 'Timber', 'PVCu'}
             allowed_glazing = {'Single', 'Double', 'Triple', 'Frosted', 'None'}
@@ -332,6 +333,9 @@ def save_design(window_id):
 
             if subtype not in allowed_subtypes:
                 errors.append('Invalid product subtype.')
+            elif (subtype in ('entrance', 'french')
+                    and config.get('product_type') != 'Door'):
+                errors.append('Entrance and French subtypes apply to Doors only.')
 
             if material not in allowed_materials:
                 errors.append('Invalid frame material.')

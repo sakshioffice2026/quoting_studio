@@ -158,3 +158,14 @@ def options():
         return jsonify(error='config, field and options required'), 400
     return jsonify(options=svc.allowed_options(
         current_user.tenant_id, config, field, opts))
+
+
+@config_rules_bp.route('/config/suggest', methods=['POST'])
+@login_required
+def suggest():
+    """Body: {config: {...}} -> {depth_mm, finishes, colours}"""
+    payload = request.get_json(silent=True) or {}
+    config = payload.get('config')
+    if not isinstance(config, dict):
+        return jsonify(error='config object required'), 400
+    return jsonify(svc.suggest(config))

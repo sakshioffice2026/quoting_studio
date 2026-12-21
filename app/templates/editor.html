@@ -464,6 +464,7 @@ body { overflow:hidden; }
     <!-- canvas -->
     <div class="dz-canvas-wrap" id="canvasWrap">
       <svg id="dzsvg"></svg>
+      <div style="position:absolute;left:12px;bottom:10px;font-size:11px;opacity:.7;pointer-events:none;">Illustrative preview — not a technical drawing</div>
       <div class="dz-hud">
         <div class="hud-pill" id="hudDim">— × — MM</div>
         <div class="hud-pill" id="hudTool">TOOL: SELECT</div>
@@ -569,6 +570,8 @@ body { overflow:hidden; }
     <option value="casement">Casement</option>
     <option value="bi-fold">Bi-fold</option>
     <option value="tilt-turn">Tilt & Turn</option>
+    <option value="entrance">Entrance (Door)</option>
+    <option value="french">French (Door)</option>
   </select>
 </div>
 
@@ -576,7 +579,7 @@ body { overflow:hidden; }
   <div class="field">
     <label>Depth (mm)</label>
     <input type="number" id="foDepth" value="70" min="20" max="300"
-           onchange="validateFenestraConfig()">
+           onchange="foDepthTouched = true; validateFenestraConfig()">
   </div>
   <div class="field">
     <label>Glazing</label>
@@ -1315,8 +1318,133 @@ async function refreshFenestraRules() {
       output.style.color = errors.length ? '#d97706' : 'inherit';
     }
     refreshFenestraReview();
+    refreshFenestraOptions(result.violations.map(v => v.rule_id));
   } catch (e) {
     console.error('[QS] rule check failed', e);
+  }
+}
+
+var foDepthTouched = false;
+var foLastDepthKey = '';
+var foRalHtml = null;
+var foOptTimer = null;
+
+async function foPost(url, body) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'X-CSRFToken': CSRF},
+    body: JSON.stringify(body)
+  });
+  return r.ok ? r.json() : null;
+}
+
+function foCfgBody(config) {
+  return {
+    ...config,
+    width_mm: config.width,
+    height_mm: config.height,
+    depth_mm: config.depth
+  };
+}
+
+async function foViolationIds(config) {
+  const res = await foPost('/config/validate', {config: foCfgBody(config)});
+  return res ? res.violations.map(v => v.rule_id) : [];
+}
+
+function refreshFenestraOptions(baseIds) {
+  clearTimeout(foOptTimer);
+  foOptTimer = setTimeout(() => runFenestraOptions(baseIds), 250);
+}
+
+async function runFenestraOptions(baseIds) {
+  try {
+    const config = getFenestraConfig();
+    const base = new Set(baseIds || []);
+    const reason = 'Not compatible with the current selections.';
+    const jobs = [];
+
+    // Door-only subtypes
+    document.querySelectorAll('#foSubtype option').forEach(o => {
+      const doorOnly = o.value === 'entrance' || o.value === 'french';
+      o.disabled = doorOnly && config.product_type !== 'Door';
+    });
+
+    // Frame material
+    const matSel = document.getElementById('fMat');
+    const mats = Array.from(matSel.options).map(o => o.value);
+    jobs.push(foPost('/config/options', {
+      config: foCfgBody(config), field: 'material', options: mats
+    }).then(res => {
+      if (!res) return;
+      res.options.forEach(o => {
+        const el = Array.from(matSel.options).find(x => x.value === o.value);
+        if (!el) return;
+        el.disabled = !o.enabled && el.value !== matSel.value;
+        el.title = o.enabled ? '' : (o.reason || reason);
+      });
+    }));
+
+    // Security, fire and add-ons: disable choices that add a new violation
+    const trial = (el, patch) => {
+      jobs.push(foViolationIds({...config, ...patch}).then(ids => {
+        const bad = ids.some(id => !base.has(id));
+        el.disabled = bad;
+        el.title = bad ? reason : '';
+      }));
+    };
+    document.querySelectorAll('#foSecurity option').forEach(el => {
+      if (el.value !== 'None' && el.value !== config.security_rating)
+        trial(el, {security_rating: el.value});
+    });
+    document.querySelectorAll('#foFire option').forEach(el => {
+      if (el.value !== 'None' && el.value !== config.fire_rating)
+        trial(el, {fire_rating: el.value});
+    });
+    document.querySelectorAll('.fo-addon').forEach(el => {
+      if (el.checked) { el.disabled = false; el.title = ''; return; }
+      trial(el, {add_ons: config.add_ons.concat(el.value)});
+    });
+    await Promise.all(jobs);
+
+    // Depth, finish and colour suggestions
+    const s = await foPost('/config/suggest', {config: foCfgBody(config)});
+    if (!s) return;
+
+    let changed = false;
+    const key = config.material + '|' + config.product_type;
+    const firstRun = !foLastDepthKey;
+    if (!firstRun && key !== foLastDepthKey && !foDepthTouched) {
+      const depthEl = document.getElementById('foDepth');
+      if (Number(depthEl.value) !== s.depth_mm) {
+        depthEl.value = s.depth_mm;
+        changed = true;
+      }
+    }
+    foLastDepthKey = key;
+
+    const fin = document.getElementById('foFinish');
+    const prev = fin.value;
+    const list = (firstRun && !s.finishes.includes(prev))
+      ? [prev].concat(s.finishes) : s.finishes;
+    fin.innerHTML = list.map(f => '<option value="' + f + '">' + f + '</option>').join('');
+    fin.value = list.includes(prev) ? prev : list[0];
+    if (fin.value !== prev) changed = true;
+
+    const dl = document.getElementById('foRalColours');
+    if (dl) {
+      if (s.colours.kind === 'list') {
+        if (foRalHtml === null) foRalHtml = dl.innerHTML;
+        dl.innerHTML = s.colours.options
+          .map(c => '<option value="' + c + '"></option>').join('');
+      } else if (foRalHtml !== null) {
+        dl.innerHTML = foRalHtml;
+      }
+    }
+
+    if (changed) onFenestraConfigChange();
+  } catch (e) {
+    console.error('[QS] option refresh failed', e);
   }
 }
 function applyFenestraRalColour() {

@@ -255,3 +255,65 @@ def seed_default_rules(tenant_id: int) -> int:
         db.session.add(rule)
     db.session.commit()
     return len(defaults)
+
+
+# ------------------------------------------------------------------ #
+#  Suggestions — frame depth, finish and colour options (PRD p.10-11)
+# ------------------------------------------------------------------ #
+
+# Placeholder defaults; confirm values with Product Owner.
+DEFAULT_DEPTH_MM = 70
+_DEPTH_BY_MATERIAL = {
+    'aluminium': 65,
+    'steel': 60,
+    'timber': 70,
+    'upvc': 70,
+}
+_DEPTH_BY_MATERIAL_TYPE = {}  # e.g. {('aluminium', 'door'): 70}
+
+ALL_FINISHES = ['Powder Coat', 'Anodised', 'Paint', 'Natural']
+_FINISHES_BY_MATERIAL = {
+    'aluminium': ['Powder Coat', 'Anodised', 'Paint'],
+    'steel': ['Powder Coat', 'Paint'],
+    'timber': ['Paint', 'Natural'],
+    'upvc': ['Paint', 'Natural'],
+}
+_ANODISED_COLOURS = ['Natural Silver', 'Champagne', 'Bronze', 'Black']
+_NATURAL_COLOURS = ['Golden Oak', 'Natural Oak', 'Light Oak', 'Dark Oak', 'Walnut']
+
+
+def suggest_depth(material, product_type=None) -> int:
+    """Auto-suggested frame depth (mm) from material / product type."""
+    m, t = _norm(material), _norm(product_type)
+    return (_DEPTH_BY_MATERIAL_TYPE.get((m, t))
+            or _DEPTH_BY_MATERIAL.get(m, DEFAULT_DEPTH_MM))
+
+
+def finishes_for_material(material) -> list:
+    """Finish options available for a frame material."""
+    return list(_FINISHES_BY_MATERIAL.get(_norm(material), ALL_FINISHES))
+
+
+def colours_for_finish(finish) -> dict:
+    """Colour source for a finish: RAL entry, or a fixed named list."""
+    key = _norm(finish)
+    if key == 'anodised':
+        return {'kind': 'list', 'options': list(_ANODISED_COLOURS)}
+    if key == 'natural':
+        return {'kind': 'list', 'options': list(_NATURAL_COLOURS)}
+    return {'kind': 'ral', 'options': []}
+
+
+def suggest(config: dict) -> dict:
+    """Depth, finish and colour suggestions for the current configuration."""
+    config = config or {}
+    finishes = finishes_for_material(config.get('material'))
+    finish = config.get('finish')
+    if finish not in finishes:
+        finish = finishes[0]
+    return {
+        'depth_mm': suggest_depth(config.get('material'),
+                                  config.get('product_type')),
+        'finishes': finishes,
+        'colours': colours_for_finish(finish),
+    }
