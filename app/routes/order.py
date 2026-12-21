@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, current_app
 from flask_login import login_required, current_user
 
 from ..models.order import Order, OrderStatus
@@ -118,3 +118,26 @@ def cancel(order_id):
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('order.detail', order_id=order_id))
+
+
+# ------------------------------------------------------------------ #
+#  GET /orders/<id>/confirmation.pdf  — Sales Order Confirmation PDF
+# ------------------------------------------------------------------ #
+@order_bp.route('/orders/<int:order_id>/confirmation.pdf')
+@login_required
+def confirmation_pdf(order_id):
+    from ..services.domain.pdf_order import build_order_pdf
+    try:
+        filename, pdf_bytes = build_order_pdf(current_user.tenant_id, order_id)
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+        return redirect(url_for('order.detail', order_id=order_id))
+    except Exception:
+        current_app.logger.exception('Order confirmation PDF failed for order %s', order_id)
+        flash('Could not generate the order confirmation PDF.', 'error')
+        return redirect(url_for('order.detail', order_id=order_id))
+    return Response(
+        pdf_bytes,
+        mimetype='application/pdf',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'},
+    )

@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, date
 from ..extensions import db
 from sqlalchemy import event
@@ -131,6 +132,12 @@ class Installation(db.Model):
     assigned_to          = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
     created_by           = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
 
+    # PRD p.17 additive fields (nullable; no impact on existing rows)
+    installer_user_id    = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    photos_before        = db.Column(db.Text, nullable=True)   # JSON list of upload-relative paths
+    photos_after         = db.Column(db.Text, nullable=True)   # JSON list of upload-relative paths
+    installer_notes      = db.Column(db.Text, nullable=True)
+
     created_at           = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     updated_at           = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
@@ -162,6 +169,24 @@ class Installation(db.Model):
             except (ValueError, IndexError):
                 pass
         return f"{prefix}-{str(last + 1).zfill(3)}"
+
+    @staticmethod
+    def _load_photo_list(raw) -> list:
+        if not raw:
+            return []
+        try:
+            data = json.loads(raw)
+        except (ValueError, TypeError):
+            return []
+        return data if isinstance(data, list) else []
+
+    @property
+    def photos_before_list(self) -> list:
+        return self._load_photo_list(self.photos_before)
+
+    @property
+    def photos_after_list(self) -> list:
+        return self._load_photo_list(self.photos_after)
 
     @property
     def status_label(self) -> str:
@@ -203,6 +228,10 @@ class Installation(db.Model):
             'signed_by':             self.signed_by,
             'handover_notes':        self.handover_notes,
             'handover_file_path':    self.handover_file_path,
+            'installer_user_id':     self.installer_user_id,
+            'installer_notes':       self.installer_notes,
+            'photos_before':         self.photos_before_list,
+            'photos_after':          self.photos_after_list,
             'items':                 [i.to_dict() for i in self.items],
             'created_at':            self.created_at.isoformat() if self.created_at else None,
             'updated_at':            self.updated_at.isoformat() if self.updated_at else None,

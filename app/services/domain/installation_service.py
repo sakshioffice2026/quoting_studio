@@ -249,6 +249,26 @@ def _refresh_status(installation: Installation) -> None:
         installation.status = InstallationStatus.IN_PROGRESS
 
 
+def _alert_admin_issue(tenant_id: int, installation: Installation, item, snag_text) -> None:
+    """Issue Reported: immediately escalate to Admin by email (PRD p.17)."""
+    from flask import current_app
+    try:
+        from ...models.tenant import Tenant
+        from .email_service import send_email
+        tenant = db.session.get(Tenant, tenant_id)
+        if tenant and tenant.contact_email:
+            send_email(
+                tenant,
+                tenant.contact_email,
+                f'Issue reported on installation {installation.install_number}',
+                f'<p>An issue was reported on installation {installation.install_number}.</p>'
+                f'<p>{snag_text or ""}</p>',
+            )
+    except Exception as exc:
+        current_app.logger.warning('Installation issue alert failed for installation %s: %s',
+                                   installation.id, exc)
+
+
 # ------------------------------------------------------------------ #
 #  Schedule  ->  INSTALL-SCHEDULED
 # ------------------------------------------------------------------ #
@@ -311,6 +331,7 @@ def create_installation(
         installer_name       = installer_name,
         scheduled_date       = scheduled_date,
         assigned_to          = installer_user_id or created_by,
+        installer_user_id    = installer_user_id,
         created_by           = created_by,
         created_at           = now,
         updated_at           = now,
@@ -350,6 +371,26 @@ def create_installation(
     except Exception as exc:
         current_app.logger.warning('Installation scheduled notification failed for installation %s: %s',
                                    installation.id, exc)
+    if installer_user_id:
+        try:
+            from ...models.user import User
+            from ...models.tenant import Tenant
+            from .email_service import send_email
+            installer_user = db.session.get(User, installer_user_id)
+            tenant = db.session.get(Tenant, tenant_id)
+            if installer_user and installer_user.email:
+                visit = (installation.scheduled_date.strftime('%d %b %Y')
+                         if installation.scheduled_date else 'a date to be confirmed')
+                send_email(
+                    tenant,
+                    installer_user.email.strip(),
+                    f'New installation assigned: {installation.install_number}',
+                    f'<p>Installation {installation.install_number} for order {order.order_number} '
+                    f'has been assigned to you for {visit}.</p>',
+                )
+        except Exception as exc:
+            current_app.logger.warning('Installer assignment notification failed for installation %s: %s',
+                                       installation.id, exc)
     return installation
 
 
@@ -478,6 +519,9 @@ def record_opening(
     installation.updated_at = now
     db.session.commit()
 
+    if result == TestResult.SNAG:
+        _alert_admin_issue(tenant_id, installation, item, snag_list)
+
     return installation
 
 
@@ -551,6 +595,46 @@ def resolve_all_snags(
     db.session.commit()
 
     return installation
+
+# ------------------------------------------------------------------ #
+#  Before / after photos and installer notes (PRD p.17)
+# ------------------------------------------------------------------ #
+
+PHOTO_KINDS = ('before', 'after')
+
+
+def add_photos(tenant_id: int, installation_id: int, kind: str, photo_paths) -> Installation:
+    import json
+    installation = _get_or_raise(tenant_id, installation_id)
+    if kind not in PHOTO_KINDS:
+        raise ValueError('Photo type must be before or after.')
+    if installation.status == InstallationStatus.COMPLETED:
+        raise ValueError('Photos cannot be added after the installation is completed.')
+    new_paths = [p for p in (photo_paths or []) if p]
+    if not new_paths:
+        return installation
+    current = list(installation.photos_before_list if kind == 'before' else installation.photos_after_list)
+    for path in new_paths:
+        if path not in current:
+            current.append(path)
+    if kind == 'before':
+        installation.photos_before = json.dumps(current)
+    else:
+        installation.photos_after = json.dumps(current)
+    installation.updated_at = datetime.utcnow()
+    db.session.commit()
+    return installation
+
+
+def save_installer_notes(tenant_id: int, installation_id: int, notes: str | None) -> Installation:
+    installation = _get_or_raise(tenant_id, installation_id)
+    if installation.status == InstallationStatus.COMPLETED:
+        raise ValueError('Notes cannot be changed after the installation is completed.')
+    installation.installer_notes = (notes or '').strip() or None
+    installation.updated_at = datetime.utcnow()
+    db.session.commit()
+    return installation
+
 
 # ------------------------------------------------------------------ #
 #  Customer sign-off OTP
@@ -669,7 +753,8 @@ def sign_off(
                 lead.email.strip(),
                 'Your installation is complete',
                 f'<p>Installation {installation.install_number} for order {order.order_number} '
-                f'is complete. Your warranty details will be shared with you.</p>',
+                f'is complete. Your warranty starts on {now.strftime("%d %b %Y")}; '
+                f'full warranty details will be shared with you.</p>',
             )
         if tenant and tenant.contact_email:
             send_email(

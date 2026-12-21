@@ -55,6 +55,12 @@ class Survey(db.Model):
     status = db.Column(db.String(20), default=SurveyStatus.SCHEDULED, nullable=False, index=True)
     flag             = db.Column(db.String(30), nullable=True)
     adjustment_notes = db.Column(db.Text, nullable=True)
+
+    # PRD p.14 additive fields (nullable; no impact on existing rows)
+    site_constraints   = db.Column(db.Text, nullable=True)
+    structural_notes   = db.Column(db.Text, nullable=True)
+    installation_notes = db.Column(db.Text, nullable=True)
+
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     updated_at = db.Column(
         db.DateTime, default=datetime.utcnow,
@@ -99,6 +105,9 @@ class Survey(db.Model):
             'surveyor_name':   self.surveyor_name,
             'notes':           self.notes,
             'adjustment_notes': self.adjustment_notes,
+            'site_constraints':   self.site_constraints,
+            'structural_notes':   self.structural_notes,
+            'installation_notes': self.installation_notes,
             'flag':            self.flag,
             'flag_label':      self.flag_label,
             'status':          self.status,
@@ -126,6 +135,7 @@ class SurveyOpening(db.Model):
     measured_height_mm = db.Column(db.Integer, nullable=True)
     wall_thickness_mm  = db.Column(db.Integer, nullable=True)
     sill_height_mm     = db.Column(db.Integer, nullable=True)
+    measured_depth_mm  = db.Column(db.Integer, nullable=True)   # PRD p.14: W x H x D
 
     site_condition_notes = db.Column(db.Text, nullable=True)
     photo_refs           = db.Column(db.Text, nullable=True)   # JSON list of uploaded file paths
@@ -165,6 +175,7 @@ class SurveyOpening(db.Model):
             'measured_height_mm':  self.measured_height_mm,
             'wall_thickness_mm':   self.wall_thickness_mm,
             'sill_height_mm':      self.sill_height_mm,
+            'measured_depth_mm':   self.measured_depth_mm,
             'site_condition_notes': self.site_condition_notes,
             'photo_refs':          self.photo_ref_list,
             'site_issue_flags':    self.site_issue_flag_list,

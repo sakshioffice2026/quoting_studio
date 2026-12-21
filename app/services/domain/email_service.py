@@ -2,7 +2,27 @@ import resend
 from flask import current_app
 
 
-def send_email(tenant, to_email: str, subject: str, html: str):
+def _build_attachments(attachments):
+    """Normalise attachments to Resend's format.
+
+    Accepts an iterable of (filename, bytes) tuples or
+    {'filename': str, 'content': bytes} dicts. Returns None when empty.
+    """
+    built = []
+    for item in attachments or []:
+        if isinstance(item, dict):
+            filename, content = item.get('filename'), item.get('content')
+        else:
+            filename, content = item
+        if not filename or content is None:
+            continue
+        if isinstance(content, (bytes, bytearray)):
+            content = list(content)
+        built.append({'filename': filename, 'content': content})
+    return built or None
+
+
+def send_email(tenant, to_email: str, subject: str, html: str, attachments=None):
     api_key = current_app.config.get('RESEND_API_KEY')
     if not api_key:
         raise ValueError('Resend API key is not set')
@@ -18,4 +38,7 @@ def send_email(tenant, to_email: str, subject: str, html: str):
         'subject': subject,
         'html': html,
     }
+    built = _build_attachments(attachments)
+    if built:
+        params['attachments'] = built
     return resend.Emails.send(params)

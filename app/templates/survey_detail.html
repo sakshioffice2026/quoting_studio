@@ -24,6 +24,9 @@
           {% if survey.presel_id %}
           <a href="{{ url_for('presel.detail', presel_id=survey.presel_id) }}" class="btn btn-secondary btn-sm">← Preliminary selection</a>
           {% endif %}
+          {% if survey.opening_count %}
+          <a href="{{ url_for('survey.report_pdf', survey_id=survey.id) }}" class="btn btn-secondary btn-sm">Survey report PDF</a>
+          {% endif %}
         </div>
       </div>
 
@@ -74,8 +77,8 @@
       <table class="data-table">
         <thead>
           <tr>
-            <th>Label</th><th>Room</th><th>W×H (mm)</th><th>Wall (mm)</th><th>Sill (mm)</th>
-            <th>Issues</th><th>Notes</th><th></th>
+            <th>Label</th><th>Room</th><th>W×H (mm)</th><th>Depth (mm)</th><th>Wall (mm)</th><th>Sill (mm)</th>
+            <th>Issues</th><th>Notes</th><th>Photos</th><th></th>
           </tr>
         </thead>
         <tbody>
@@ -88,6 +91,7 @@
               ×
               {{ o.measured_height_mm if o.measured_height_mm is not none else '—' }}
             </td>
+            <td class="mono" style="font-size:12px;">{{ o.measured_depth_mm if o.measured_depth_mm is not none else '—' }}</td>
             <td class="mono" style="font-size:12px;">{{ o.wall_thickness_mm if o.wall_thickness_mm is not none else '—' }}</td>
             <td class="mono" style="font-size:12px;">{{ o.sill_height_mm if o.sill_height_mm is not none else '—' }}</td>
             <td>
@@ -96,6 +100,21 @@
               {% else %}<span class="muted">—</span>{% endif %}
             </td>
             <td class="muted" style="font-size:12px;">{{ o.site_condition_notes or '' }}</td>
+            <td style="font-size:12px; min-width:170px;">
+              {% for ref in o.photo_ref_list %}
+              <a href="{{ url_for('uploaded_file', filename=ref) }}" target="_blank" rel="noopener">Photo {{ loop.index }}</a>{% if not loop.last %}, {% endif %}
+              {% endfor %}
+              {% if not o.photo_ref_list %}<span class="muted">—</span>{% endif %}
+              {% if survey.status not in (SurveyStatus.APPROVED, SurveyStatus.REQUOTE) %}
+              <form method="POST" enctype="multipart/form-data"
+                    action="{{ url_for('survey.upload_opening_photos', survey_id=survey.id, opening_id=o.id) }}"
+                    style="margin-top:6px;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="file" name="photos" accept="image/*" capture="environment" multiple style="max-width:150px; font-size:11px;">
+                <button type="submit" class="btn btn-secondary btn-sm">Upload</button>
+              </form>
+              {% endif %}
+            </td>
             <td style="white-space:nowrap;">
               {% if survey.project_id %}
               <a href="{{ url_for('projects.choose_unit', project_id=survey.project_id, opening_id=o.id) }}"
@@ -124,7 +143,7 @@
       <div class="ui-card-title" style="margin-bottom:14px;">Quoted vs actual dimensions</div>
       <table class="data-table">
         <thead>
-          <tr><th>Opening</th><th>Quoted W×H (mm)</th><th>Actual W×H (mm)</th><th>Δ Width</th><th>Δ Height</th></tr>
+          <tr><th>Opening</th><th>Quoted W×H (mm)</th><th>Actual W×H (mm)</th><th>Actual D (mm)</th><th>Δ Width</th><th>Δ Height</th></tr>
         </thead>
         <tbody>
           {% for r in comparison %}
@@ -132,6 +151,7 @@
             <td class="mono" style="font-size:12px;">{{ r.label }}</td>
             <td class="mono" style="font-size:12px;">{{ r.quoted_width if r.quoted_width is not none else '—' }} × {{ r.quoted_height if r.quoted_height is not none else '—' }}</td>
             <td class="mono" style="font-size:12px;">{{ r.actual_width if r.actual_width is not none else '—' }} × {{ r.actual_height if r.actual_height is not none else '—' }}</td>
+            <td class="mono" style="font-size:12px;">{{ r.actual_depth if r.actual_depth is not none else '—' }}</td>
             <td class="mono" style="font-size:12px;{{ 'color:var(--error); font-weight:600;' if r.delta_width not in (none, 0) }}">{{ ('%+d' % r.delta_width) if r.delta_width is not none else '—' }}</td>
             <td class="mono" style="font-size:12px;{{ 'color:var(--error); font-weight:600;' if r.delta_height not in (none, 0) }}">{{ ('%+d' % r.delta_height) if r.delta_height is not none else '—' }}</td>
           </tr>
@@ -140,6 +160,33 @@
       </table>
     </div>
     {% endif %}
+
+    {# =================== 4b. SITE CONSTRAINTS & NOTES =================== #}
+    <div class="ui-card">
+      <div class="ui-card-title" style="margin-bottom:14px;">Site constraints &amp; notes</div>
+      {% if survey.status in (SurveyStatus.APPROVED, SurveyStatus.REQUOTE) %}
+      <p class="muted" style="white-space:pre-wrap;"><strong>Site constraints:</strong> {{ survey.site_constraints or '—' }}</p>
+      <p class="muted" style="white-space:pre-wrap;"><strong>Structural notes:</strong> {{ survey.structural_notes or '—' }}</p>
+      <p class="muted" style="white-space:pre-wrap;"><strong>Installation notes:</strong> {{ survey.installation_notes or '—' }}</p>
+      {% else %}
+      <form method="POST" action="{{ url_for('survey.save_details', survey_id=survey.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-group">
+          <label class="form-label" for="site_constraints">Site constraints (uneven walls, obstructions, access restrictions)</label>
+          <textarea class="form-control" id="site_constraints" name="site_constraints" rows="2">{{ survey.site_constraints or '' }}</textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="structural_notes">Structural notes (wall material, lintel condition, suitability)</label>
+          <textarea class="form-control" id="structural_notes" name="structural_notes" rows="2">{{ survey.structural_notes or '' }}</textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="installation_notes">Installation notes (method, tools, sequence)</label>
+          <textarea class="form-control" id="installation_notes" name="installation_notes" rows="2">{{ survey.installation_notes or '' }}</textarea>
+        </div>
+        <button type="submit" class="btn btn-secondary">Save notes</button>
+      </form>
+      {% endif %}
+    </div>
 
     {# =================== 5. SURVEY OUTCOME =================== #}
     <div class="ui-card">
@@ -182,6 +229,12 @@
         {% else %}
         <form method="POST" action="{{ url_for('survey.approve', survey_id=survey.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% if survey.flag == SurveyFlag.MINOR_CHANGE %}
+          <div class="form-group">
+            <label class="form-label" for="price_adjustment_note">Price decision (existing quote still applies, or minor price adjustment)</label>
+            <textarea class="form-control" id="price_adjustment_note" name="price_adjustment_note" rows="2"></textarea>
+          </div>
+          {% endif %}
           <button type="submit" class="btn btn-primary">Approve survey</button>
         </form>
         {% endif %}
@@ -207,7 +260,7 @@
     <h3>Add opening</h3>
     <button type="button" class="slide-panel-close" id="closeAddOpening">✕</button>
   </div>
-  <form method="POST" action="{{ url_for('survey.add_opening', survey_id=survey.id) }}">
+  <form method="POST" enctype="multipart/form-data" action="{{ url_for('survey.add_opening', survey_id=survey.id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="slide-panel-body">
       <div class="slide-panel-grid">
@@ -230,6 +283,10 @@
         </div>
 
         <div class="form-group">
+          <label class="form-label" for="measured_depth_mm">Measured depth (mm)</label>
+          <input class="form-control" type="number" min="0" id="measured_depth_mm" name="measured_depth_mm">
+        </div>
+        <div class="form-group">
           <label class="form-label" for="wall_thickness_mm">Wall thickness (mm)</label>
           <input class="form-control" type="number" min="0" id="wall_thickness_mm" name="wall_thickness_mm">
         </div>
@@ -242,6 +299,11 @@
           <label class="form-label" for="site_condition_notes">Site condition notes</label>
           <textarea class="form-control" id="site_condition_notes" name="site_condition_notes" rows="3"
                     placeholder="Masonry type, existing frame, access constraints, services nearby..."></textarea>
+        </div>
+
+        <div class="form-group form-group-full">
+          <label class="form-label" for="opening_photos">Site photos</label>
+          <input class="form-control" type="file" id="opening_photos" name="photos" accept="image/*" capture="environment" multiple>
         </div>
 
         <div class="form-group form-group-full">

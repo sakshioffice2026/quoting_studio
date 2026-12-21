@@ -151,12 +151,22 @@ def confirm_order(
         tenant = db.session.get(Tenant, tenant_id)
         lead = Lead.query.filter_by(tenant_id=tenant_id, project_id=order.project_id).first()
         if lead and lead.email:
+            attachments = None
+            try:
+                from .pdf_order import build_order_pdf
+                pdf_name, pdf_bytes = build_order_pdf(tenant_id, order.id)
+                attachments = [(pdf_name, pdf_bytes)]
+            except Exception as pdf_exc:
+                current_app.logger.warning(
+                    'Order confirmation PDF failed for order %s: %s', order.id, pdf_exc)
             send_email(
                 tenant,
                 lead.email.strip(),
                 'Your order is confirmed',
                 f'<p>Your sales order {order.order_number} is confirmed. '
-                f'We will keep you updated as production progresses.</p>',
+                f'We will keep you updated as production progresses.</p>'
+                + ('<p>Your order confirmation is attached.</p>' if attachments else ''),
+                attachments=attachments,
             )
         if tenant and tenant.contact_email:
             send_email(

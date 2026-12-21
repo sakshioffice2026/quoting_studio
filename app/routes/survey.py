@@ -1,5 +1,9 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+import os
+import uuid
+
+from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, current_app
 from flask_login import login_required, current_user
+from werkzeug.utils import secure_filename
 
 from ..services.domain import survey_service, preliminary_selection_service, lead_service
 from ..models.survey import SurveyStatus, SurveyFlag
@@ -21,6 +25,35 @@ def _parse_flags(raw):
     if not raw:
         return None
     return [f.strip() for f in raw.split(',') if f.strip()]
+
+
+_PHOTO_EXT = {'.jpg', '.jpeg', '.png', '.webp'}
+_MAX_PHOTOS_PER_REQUEST = 10
+
+
+def _save_site_photos(file_list):
+    """Save uploaded site photos under uploads/survey_photos and return the
+    relative paths (served via /uploads/<path>). Invalid files are skipped."""
+    saved = []
+    folder = os.path.join(current_app.config['UPLOAD_FOLDER'], 'survey_photos')
+    for f in (file_list or [])[:_MAX_PHOTOS_PER_REQUEST]:
+        if not f or not f.filename:
+            continue
+        ext = os.path.splitext(secure_filename(f.filename))[1].lower()
+        if ext not in _PHOTO_EXT:
+            continue
+        os.makedirs(folder, exist_ok=True)
+        name = f'{uuid.uuid4().hex}{ext}'
+        f.save(os.path.join(folder, name))
+        saved.append(f'survey_photos/{name}')
+    return saved
+
+
+def _optional_text(name):
+    """Return the stripped form value only when the field was submitted."""
+    if name not in request.form:
+        return None
+    return request.form.get(name) or ''
 
 
 @survey_bp.route('/preliminary-selections/<int:presel_id>/survey/schedule', methods=['POST'])
@@ -101,7 +134,7 @@ def reschedule(survey_id):
 @login_required
 def add_opening(survey_id):
     try:
-        survey_service.add_opening(
+        opening = survey_service.add_opening(
             tenant_id=current_user.tenant_id,
             survey_id=survey_id,
             opening_label=request.form.get('opening_label'),
@@ -112,8 +145,43 @@ def add_opening(survey_id):
             sill_height_mm=request.form.get('sill_height_mm', type=int),
             site_condition_notes=request.form.get('site_condition_notes') or None,
             site_issue_flags=_parse_flags(request.form.get('site_issue_flags')),
+            measured_depth_mm=request.form.get('measured_depth_mm', type=int),
         )
+        photos = _save_site_photos(request.files.getlist('photos'))
+        if photos:
+            survey_service.add_opening_photos(current_user.tenant_id, opening.id, photos)
         flash('Opening added.', 'success')
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+    return redirect(url_for('survey.detail', survey_id=survey_id))
+
+
+@survey_bp.route('/surveys/<int:survey_id>/openings/<int:opening_id>/photos', methods=['POST'])
+@login_required
+def upload_opening_photos(survey_id, opening_id):
+    try:
+        photos = _save_site_photos(request.files.getlist('photos'))
+        if not photos:
+            flash('Select at least one JPG, PNG or WEBP photo.', 'error')
+        else:
+            survey_service.add_opening_photos(current_user.tenant_id, opening_id, photos)
+            flash(f'{len(photos)} photo(s) uploaded.', 'success')
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+    return redirect(url_for('survey.detail', survey_id=survey_id))
+
+
+@survey_bp.route('/surveys/<int:survey_id>/details', methods=['POST'])
+@login_required
+def save_details(survey_id):
+    try:
+        survey_service.save_survey_details(
+            current_user.tenant_id, survey_id,
+            site_constraints=_optional_text('site_constraints'),
+            structural_notes=_optional_text('structural_notes'),
+            installation_notes=_optional_text('installation_notes'),
+        )
+        flash('Survey details saved.', 'success')
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('survey.detail', survey_id=survey_id))
@@ -166,6 +234,9 @@ def complete(survey_id):
             current_user.tenant_id, survey_id,
             flag=request.form.get('flag') or None,
             adjustment_notes=request.form.get('adjustment_notes') or None,
+            site_constraints=_optional_text('site_constraints'),
+            structural_notes=_optional_text('structural_notes'),
+            installation_notes=_optional_text('installation_notes'),
         )
         flash('Survey report submitted for Admin review.', 'success')
     except (ValueError, LookupError) as exc:
@@ -177,7 +248,10 @@ def complete(survey_id):
 @login_required
 def approve(survey_id):
     try:
-        survey_service.approve_survey(current_user.tenant_id, survey_id)
+        survey_service.approve_survey(
+            current_user.tenant_id, survey_id,
+            price_adjustment_note=request.form.get('price_adjustment_note') or None,
+        )
         flash('Survey approved. You can now create the Sales Order.', 'success')
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
@@ -195,3 +269,23 @@ def requote(survey_id):
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('survey.detail', survey_id=survey_id))
+
+
+@survey_bp.route('/surveys/<int:survey_id>/report.pdf')
+@login_required
+def report_pdf(survey_id):
+    from ..services.domain.pdf_survey import build_survey_pdf
+    try:
+        filename, pdf_bytes = build_survey_pdf(current_user.tenant_id, survey_id)
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+        return redirect(url_for('survey.detail', survey_id=survey_id))
+    except Exception:
+        current_app.logger.exception('Survey report PDF failed for survey %s', survey_id)
+        flash('Could not generate the survey report PDF.', 'error')
+        return redirect(url_for('survey.detail', survey_id=survey_id))
+    return Response(
+        pdf_bytes,
+        mimetype='application/pdf',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'},
+    )

@@ -166,7 +166,7 @@ def reschedule(tenant_id: int, survey_id: int, scheduled_date=None, notes=None):
 def add_opening(tenant_id: int, survey_id: int, opening_label: str, location_room=None,
                  measured_width_mm=None, measured_height_mm=None, wall_thickness_mm=None,
                  sill_height_mm=None, site_condition_notes=None, photo_refs=None,
-                 site_issue_flags=None):
+                 site_issue_flags=None, measured_depth_mm=None):
     survey = survey_repo.get_by_id(tenant_id, survey_id)
     if not survey:
         raise LookupError('Survey not found')
@@ -182,6 +182,7 @@ def add_opening(tenant_id: int, survey_id: int, opening_label: str, location_roo
         measured_height_mm=measured_height_mm,
         wall_thickness_mm=wall_thickness_mm,
         sill_height_mm=sill_height_mm,
+        measured_depth_mm=measured_depth_mm,
         site_condition_notes=site_condition_notes,
         photo_refs=json.dumps(photo_refs) if photo_refs else None,
         site_issue_flags=json.dumps(site_issue_flags) if site_issue_flags else None,
@@ -215,6 +216,43 @@ def update_opening(tenant_id: int, opening_id: int, **fields):
     return opening
 
 
+def add_opening_photos(tenant_id: int, opening_id: int, photo_paths):
+    """Append uploaded site photo paths to an opening (PRD p.14: multiple files)."""
+    opening = survey_repo.get_opening_by_id(tenant_id, opening_id)
+    if not opening:
+        raise LookupError('Survey opening not found')
+    new_paths = [p for p in (photo_paths or []) if p]
+    if not new_paths:
+        return opening
+    merged = list(opening.photo_ref_list)
+    for path in new_paths:
+        if path not in merged:
+            merged.append(path)
+    survey_repo.update_opening(opening, photo_refs=json.dumps(merged))
+    db.session.commit()
+    return opening
+
+
+def save_survey_details(tenant_id: int, survey_id: int, site_constraints=None,
+                        structural_notes=None, installation_notes=None):
+    """Store survey-level site constraints, structural and installation notes
+    (PRD p.14). Only the values supplied (not None) are written."""
+    survey = survey_repo.get_by_id(tenant_id, survey_id)
+    if not survey:
+        raise LookupError('Survey not found')
+    fields = {}
+    if site_constraints is not None:
+        fields['site_constraints'] = site_constraints.strip() or None
+    if structural_notes is not None:
+        fields['structural_notes'] = structural_notes.strip() or None
+    if installation_notes is not None:
+        fields['installation_notes'] = installation_notes.strip() or None
+    if fields:
+        survey_repo.update(survey, **fields)
+        db.session.commit()
+    return survey
+
+
 def delete_opening(tenant_id: int, opening_id: int):
     opening = survey_repo.get_opening_by_id(tenant_id, opening_id)
     if not opening:
@@ -223,7 +261,8 @@ def delete_opening(tenant_id: int, opening_id: int):
     db.session.commit()
 
 
-def complete_survey(tenant_id: int, survey_id: int, flag=None, adjustment_notes=None):
+def complete_survey(tenant_id: int, survey_id: int, flag=None, adjustment_notes=None,
+                    site_constraints=None, structural_notes=None, installation_notes=None):
     """Surveyor submits the report with an outcome flag (No Change / Minor
     Change / Requote Required). Admin then approves or returns to Quote."""
     survey = survey_repo.get_by_id(tenant_id, survey_id)
@@ -241,12 +280,20 @@ def complete_survey(tenant_id: int, survey_id: int, flag=None, adjustment_notes=
     if flag != SurveyFlag.REQUOTE_REQUIRED and survey.has_blocking_issues:
         raise ValueError('Resolve or accept flagged site issues before submitting the survey report')
 
+    detail_fields = {}
+    if site_constraints is not None:
+        detail_fields['site_constraints'] = site_constraints.strip() or None
+    if structural_notes is not None:
+        detail_fields['structural_notes'] = structural_notes.strip() or None
+    if installation_notes is not None:
+        detail_fields['installation_notes'] = installation_notes.strip() or None
     survey_repo.update(
         survey,
         status=SurveyStatus.COMPLETED,
         flag=flag,
         adjustment_notes=adjustment_notes or None,
         completed_date=datetime.utcnow().date(),
+        **detail_fields,
     )
     db.session.commit()
     from flask import current_app
@@ -281,9 +328,10 @@ def complete_survey(tenant_id: int, survey_id: int, flag=None, adjustment_notes=
     return survey
 
 
-def approve_survey(tenant_id: int, survey_id: int):
+def approve_survey(tenant_id: int, survey_id: int, price_adjustment_note=None):
     """Admin approves a submitted report (No Change or Minor Change) so a
-    Sales Order can be created."""
+    Sales Order can be created. For Minor Change, an optional price
+    adjustment note records whether the quote still applies (PRD p.14-15)."""
     survey = survey_repo.get_by_id(tenant_id, survey_id)
     if not survey:
         raise LookupError('Survey not found')
@@ -293,7 +341,13 @@ def approve_survey(tenant_id: int, survey_id: int):
         raise ValueError('Requote Required cannot be approved. Return the job to Quote.')
     if survey.flag not in (SurveyFlag.NO_CHANGE, SurveyFlag.MINOR_CHANGE):
         raise ValueError('Survey has no outcome flag')
-    survey_repo.update(survey, status=SurveyStatus.APPROVED)
+    fields = {'status': SurveyStatus.APPROVED}
+    note = (price_adjustment_note or '').strip()
+    if note and survey.flag == SurveyFlag.MINOR_CHANGE:
+        existing = (survey.adjustment_notes or '').strip()
+        entry = f'Admin price decision: {note}'
+        fields['adjustment_notes'] = f'{existing}\n{entry}' if existing else entry
+    survey_repo.update(survey, **fields)
     db.session.commit()
     return survey
 
@@ -341,6 +395,7 @@ def dimension_comparison(tenant_id: int, survey_id: int):
         qh = w.height_mm if w else None
         aw = o.measured_width_mm
         ah = o.measured_height_mm
+        ad = getattr(o, 'measured_depth_mm', None)
         dw = (aw - qw) if aw is not None and qw is not None else None
         dh = (ah - qh) if ah is not None and qh is not None else None
         rows.append({
@@ -349,6 +404,7 @@ def dimension_comparison(tenant_id: int, survey_id: int):
             'quoted_height': qh,
             'actual_width':  aw,
             'actual_height': ah,
+            'actual_depth':  ad,
             'delta_width':   dw,
             'delta_height':  dh,
             'changed':       any(d not in (None, 0) for d in (dw, dh)),
