@@ -34,12 +34,13 @@ def schedule_survey(tenant_id: int, presel_id: int, created_by: int,
     from ...models.project import Project
     from ...models.quotation import Quotation, QuotationStatus
     project = Project.query.filter_by(id=presel.project_id, tenant_id=tenant_id).first()
-    if project and str(project.job_id or '').startswith('JOB-LD'):
-        approved = Quotation.query.filter_by(
-            tenant_id=tenant_id, project_id=project.id, status=QuotationStatus.ACCEPTED
-        ).first()
-        if not approved:
-            raise ValueError('Quote must be Approved by the Customer before a survey is scheduled.')
+    if not project:
+        raise LookupError('Project not found')
+    approved = Quotation.query.filter_by(
+        tenant_id=tenant_id, project_id=project.id, status=QuotationStatus.ACCEPTED
+    ).first()
+    if not approved:
+        raise ValueError('Quote must be Approved by the Customer before a survey is scheduled.')
     if presel.status != PreselStatus.SHORTLISTED:
         raise ValueError('Preliminary selection must be PRESEL-SHORTLISTED before survey can be scheduled')
     if not presel.survey_required:
@@ -104,6 +105,36 @@ def assign_and_schedule(tenant_id: int, survey_id: int, surveyor_name, scheduled
         fields['notes'] = notes
     survey_repo.update(survey, **fields)
     db.session.commit()
+    from flask import current_app
+    try:
+        from ...models.lead import Lead
+        from ...models.tenant import Tenant
+        from .email_service import send_email
+        tenant = db.session.get(Tenant, tenant_id)
+        lead = None
+        if survey.lead_id:
+            lead = Lead.query.filter_by(tenant_id=tenant_id, id=survey.lead_id).first()
+        if not lead and survey.project_id:
+            lead = Lead.query.filter_by(tenant_id=tenant_id, project_id=survey.project_id).first()
+        visit = (survey.scheduled_date.strftime('%d %b %Y')
+                 if hasattr(survey.scheduled_date, 'strftime') else str(survey.scheduled_date))
+        if lead and lead.email:
+            send_email(
+                tenant,
+                lead.email.strip(),
+                'Your site survey is scheduled',
+                f'<p>Your site survey is scheduled for {visit}.</p>'
+                f'<p>Surveyor: {survey.surveyor_name}</p>',
+            )
+        if tenant and tenant.contact_email:
+            send_email(
+                tenant,
+                tenant.contact_email,
+                f'Survey scheduled for {visit}',
+                f'<p>Survey #{survey.id} is scheduled for {visit}. Surveyor: {survey.surveyor_name}.</p>',
+            )
+    except Exception as exc:
+        current_app.logger.warning('Survey scheduled notification failed for survey %s: %s', survey.id, exc)
     return survey
 
 def reschedule(tenant_id: int, survey_id: int, scheduled_date=None, notes=None):
@@ -206,6 +237,35 @@ def complete_survey(tenant_id: int, survey_id: int, flag=None, adjustment_notes=
         completed_date=datetime.utcnow().date(),
     )
     db.session.commit()
+    from flask import current_app
+    try:
+        from ...models.lead import Lead
+        from ...models.tenant import Tenant
+        from .email_service import send_email
+        tenant = db.session.get(Tenant, tenant_id)
+        if tenant and tenant.contact_email:
+            send_email(
+                tenant,
+                tenant.contact_email,
+                f'Survey #{survey.id} report submitted',
+                f'<p>Survey #{survey.id} report was submitted with outcome: {flag}.</p>',
+            )
+        if flag == SurveyFlag.REQUOTE_REQUIRED:
+            lead = None
+            if survey.lead_id:
+                lead = Lead.query.filter_by(tenant_id=tenant_id, id=survey.lead_id).first()
+            if not lead and survey.project_id:
+                lead = Lead.query.filter_by(tenant_id=tenant_id, project_id=survey.project_id).first()
+            if lead and lead.email:
+                send_email(
+                    tenant,
+                    lead.email.strip(),
+                    'Your quotation needs to be revised',
+                    '<p>The site survey found differences from the approved quotation. '
+                    'We will send you a revised quotation for your approval shortly.</p>',
+                )
+    except Exception as exc:
+        current_app.logger.warning('Survey report notification failed for survey %s: %s', survey.id, exc)
     return survey
 
 

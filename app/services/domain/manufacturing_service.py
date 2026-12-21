@@ -123,6 +123,31 @@ def start_job(tenant_id: int, job_id: int, assigned_to: int | None = None) -> Ma
         job.assigned_to = assigned_to
     job.updated_at  = datetime.utcnow()
     db.session.commit()
+    from flask import current_app
+    try:
+        already_started = ManufacturingJob.query.filter(
+            ManufacturingJob.tenant_id == tenant_id,
+            ManufacturingJob.order_id == job.order_id,
+            ManufacturingJob.id != job.id,
+            ManufacturingJob.status != JobStatus.QUEUED,
+        ).count()
+        if already_started == 0:
+            from ...models.lead import Lead
+            from ...models.tenant import Tenant
+            from .email_service import send_email
+            tenant = db.session.get(Tenant, tenant_id)
+            order = db.session.get(Order, job.order_id)
+            lead = Lead.query.filter_by(tenant_id=tenant_id, project_id=order.project_id).first()
+            if lead and lead.email:
+                send_email(
+                    tenant,
+                    lead.email.strip(),
+                    'Your order is now in production',
+                    f'<p>Production has started for your order {order.order_number}. '
+                    f'We will update you when it is ready.</p>',
+                )
+    except Exception as exc:
+        current_app.logger.warning('In production notification failed for job %s: %s', job.id, exc)
     return job
 
 
@@ -237,4 +262,31 @@ def complete_job(tenant_id: int, job_id: int) -> ManufacturingJob:
     job.actual_completion_date = today
     job.updated_at             = datetime.utcnow()
     db.session.commit()
+    from flask import current_app
+    try:
+        if is_order_fully_manufactured(tenant_id, job.order_id):
+            from ...models.lead import Lead
+            from ...models.tenant import Tenant
+            from .email_service import send_email
+            tenant = db.session.get(Tenant, tenant_id)
+            order = db.session.get(Order, job.order_id)
+            lead = Lead.query.filter_by(tenant_id=tenant_id, project_id=order.project_id).first()
+            if lead and lead.email:
+                send_email(
+                    tenant,
+                    lead.email.strip(),
+                    'Your order is ready',
+                    f'<p>Manufacturing is complete for your order {order.order_number}. '
+                    f'We will contact you to schedule the installation.</p>',
+                )
+            if tenant and tenant.contact_email:
+                send_email(
+                    tenant,
+                    tenant.contact_email,
+                    f'Manufacturing completed for order {order.order_number}',
+                    f'<p>All production jobs for order {order.order_number} are completed. '
+                    f'You can now create the installation job.</p>',
+                )
+    except Exception as exc:
+        current_app.logger.warning('Manufacturing completed notification failed for job %s: %s', job.id, exc)
     return job

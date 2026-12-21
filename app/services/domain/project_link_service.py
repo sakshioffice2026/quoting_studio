@@ -92,9 +92,7 @@ def list_customer_projects(tenant_id: int, customer_id: int) -> list[Project]:
             .all())
 
 def require_qualified_lead(project: Project) -> None:
-    """PRD p.8 WF-001: configuration begins only after the Lead is Qualified (new JOB-LD jobs only)."""
-    if not (project.job_id or '').startswith('JOB-LD'):
-        return
+    """PRD p.8 WF-001: configuration begins only after the Lead is Qualified, for all projects."""
     lead = Lead.query.filter_by(tenant_id=project.tenant_id, project_id=project.id).first()
     if not lead or lead.status != LeadStatus.QUALIFIED:
         raise ValueError('Lead must be Qualified before configuration begins.')

@@ -62,10 +62,9 @@ def create_order(
     if not project:
         raise LookupError('Project not found')
 
-    if str(project.job_id or '').startswith('JOB-LD'):
-        from . import survey_service
-        if not survey_service.has_approved_survey(tenant_id, project.id):
-            raise ValueError('Survey must be Approved by Admin before a Sales Order can be created.')
+    from . import survey_service
+    if not survey_service.has_approved_survey(tenant_id, project.id):
+        raise ValueError('Survey must be Approved by Admin before a Sales Order can be created.')
     order = Order(
         tenant_id              = tenant_id,
         project_id             = quotation.project_id,
@@ -115,6 +114,30 @@ def confirm_order(
     except Exception:
         db.session.rollback()
         raise
+    from flask import current_app
+    try:
+        from ...models.lead import Lead
+        from ...models.tenant import Tenant
+        from .email_service import send_email
+        tenant = db.session.get(Tenant, tenant_id)
+        lead = Lead.query.filter_by(tenant_id=tenant_id, project_id=order.project_id).first()
+        if lead and lead.email:
+            send_email(
+                tenant,
+                lead.email.strip(),
+                'Your order is confirmed',
+                f'<p>Your sales order {order.order_number} is confirmed. '
+                f'We will keep you updated as production progresses.</p>',
+            )
+        if tenant and tenant.contact_email:
+            send_email(
+                tenant,
+                tenant.contact_email,
+                f'Sales order {order.order_number} confirmed',
+                f'<p>Sales order {order.order_number} was confirmed. Production jobs have been generated.</p>',
+            )
+    except Exception as exc:
+        current_app.logger.warning('Order confirmed notification failed for order %s: %s', order.id, exc)
     return order
     
 

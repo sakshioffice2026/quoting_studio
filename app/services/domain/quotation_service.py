@@ -131,8 +131,8 @@ def _build_line_items(windows, tenant_id: int) -> tuple[list[dict], Decimal]:
 #  Create indicative quotation from Preliminary Selection (no design required)
 # ------------------------------------------------------------------ #
 def _require_saved_configuration(project) -> None:
-    """FO-WF-002: a new job (JOB-LD) needs a saved configuration before a quote is generated."""
-    if str(project.job_id or '').startswith('JOB-LD') and not Window.query.filter_by(
+    """FO-WF-002: a saved configuration is required before a quote is generated, for all projects."""
+if not Window.query.filter_by(
             project_id=project.id, tenant_id=project.tenant_id).first():
         raise ValueError('A product configuration must be saved before a quote can be generated.')
 def create_indicative_quotation(
@@ -471,6 +471,30 @@ def accept_quotation(
     except Exception as exc:
         from flask import current_app
         current_app.logger.exception('Survey auto-create failed for quotation %s: %s', q.id, exc)
+    from flask import current_app
+    try:
+        from ...models.lead import Lead
+        from ...models.tenant import Tenant
+        from .email_service import send_email
+        tenant = db.session.get(Tenant, tenant_id)
+        lead = Lead.query.filter_by(tenant_id=tenant_id, project_id=q.project_id).first()
+        if lead and lead.email:
+            send_email(
+                tenant,
+                lead.email.strip(),
+                'Your quotation has been approved',
+                f'<p>Thank you. Quotation {q.quotation_number} is approved. '
+                f'Our team will contact you shortly to schedule the site survey.</p>',
+            )
+        if tenant and tenant.contact_email:
+            send_email(
+                tenant,
+                tenant.contact_email,
+                f'Quotation {q.quotation_number} approved',
+                f'<p>The customer approved quotation {q.quotation_number}. Please schedule the survey.</p>',
+            )
+    except Exception as exc:
+        current_app.logger.warning('Quote approval notification failed for quotation %s: %s', q.id, exc)
     return q
 
 # ------------------------------------------------------------------ #

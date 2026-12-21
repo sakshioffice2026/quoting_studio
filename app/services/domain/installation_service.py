@@ -264,9 +264,19 @@ def create_installation(
     installation_address:  str | None = None,
     site_contact_name:     str | None = None,
     site_contact_phone:    str | None = None,
+    installer_user_id:     int | None = None,
 ) -> Installation:
     order = _require_order(tenant_id, order_id)
-
+    if installer_user_id:
+        from ...models.user import User, UserRole
+        installer = User.query.filter_by(
+            id=installer_user_id, tenant_id=tenant_id,
+            role=UserRole.INSTALLER, is_active=True,
+        ).first()
+        if not installer:
+            raise ValueError('Selected installer was not found or is not an active installer.')
+        if not installer_name:
+            installer_name = installer.full_name
     available = pending_openings(tenant_id, order_id)
     if not available:
         raise ValueError(
@@ -300,7 +310,7 @@ def create_installation(
         team_lead_name       = team_lead_name,
         installer_name       = installer_name,
         scheduled_date       = scheduled_date,
-        assigned_to          = created_by,
+        assigned_to          = installer_user_id or created_by,
         created_by           = created_by,
         created_at           = now,
         updated_at           = now,
@@ -320,6 +330,26 @@ def create_installation(
         ))
 
     db.session.commit()
+    from flask import current_app
+    try:
+        from ...models.lead import Lead
+        from ...models.tenant import Tenant
+        from .email_service import send_email
+        tenant = db.session.get(Tenant, tenant_id)
+        lead = Lead.query.filter_by(tenant_id=tenant_id, project_id=order.project_id).first()
+        if lead and lead.email and installation.scheduled_date:
+            visit = (installation.scheduled_date.strftime('%d %b %Y')
+                     if hasattr(installation.scheduled_date, 'strftime')
+                     else str(installation.scheduled_date))
+            send_email(
+                tenant,
+                lead.email.strip(),
+                'Your installation is scheduled',
+                f'<p>Your installation for order {order.order_number} is scheduled for {visit}.</p>',
+            )
+    except Exception as exc:
+        current_app.logger.warning('Installation scheduled notification failed for installation %s: %s',
+                                   installation.id, exc)
     return installation
 
 
@@ -563,5 +593,31 @@ def sign_off(
 
     installation.updated_at = now
     db.session.commit()
-
+    from flask import current_app
+    try:
+        from ...models.lead import Lead
+        from ...models.tenant import Tenant
+        from .email_service import send_email
+        tenant = db.session.get(Tenant, tenant_id)
+        order = db.session.get(Order, installation.order_id)
+        lead = Lead.query.filter_by(tenant_id=tenant_id, project_id=order.project_id).first()
+        if lead and lead.email:
+            send_email(
+                tenant,
+                lead.email.strip(),
+                'Your installation is complete',
+                f'<p>Installation {installation.install_number} for order {order.order_number} '
+                f'is complete. Your warranty details will be shared with you.</p>',
+            )
+        if tenant and tenant.contact_email:
+            send_email(
+                tenant,
+                tenant.contact_email,
+                f'Installation {installation.install_number} completed',
+                f'<p>Installation {installation.install_number} for order {order.order_number} '
+                f'was signed off by {signed_by}.</p>',
+            )
+    except Exception as exc:
+        current_app.logger.warning('Installation completed notification failed for installation %s: %s',
+                                   installation.id, exc)
     return installation

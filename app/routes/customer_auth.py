@@ -268,6 +268,21 @@ def quote_reject(quotation_id):
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
         return redirect(url_for('customer_auth.quotes'))
+    try:
+        from ..models.tenant import Tenant
+        from ..extensions import db
+        from ..services.domain.email_service import send_email
+        tenant = db.session.get(Tenant, q.tenant_id)
+        if tenant and tenant.contact_email:
+            send_email(
+                tenant,
+                tenant.contact_email,
+                f'Quotation {q.quotation_number} rejected',
+                f'<p>The customer rejected quotation {q.quotation_number}.</p>'
+                f'<p>Reason: {reason}</p>',
+            )
+    except Exception as exc:
+        current_app.logger.warning('Quote rejection alert failed for quotation %s: %s', q.id, exc)
     flash('Quotation rejected.', 'info')
     return redirect(url_for('customer_auth.quotes'))
 

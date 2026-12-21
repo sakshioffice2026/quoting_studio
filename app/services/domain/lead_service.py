@@ -48,6 +48,20 @@ def create_lead(tenant_id: int, customer_name: str, phone=None, email=None, **fi
         **fields,
     )
     db.session.commit()
+    from flask import current_app
+    try:
+        from ...models.tenant import Tenant
+        from .email_service import send_email
+        tenant = db.session.get(Tenant, tenant_id)
+        if tenant and tenant.contact_email:
+            send_email(
+                tenant,
+                tenant.contact_email,
+                f'New lead: {lead.customer_name}',
+                f'<p>New lead {lead.job_id} was created for {lead.customer_name}.</p>',
+            )
+    except Exception as exc:
+        current_app.logger.warning('New lead notification failed for lead %s: %s', lead.id, exc)
     return lead
 
 
@@ -107,6 +121,21 @@ def qualify_lead(tenant_id: int, lead_id: int):
     lead_repo.update(lead, status=LeadStatus.QUALIFIED,
                       follow_up_status=FollowUpStatus.QUALIFIED, customer_id=customer.id)
     db.session.commit()
+    from flask import current_app
+    try:
+        from ...models.tenant import Tenant
+        from .email_service import send_email
+        tenant = db.session.get(Tenant, tenant_id)
+        if tenant and tenant.contact_email:
+            send_email(
+                tenant,
+                tenant.contact_email,
+                f'Lead qualified: {lead.customer_name}',
+                f'<p>Lead {lead.job_id} ({lead.customer_name}) was marked Qualified. '
+                f'Configuration can now begin.</p>',
+            )
+    except Exception as exc:
+        current_app.logger.warning('Lead qualified notification failed for lead %s: %s', lead.id, exc)
     return lead
 
 
