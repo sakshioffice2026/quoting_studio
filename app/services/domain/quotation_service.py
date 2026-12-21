@@ -132,7 +132,7 @@ def _build_line_items(windows, tenant_id: int) -> tuple[list[dict], Decimal]:
 # ------------------------------------------------------------------ #
 def _require_saved_configuration(project) -> None:
     """FO-WF-002: a saved configuration is required before a quote is generated, for all projects."""
-if not Window.query.filter_by(
+    if not Window.query.filter_by(
             project_id=project.id, tenant_id=project.tenant_id).first():
         raise ValueError('A product configuration must be saved before a quote can be generated.')
 def create_indicative_quotation(

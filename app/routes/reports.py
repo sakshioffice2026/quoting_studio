@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, current_app, request, abo
+from flask import Blueprint, render_template, current_app, request, abort
 from flask_login import login_required, current_user
 from ..models import Project, Quotation, QuotationStatus, ProjectStatus, Order, ManufacturingJob
 from ..models.order import OrderStatus

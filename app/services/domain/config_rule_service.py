@@ -44,7 +44,9 @@ def _as_list(value) -> list:
 
 
 def _norm(value):
-    return str(value).strip().lower() if value is not None else ''
+    text = str(value).strip().lower() if value is not None else ''
+    # The editor and DB store 'PVCu'; the PRD and rules call it 'uPVC'
+    return 'upvc' if text == 'pvcu' else text
 
 
 def _num(value):

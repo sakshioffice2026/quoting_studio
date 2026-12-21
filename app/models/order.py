@@ -46,7 +46,10 @@ class Order(db.Model):
     assigned_project_manager = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
 
     promised_delivery_date = db.Column(db.Date, nullable=True)
-
+    payment_terms          = db.Column(db.Text, nullable=True)
+    delivery_start         = db.Column(db.Date, nullable=True)
+    delivery_end           = db.Column(db.Date, nullable=True)
+    notes                  = db.Column(db.Text, nullable=True)
     currency_code         = db.Column(db.String(3), nullable=True)
     total_amount          = db.Column(db.Numeric(12, 2), nullable=True)
 
@@ -142,6 +145,10 @@ class Order(db.Model):
             'contract_file_path':      self.contract_file_path,
             'created_at':              self.created_at.isoformat() if self.created_at else None,
             'updated_at':              self.updated_at.isoformat() if self.updated_at else None,
+            'payment_terms':            self.payment_terms,
+            'delivery_start':           self.delivery_start.isoformat() if self.delivery_start else None,
+            'delivery_end':             self.delivery_end.isoformat() if self.delivery_end else None,
+            'notes':                    self.notes,
         }
 
     def __repr__(self):

@@ -51,7 +51,13 @@ def create_order(
     created_by: int,
     contract_ref: str | None = None,
     promised_delivery_date: date | None = None,
+    payment_terms: str | None = None,
+    delivery_start: date | None = None,
+    delivery_end: date | None = None,
+    notes: str | None = None,
+    final_price=None,
 ) -> Order:
+    from decimal import Decimal, InvalidOperation
     quotation = _require_accepted_quotation(tenant_id, quotation_id)
 
     existing = get_for_quotation(tenant_id, quotation_id)
@@ -65,6 +71,22 @@ def create_order(
     from . import survey_service
     if not survey_service.has_approved_survey(tenant_id, project.id):
         raise ValueError('Survey must be Approved by Admin before a Sales Order can be created.')
+    if delivery_start and delivery_end and delivery_end < delivery_start:
+        raise ValueError('Delivery end date cannot be before the start date.')
+
+    total_amount = quotation.grand_total
+    if final_price not in (None, ''):
+        from ...models.survey import SurveyFlag
+        survey = survey_service.survey_repo.get_by_project(tenant_id, project.id)
+        if not survey or survey.flag != SurveyFlag.MINOR_CHANGE:
+            raise ValueError('The price can only be adjusted after a Minor Change survey.')
+        try:
+            total_amount = Decimal(str(final_price))
+        except InvalidOperation:
+            raise ValueError('Final price must be a number.')
+        if not total_amount.is_finite() or total_amount <= 0:
+            raise ValueError('Final price must be greater than zero.')
+
     order = Order(
         tenant_id              = tenant_id,
         project_id             = quotation.project_id,
@@ -72,9 +94,13 @@ def create_order(
         order_number           = Order.generate_number(tenant_id),
         contract_ref           = contract_ref,
         status                 = OrderStatus.PENDING_SIGNATURE,
-        promised_delivery_date = promised_delivery_date,
+        promised_delivery_date = promised_delivery_date or delivery_end,
+        payment_terms          = payment_terms or quotation.payment_terms_template,
+        delivery_start         = delivery_start,
+        delivery_end           = delivery_end,
+        notes                  = notes,
         currency_code          = quotation.currency_code or 'INR',
-        total_amount           = quotation.grand_total,
+        total_amount           = total_amount,
         created_by             = created_by,
         created_at             = datetime.utcnow(),
         updated_at             = datetime.utcnow(),
@@ -106,6 +132,9 @@ def confirm_order(
     order.status = OrderStatus.CONFIRMED
     order.order_confirmed_by_name = order_confirmed_by_name.strip()
     order.order_confirmed_at = now
+    order.confirmation_method = confirmation_method
+    if assigned_project_manager:
+        order.assigned_project_manager = assigned_project_manager
     db.session.flush()
 
     from . import manufacturing_service

@@ -1281,59 +1281,43 @@ function refreshFenestraReview() {
   output.textContent = summary.join('\n');
   output.style.whiteSpace = 'pre-line';
 }
+var foRuleNotes = '';
+
 function validateFenestraConfig(showMessage = true) {
-  const material = document.getElementById('fMat').value;
-  const security = document.getElementById('foSecurity').value;
-  const fire = document.getElementById('foFire').value;
-  const subtype = document.getElementById('foSubtype').value;
+  if (showMessage) refreshFenestraRules();
+  return foRuleNotes;
+}
 
-  const addons = Array.from(
-    document.querySelectorAll('.fo-addon:checked')
-  ).map(el => el.value);
+async function refreshFenestraRules() {
+  try {
+    const config = getFenestraConfig();
+    const r = await fetch('/config/validate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-CSRFToken': CSRF},
+      body: JSON.stringify({config: {
+        ...config,
+        width_mm: config.width,
+        height_mm: config.height,
+        depth_mm: config.depth
+      }})
+    });
+    if (!r.ok) return;
 
-  const errors = [];
+    const result = await r.json();
+    foRuleNotes = result.compliance_notes.join('\n');
+    const errors = result.violations.map(v => v.message);
 
-  // Security compatibility
-  if (security === 'RC3' &&
-      !['Steel', 'Aluminium'].includes(material)) {
-    errors.push('RC3 requires Steel or Aluminium.');
-  }
-
-  // Fire compatibility
-  if (fire !== 'None' &&
-      ['Timber', 'PVCu'].includes(material)) {
-    errors.push('Selected fire rating is not available for Timber or uPVC.');
-  }
-
-  // Automation compatibility
-  if (addons.includes('Automation') &&
-      !['Steel', 'Aluminium'].includes(material)) {
-    errors.push('Automation requires Steel or Aluminium.');
-  }
-
-  // Bi-fold width limits
-  if (subtype === 'bi-fold') {
-    if (model.width < 1800) {
-      errors.push('Bi-fold width must be at least 1800 mm.');
+    const output = document.getElementById('foComplianceNotes');
+    if (output) {
+      output.textContent = errors.length
+        ? errors.join(' ')
+        : (foRuleNotes || 'No configuration conflicts detected.');
+      output.style.color = errors.length ? '#d97706' : 'inherit';
     }
-
-    if (model.width > 4200) {
-      errors.push('Bi-fold width must not exceed 4200 mm.');
-    }
+    refreshFenestraReview();
+  } catch (e) {
+    console.error('[QS] rule check failed', e);
   }
-
-  const notes = errors.length
-    ? errors.join(' ')
-    : 'No configuration conflicts detected by the current editor rules.';
-
-  const output = document.getElementById('foComplianceNotes');
-
-  if (output && showMessage) {
-    output.textContent = notes;
-    output.style.color = errors.length ? '#d97706' : 'inherit';
-  }
-
-  return notes;
 }
 function applyFenestraRalColour() {
   const input = document.getElementById('foColour');
@@ -1639,44 +1623,31 @@ function scheduleSave(){
 }
 async function saveModel(){
   try{
-        const complianceNotes = validateFenestraConfig();
-
-    if (complianceNotes !==
-        'No configuration conflicts detected by the current editor rules.') {
-      setSaveStatus('error');
-      alert('Please correct the Product Configuration before saving:\n\n' +
-            complianceNotes);
-      return;
-    }
-    const designData = model.toJSON();
-    designData.product_config = getFenestraConfig();
-    const designData = model.toJSON();
-    designData.product_config = getFenestraConfig();
     const cells=model.panes.map(p=>({
       id:p.id,x:p.x,y:p.y,w:p.w,h:p.h,
       opener:p.opening||p.opener||'Fixed',
       infill:p.infill||'glass',
       glazing:p.glazing||'Double, Low-E'}));
     const designData = model.toJSON();
-    designData.product_configuration = getFenestraConfig();
+    designData.product_config = getFenestraConfig();
     const r=await fetch(`${API}/windows/${QS_WINDOW_ID}/design`,{
       method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':CSRF},
-     body:JSON.stringify({design_json:JSON.stringify(designData),
+      body:JSON.stringify({design_json:JSON.stringify(designData),
         width:model.width,height:model.height,
         material:model.frame.material,frameColor:model.frame.color,
         frameColorName:model.frame.colorName,
         profileSystemId:CURRENT_SYSTEM_ID||null,cells})});
     if (r.ok) {
-  _dirty = false;
-  setSaveStatus('saved');
-} else {
-  const errorData = await r.json().catch(() => ({}));
-  const messages = errorData.validation_errors ||
-    [errorData.error || 'The configuration could not be saved.'];
+      _dirty = false;
+      setSaveStatus('saved');
+    } else {
+      const errorData = await r.json().catch(() => ({}));
+      const messages = errorData.validation_errors ||
+        [errorData.error || 'The configuration could not be saved.'];
 
-  setSaveStatus('error');
-  alert(messages.join('\n'));
-}
+      setSaveStatus('error');
+      alert(messages.join('\n'));
+    }
   }catch(e){ setSaveStatus('error'); console.error('[QS] save failed',e); }
 }
 function saveNow(){ clearTimeout(saveTimer); saveModel(); }

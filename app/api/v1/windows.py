@@ -305,7 +305,14 @@ def save_design(window_id):
                     errors.append(
                         f'{field.capitalize()} must be a valid number.'
                     ) 
-            # Validate allowed configuration values
+                        # Validate allowed configuration values
+            material = config.get('material') or data.get('material') or window.material
+            security = config.get('security_rating') or 'None'
+            fire = config.get('fire_rating') or 'None'
+            addons = config.get('add_ons') or []
+            subtype = config.get('product_subtype')
+            width = config.get('width', data.get('width'))
+
             allowed_types = {'Window', 'Door', 'Roof', 'Garage', 'Grill'}
             allowed_subtypes = {
                 'standard', 'sliding', 'casement', 'bi-fold', 'tilt-turn'
@@ -323,7 +330,7 @@ def save_design(window_id):
             if config.get('product_type') not in allowed_types:
                 errors.append('Invalid product category.')
 
-            if config.get('product_subtype') not in allowed_subtypes:
+            if subtype not in allowed_subtypes:
                 errors.append('Invalid product subtype.')
 
             if material not in allowed_materials:
@@ -350,29 +357,53 @@ def save_design(window_id):
                 or len(addons) != len(set(addons))
             ):
                 errors.append('Invalid or duplicate add-on selection.')
-            material = config.get('material') or data.get('material')
-            security = config.get('security_rating', 'None')
-            fire = config.get('fire_rating', 'None')
-            addons = config.get('add_ons') or []
-            subtype = config.get('product_subtype')
-            width = config.get('width', data.get('width'))
+                addons = []
 
-            if security == 'RC3' and material not in ('Steel', 'Aluminium'):
-                errors.append('RC3 requires Steel or Aluminium.')
+            # Configuration requires a Qualified lead (projects without a lead are unaffected)
+            from ...models.lead import Lead, LeadStatus, FollowUpStatus
+            leads = Lead.query.filter_by(
+                tenant_id=current_user.tenant_id,
+                project_id=window.project_id,
+            ).all()
+            if leads and not any(
+                lead.status == LeadStatus.QUALIFIED
+                or lead.follow_up_status == FollowUpStatus.QUALIFIED
+                for lead in leads
+            ):
+                errors.append('The lead must be Qualified before configuration.')
 
-            if fire == 'FD30' and material in ('Timber', 'PVCu'):
-                errors.append('The selected fire rating is not available for Timber or uPVC.')
+            # Admin rules replace the built-in defaults once any rule exists
+            from ...services.domain import config_rule_service
+            rule_notes = []
+            if config_rule_service.list_rules(current_user.tenant_id):
+                result = config_rule_service.evaluate(current_user.tenant_id, {
+                    **config,
+                    'width_mm': width,
+                    'height_mm': config.get('height', data.get('height')),
+                    'depth_mm': config.get('depth'),
+                    'material': material,
+                    'security_rating': security,
+                    'fire_rating': fire,
+                    'add_ons': addons,
+                })
+                errors.extend(v['message'] for v in result['violations'])
+                rule_notes = result['compliance_notes']
+            else:
+                if security in ('RC3', 'RC4') and material not in ('Steel', 'Aluminium'):
+                    errors.append('RC3 and above require Steel or Aluminium.')
 
-            if 'Automation' in addons and material not in ('Steel', 'Aluminium'):
-                errors.append('Automation requires Steel or Aluminium.')
+                if fire == 'FD30' and material in ('Timber', 'PVCu'):
+                    errors.append('The selected fire rating is not available for Timber or uPVC.')
 
-            if subtype == 'bi-fold' and width is not None:
-                try:
-                    width = int(width)
-                    if width < 1800 or width > 4200:
-                        errors.append('Bi-fold width must be between 1800 and 4200 mm.')
-                except (TypeError, ValueError):
-                    errors.append('Bi-fold width must be a valid number.')
+                if 'Automation' in addons and material not in ('Steel', 'Aluminium'):
+                    errors.append('Automation requires Steel or Aluminium.')
+
+                if subtype == 'bi-fold' and width is not None:
+                    try:
+                        if not 1800 <= int(width) <= 4200:
+                            errors.append('Bi-fold width must be between 1800 and 4200 mm.')
+                    except (TypeError, ValueError):
+                        errors.append('Bi-fold width must be a valid number.')
 
             if errors:
                 return jsonify({
@@ -380,6 +411,18 @@ def save_design(window_id):
                     'validation_errors': errors
                 }), 400
         window.design_json = json.dumps(design_obj)
+
+        if config:
+            window.security_rating = security
+            window.fire_rating = fire
+            window.glazing_type = config.get('glazing_type')
+            window.finish = config.get('finish')
+            window.depth_mm = int(float(config['depth']))
+            window.add_ons = json.dumps(addons)
+            notes = rule_notes or config.get('compliance_notes')
+            if isinstance(notes, list):
+                notes = '\n'.join(str(n) for n in notes)
+            window.compliance_notes = str(notes) if notes else None
 
         if 'width' in data:
             window.width_mm = int(data['width'])
