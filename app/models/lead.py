@@ -48,7 +48,7 @@ class ProductInterest:
     GRILL   = 'grill'
     BOTH    = 'both'
 
-    ALL = [DOORS, WINDOWS, ROOF, GARAGE, GRILL, BOTH]
+    ALL = [DOORS, WINDOWS, ROOF, GARAGE, GRILL]
 
 class SourceChannel:
     WEBSITE         = 'website'

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Request a Quote — FenestraOne</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/quoting-studio.css') }}">
+  <style>
+    .portal-wrap { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
+    .portal-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+    .portal-top h1 { font-size: 20px; margin: 0; }
+    .portal-top .sub { font-size: 13px; color: #566; margin-top: 2px; }
+    .portal-nav { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .tk-card { background: #fff; border: 1px solid #DDE3EA; border-radius: 10px; padding: 20px; }
+    .tk-intro { font-size: 14px; color: #566; margin: 0 0 16px; }
+    .tk-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .tk-field { margin-bottom: 14px; }
+    .tk-field label { display: block; font-size: 12px; font-weight: 600; color: #345; margin-bottom: 4px; }
+    .tk-field select, .tk-field input[type=text], .tk-field input[type=tel], .tk-field textarea { width: 100%; padding: 9px 10px; border: 1px solid #C5CCD6; border-radius: 6px; font: inherit; font-size: 14px; background: #fff; box-sizing: border-box; }
+    .tk-field textarea { min-height: 90px; resize: vertical; }
+    .tk-field .hint { font-size: 12px; color: #566; margin-top: 3px; }
+    .tk-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    @media (max-width: 520px) { .tk-row { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="flash-stack">
+      {% for cat, msg in messages %}
+        <div class="flash flash-{{ cat }}">{{ msg }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+
+<div class="portal-wrap">
+
+  <div class="portal-top">
+    <div>
+      <h1>Request a Quote</h1>
+      <div class="sub">{{ current_user.full_name }} · {{ current_user.email }}</div>
+    </div>
+    <div class="portal-nav">
+      <a class="btn" href="{{ url_for('customer_auth.home') }}">Dashboard</a>
+      <a class="btn" href="{{ url_for('customer_auth.quotes') }}">My Quotes</a>
+      <a class="btn" href="{{ url_for('customer_auth.tickets') }}">My Tickets</a>
+      <a class="btn" href="{{ url_for('customer_auth.invoices') }}">Invoices</a>
+      <a class="btn" href="{{ url_for('customer_auth.account') }}">My Account</a>
+    </div>
+  </div>
+
+  <form method="POST" action="{{ url_for('customer_auth.quote_request') }}" class="tk-card">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <p class="tk-intro">Tell us about your project. Our team will contact you to confirm the details.</p>
+
+    <div class="tk-row">
+      <div class="tk-field">
+        <label for="property_type">Property type</label>
+        <select id="property_type" name="property_type" required>
+          <option value="">Select property type</option>
+          <option value="residential" {% if request.form.get('property_type') == 'residential' %}selected{% endif %}>Residential</option>
+          <option value="commercial" {% if request.form.get('property_type') == 'commercial' %}selected{% endif %}>Commercial</option>
+        </select>
+      </div>
+
+      <div class="tk-field">
+        <label for="product_interest">Product</label>
+        <select id="product_interest" name="product_interest" required>
+          <option value="">Select a product</option>
+          <option value="doors" {% if request.form.get('product_interest') == 'doors' %}selected{% endif %}>Door</option>
+          <option value="windows" {% if request.form.get('product_interest') == 'windows' %}selected{% endif %}>Window</option>
+          <option value="roof" {% if request.form.get('product_interest') == 'roof' %}selected{% endif %}>Roof</option>
+          <option value="garage" {% if request.form.get('product_interest') == 'garage' %}selected{% endif %}>Garage</option>
+          <option value="grill" {% if request.form.get('product_interest') == 'grill' %}selected{% endif %}>Grill</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="tk-field">
+      <label for="project_name">Project name</label>
+      <input type="text" id="project_name" name="project_name" maxlength="200"
+             value="{{ request.form.get('project_name', '') }}">
+    </div>
+
+    <div class="tk-row">
+      <div class="tk-field">
+        <label for="phone">Phone</label>
+        <input type="tel" id="phone" name="phone" maxlength="30"
+               value="{{ request.form.get('phone', '') }}">
+      </div>
+
+      <div class="tk-field">
+        <label for="project_city">City</label>
+        <input type="text" id="project_city" name="project_city" maxlength="120"
+               value="{{ request.form.get('project_city', '') }}">
+      </div>
+    </div>
+
+    <div class="tk-field">
+      <label for="project_address">Installation address</label>
+      <textarea id="project_address" name="project_address" maxlength="500">{{ request.form.get('project_address', '') }}</textarea>
+    </div>
+
+    <div class="tk-row">
+      <div class="tk-field">
+        <label for="estimated_dimensions">Approximate size</label>
+        <input type="text" id="estimated_dimensions" name="estimated_dimensions" maxlength="200"
+               value="{{ request.form.get('estimated_dimensions', '') }}">
+        <div class="hint">Width × height, for example 1200 × 1500 mm</div>
+      </div>
+
+      <div class="tk-field">
+        <label for="budget_band">Budget range</label>
+        <input type="text" id="budget_band" name="budget_band" maxlength="60"
+               value="{{ request.form.get('budget_band', '') }}">
+      </div>
+    </div>
+
+    <div class="tk-actions">
+      <button type="submit" class="btn btn-primary">Send request</button>
+      <a class="btn" href="{{ url_for('customer_auth.home') }}">Cancel</a>
+    </div>
+  </form>
+
+</div>
+
+</body>
+</html>

@@ -102,6 +102,7 @@ def register_warranty(order_id):
             start_date      = _parse_date(request.form.get('start_date')),
         )
         flash(f'Warranty {warranty.warranty_number} registered.', 'success')
+        return redirect(url_for('amc.tickets'))
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
         return redirect(url_for('amc.tickets'))
