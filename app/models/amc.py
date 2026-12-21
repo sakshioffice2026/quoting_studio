@@ -1,6 +1,6 @@
 from datetime import datetime, date
 from ..extensions import db
-
+from sqlalchemy import event
 
 # ------------------------------------------------------------------ #
 #  Status / enum holders
@@ -127,7 +127,7 @@ class Warranty(db.Model):
     id                   = db.Column(db.Integer, primary_key=True)
     tenant_id            = db.Column(db.Integer, db.ForeignKey('tenants.id'), nullable=False, index=True)
     order_id             = db.Column(db.Integer, db.ForeignKey('orders.id'),  nullable=False, unique=True, index=True)
-
+    job_id               = db.Column(db.String(20), nullable=True, index=True)
     warranty_number      = db.Column(db.String(40), unique=True, nullable=False)
     status               = db.Column(db.String(40), default=WarrantyStatus.ACTIVE, nullable=False, index=True)
 
@@ -200,6 +200,7 @@ class AmcContract(db.Model):
     id                   = db.Column(db.Integer, primary_key=True)
     tenant_id            = db.Column(db.Integer, db.ForeignKey('tenants.id'),   nullable=False, index=True)
     order_id             = db.Column(db.Integer, db.ForeignKey('orders.id'),    nullable=False, index=True)
+    job_id               = db.Column(db.String(20), nullable=True, index=True)
     warranty_id          = db.Column(db.Integer, db.ForeignKey('warranties.id'), nullable=True)
     renewal_of_id        = db.Column(db.Integer, db.ForeignKey('amc_contracts.id'), nullable=True)
 
@@ -297,6 +298,7 @@ class ServiceTicket(db.Model):
     id                   = db.Column(db.Integer, primary_key=True)
     tenant_id            = db.Column(db.Integer, db.ForeignKey('tenants.id'), nullable=False, index=True)
     order_id             = db.Column(db.Integer, db.ForeignKey('orders.id'),  nullable=False, index=True)
+    job_id               = db.Column(db.String(20), nullable=True, index=True)
     opening_id           = db.Column(db.Integer, db.ForeignKey('windows.id'), nullable=True)
     amc_contract_id      = db.Column(db.Integer, db.ForeignKey('amc_contracts.id'), nullable=True, index=True)
 
@@ -366,3 +368,20 @@ class ServiceTicket(db.Model):
 
     def __repr__(self):
         return f'<ServiceTicket {self.ticket_number} {self.status}>'
+
+@event.listens_for(Warranty, 'before_insert')
+@event.listens_for(AmcContract, 'before_insert')
+@event.listens_for(ServiceTicket, 'before_insert')
+def _set_service_job_id(mapper, connection, target):
+    if target.job_id:
+        return
+    row = connection.execute(
+        db.text(
+            'SELECT p.job_id FROM orders o '
+            'JOIN projects p ON p.id = o.project_id '
+            'WHERE o.id = :oid'
+        ),
+        {'oid': target.order_id},
+    ).fetchone()
+    target.job_id = row[0] if row else None
+   

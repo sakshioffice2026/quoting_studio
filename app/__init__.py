@@ -114,6 +114,10 @@ def create_app(config_name=None):
 
     @app.route('/uploads/<path:filename>')
     def uploaded_file(filename):
+        from flask_login import current_user
+        if not current_user.is_authenticated:
+            app.logger.warning('Anonymous upload access (warn-only): %s referrer=%s',
+                               filename, request.referrer)
         return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
 
     _register_error_handlers(app)

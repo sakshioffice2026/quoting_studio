@@ -8,7 +8,7 @@ from flask_login import login_required, current_user
 from ..models import Survey, Installation, ServiceTicket, Order, Quotation
 from ..models.order import OrderStatus
 from ..models.quotation import QuotationStatus
-
+from ..models.user import UserRole
 calendar_bp = Blueprint('calendar', __name__)
 
 
@@ -50,11 +50,13 @@ def _collect(tenant_id: int, start: date, end: date) -> list[dict]:
                 url_for('survey.detail', survey_id=s.id), 'survey')
 
     if current_user.can('installations'):
-        for i in (Installation.query
-                  .filter(Installation.tenant_id == tenant_id,
-                          Installation.scheduled_date.isnot(None),
-                          Installation.scheduled_date.between(start, end))
-                  .all()):
+          query = Installation.query.filter(
+            Installation.tenant_id == tenant_id,
+            Installation.scheduled_date.isnot(None),
+            Installation.scheduled_date.between(start, end))
+    if current_user.role == UserRole.INSTALLER:
+            query = query.filter(Installation.assigned_to == current_user.id)
+    for i in query.all():
             add(i.scheduled_date, 'Installation', f'Install · {i.install_number}',
                 url_for('installation.detail', installation_id=i.id), 'install')
 

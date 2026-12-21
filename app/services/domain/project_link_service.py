@@ -298,6 +298,11 @@ def merge_quotations(tenant_id: int, source_id: int, target_id: int,
 
 def _move_project_children(tenant_id: int, source: Project, target: Project) -> None:
     """Re-point every child record of SOURCE project to TARGET project (no commit)."""
+    if source.job_id != target.job_id:
+        from flask import current_app
+        current_app.logger.warning(
+            'Project merge with different Job IDs (warn-only): source=%s %s target=%s %s',
+            source.id, source.job_id, target.id, target.job_id)
     if not target.customer_id and source.customer_id:
         target.customer_id = source.customer_id
         target.customer_name = source.customer_name
