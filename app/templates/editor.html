@@ -844,14 +844,6 @@ if (ralList && window.QSFinish?.RAL) {
     .map(option => option.outerHTML)
     .join('');
 }
-    model = WindowModel.fromJSON(typeof initial === 'string' ? JSON.parse(initial) : initial);
-  } else {
-    model = new WindowModel({
-      width: {{ window.width_mm }}, height: {{ window.height_mm }},
-      material: '{{ window.material }}',
-      color: '{{ window.frame_colour_hex or "#2B2F33" }}',
-    });
-  }
   /* ── Sync ALL form fields from model (works whether from design_json or defaults) ── */
   const _fW=document.getElementById('fW'); if(_fW) _fW.value=model.width;
   const _fH=document.getElementById('fH'); if(_fH) _fH.value=model.height;

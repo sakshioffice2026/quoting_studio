@@ -242,6 +242,28 @@
         {% if accepted_quotation is defined and accepted_quotation %}
         <form method="POST" action="{{ url_for('order.create', quotation_id=accepted_quotation.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="form-group">
+            <label class="form-label" for="so_payment_terms">Payment terms</label>
+            <input type="text" class="form-control" id="so_payment_terms" name="payment_terms"
+                   value="{{ accepted_quotation.payment_terms_template or '' }}"
+                   placeholder="e.g. 50% deposit, 50% on completion">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="so_delivery_start">Delivery &amp; installation window</label>
+            <input type="date" class="form-control" id="so_delivery_start" name="delivery_start">
+            <input type="date" class="form-control" id="so_delivery_end" name="delivery_end" style="margin-top:6px;">
+          </div>
+          {% if survey.flag == SurveyFlag.MINOR_CHANGE %}
+          <div class="form-group">
+            <label class="form-label" for="so_final_price">Final price after Minor Change (optional)</label>
+            <input type="number" step="0.01" min="0" class="form-control" id="so_final_price" name="final_price"
+                   placeholder="Leave blank to keep the quoted price">
+          </div>
+          {% endif %}
+          <div class="form-group">
+            <label class="form-label" for="so_notes">Commercial notes (optional)</label>
+            <textarea class="form-control" id="so_notes" name="order_notes" rows="2"></textarea>
+          </div>
           <button type="submit" class="btn btn-primary">Create Sales Order →</button>
         </form>
         {% endif %}

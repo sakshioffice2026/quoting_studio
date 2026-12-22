@@ -740,6 +740,20 @@ def sign_off(
     installation.updated_at = now
     db.session.commit()
     from flask import current_app
+    # Service module activates once every opening is installed and signed off.
+    try:
+        if is_order_fully_installed(tenant_id, installation.order_id):
+            from . import amc_service
+            if not amc_service.get_warranty_for_order(tenant_id, installation.order_id):
+                amc_service.register_warranty(
+                    tenant_id  = tenant_id,
+                    order_id   = installation.order_id,
+                    created_by = installation.created_by,
+                )
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.warning('Warranty auto-registration failed for installation %s: %s',
+                                   installation.id, exc)
     try:
         from ...models.lead import Lead
         from ...models.tenant import Tenant

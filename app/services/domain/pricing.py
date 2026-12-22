@@ -80,6 +80,31 @@ def _hardware_extras_cost(design: dict) -> tuple:
     return hw_cost, extras, bars
 
 
+# PRD p.13: per-unit add-on costs for the configurator add-ons (standard prices).
+_PRD_ADDON_COST = {
+    'Automation':       Decimal('350'),
+    'Insulation':       Decimal('45'),
+    'Letter Plate':     Decimal('20'),
+    'Spy Hole':         Decimal('12'),
+    'Threshold Bar':    Decimal('25'),
+    'Multi-point Lock': Decimal('85'),
+}
+
+
+def _prd_addon_cost(design) -> Decimal:
+    """Sum the standard cost of the PRD add-ons saved in design['product_config']['add_ons']."""
+    try:
+        config = (design or {}).get('product_config') or {}
+        add_ons = config.get('add_ons') or []
+        if not isinstance(add_ons, list):
+            return Decimal('0')
+        return sum((_PRD_ADDON_COST.get(a, Decimal('0')) for a in add_ons if isinstance(a, str)),
+                   Decimal('0'))
+    except Exception as exc:
+        logger.warning('Add-on pricing error: %s', exc)
+        return Decimal('0')
+
+
 def calculate_price(window, panes, tenant_id: int, design: dict = None) -> dict:
     """
     Return a pricing breakdown dict for one window.
@@ -155,6 +180,7 @@ def calculate_price(window, panes, tenant_id: int, design: dict = None) -> dict:
         # ---- hardware options + extras + glazing bars (from design) --
         hw_opt_cost, extras_cost, bars_cost = _hardware_extras_cost(design)
         hardware_cost += hw_opt_cost + bars_cost
+        extras_cost += _prd_addon_cost(design)
 
         total = frame_cost + glass_cost + hardware_cost + extras_cost + fitting
 

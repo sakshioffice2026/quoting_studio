@@ -328,7 +328,7 @@ def complete_survey(tenant_id: int, survey_id: int, flag=None, adjustment_notes=
     return survey
 
 
-def approve_survey(tenant_id: int, survey_id: int, price_adjustment_note=None):
+def approve_survey(tenant_id: int, survey_id: int, price_adjustment_note=None, created_by=None):
     """Admin approves a submitted report (No Change or Minor Change) so a
     Sales Order can be created. For Minor Change, an optional price
     adjustment note records whether the quote still applies (PRD p.14-15)."""
@@ -349,6 +349,25 @@ def approve_survey(tenant_id: int, survey_id: int, price_adjustment_note=None):
         fields['adjustment_notes'] = f'{existing}\n{entry}' if existing else entry
     survey_repo.update(survey, **fields)
     db.session.commit()
+
+    # PRD p.15: an approved survey creates the Sales Order automatically.
+    # Minor Change is left manual so Admin can confirm any price adjustment.
+    if created_by and survey.flag == SurveyFlag.NO_CHANGE:
+        try:
+            from ...models.quotation import Quotation, QuotationStatus
+            from . import order_service
+            accepted = (Quotation.query
+                        .filter_by(tenant_id=tenant_id, project_id=survey.project_id,
+                                   status=QuotationStatus.ACCEPTED)
+                        .order_by(Quotation.id.desc()).first())
+            if accepted and not order_service.get_for_quotation(tenant_id, accepted.id):
+                order_service.create_order(
+                    tenant_id=tenant_id, quotation_id=accepted.id, created_by=created_by)
+        except Exception as exc:
+            db.session.rollback()
+            from flask import current_app
+            current_app.logger.warning(
+                'Auto Sales Order failed for survey %s: %s', survey_id, exc)
     return survey
 
 

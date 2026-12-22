@@ -252,9 +252,9 @@
 
     </div>
 
-    {% if job.production_stage == ProductionStage.QC and job.qc_result == QcResult.PASS %}
+    {% if job.status == JobStatus.IN_PROGRESS %}
     <div class="ui-card action-panel-success" style="max-width:600px;">
-      <div class="ui-card-title" style="margin-bottom:10px; color:var(--success);">✓ QC Passed</div>
+      <div class="ui-card-title" style="margin-bottom:10px; color:var(--success);">Production finished?</div>
       <form method="POST" action="{{ url_for('manufacturing.complete', job_id=job.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="btn btn-primary btn-sm">Mark as Completed →</button>

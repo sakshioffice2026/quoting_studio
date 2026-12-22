@@ -39,6 +39,8 @@ _HTML = """<!DOCTYPE html>
       <th>Job No.</th><th>Opening</th><th>W × H (mm)</th><th>Shape</th>
       <th>Material / Finish</th><th>Profile codes</th><th>Batch ref</th>
       <th>Status</th><th>Planned</th>
+      <th>Glazing</th><th>Finish</th><th>Security / Fire</th>
+      <th>Add-ons / Hardware</th><th>Compliance</th>
     </tr>
     {% for r in rows %}
     <tr>
@@ -51,6 +53,11 @@ _HTML = """<!DOCTYPE html>
       <td>{{ r.batch }}</td>
       <td>{{ r.status }}</td>
       <td>{{ r.planned }}</td>
+      <td>{{ r.glazing }}</td>
+      <td>{{ r.finish }}</td>
+      <td>{{ r.ratings }}</td>
+      <td>{{ r.add_ons }}</td>
+      <td>{{ r.compliance }}</td>
     </tr>
     {% endfor %}
   </table>
@@ -69,7 +76,13 @@ def build_manufacturing_pdf(tenant_id: int, order_id: int) -> tuple[str, bytes]:
     rows = []
     for j in jobs:
         o = j.opening
+        extra = manufacturing_service.spec_extras(o)
         rows.append({
+            'glazing':    extra['glazing_type'],
+            'finish':     extra['finish'],
+            'ratings':    ' / '.join(v for v in (extra['security_rating'], extra['fire_rating']) if v),
+            'add_ons':    extra['add_ons'],
+            'compliance': extra['compliance_notes'],
             'job_number': j.job_number,
             'opening':    o.label if o else '',
             'size':       f'{o.width_mm} × {o.height_mm}' if o else '',

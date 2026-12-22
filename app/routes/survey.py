@@ -251,8 +251,10 @@ def approve(survey_id):
         survey_service.approve_survey(
             current_user.tenant_id, survey_id,
             price_adjustment_note=request.form.get('price_adjustment_note') or None,
+            created_by=current_user.id,
         )
-        flash('Survey approved. You can now create the Sales Order.', 'success')
+        flash('Survey approved. The Sales Order is created automatically for a No Change survey; '
+              'for a Minor Change create it from this page.', 'success')
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('survey.detail', survey_id=survey_id))

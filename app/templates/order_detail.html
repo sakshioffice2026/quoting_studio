@@ -52,6 +52,20 @@
         <div class="info-card-value">{{ order.promised_delivery_date.strftime('%d %b %Y') if order.promised_delivery_date else '—' }}</div>
       </div>
       <div class="info-card">
+        <div class="info-card-label">Delivery Window</div>
+        <div class="info-card-value">{% if order.delivery_start or order.delivery_end %}{{ order.delivery_start.strftime('%d %b %Y') if order.delivery_start else '…' }} – {{ order.delivery_end.strftime('%d %b %Y') if order.delivery_end else '…' }}{% else %}—{% endif %}</div>
+      </div>
+      <div class="info-card">
+        <div class="info-card-label">Payment Terms</div>
+        <div class="info-card-value">{{ order.payment_terms or '—' }}</div>
+      </div>
+      {% if order.notes %}
+      <div class="info-card">
+        <div class="info-card-label">Notes</div>
+        <div class="info-card-value">{{ order.notes }}</div>
+      </div>
+      {% endif %}
+      <div class="info-card">
         <div class="info-card-label">Project Manager</div>
         <div class="info-card-value">{{ order.project_manager.name if order.project_manager else '—' }}</div>
       </div>

@@ -287,8 +287,9 @@ def ticket_detail(ticket_id):
         TicketStatus=TicketStatus,
         installers=User.query.filter_by(
             tenant_id=current_user.tenant_id,
-            role=UserRole.INSTALLER,
             is_active=True,
+        ).filter(
+            User.role.in_([UserRole.INSTALLER, UserRole.ADMIN])
         ).order_by(User.full_name).all(),
     )
 

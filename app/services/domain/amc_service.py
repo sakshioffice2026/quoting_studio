@@ -514,10 +514,10 @@ def schedule_ticket(
         from ...models.user import User, UserRole
         tech = User.query.filter_by(
             id=technician_user_id, tenant_id=tenant_id,
-            role=UserRole.INSTALLER, is_active=True,
-        ).first()
+            is_active=True,
+        ).filter(User.role.in_([UserRole.INSTALLER, UserRole.ADMIN])).first()
         if not tech:
-            raise ValueError('Selected technician was not found or is not an active installer.')
+            raise ValueError('Selected technician was not found or is not an active installer or admin.')
         ticket.assigned_to = tech.id
         ticket.technician_name = tech.full_name
     ticket.scheduled_date = scheduled_date

@@ -254,10 +254,6 @@ def complete_job(tenant_id: int, job_id: int) -> ManufacturingJob:
         raise LookupError('Manufacturing job not found')
     if job.status != JobStatus.IN_PROGRESS:
         raise ValueError(f'Job must be MFG-IN_PROGRESS to complete; status={job.status}')
-    if job.production_stage != ProductionStage.QC:
-        raise ValueError('Job must reach the QC stage before it can be completed.')
-    if job.qc_result != QcResult.PASS:
-        raise ValueError('Job must have a passing QC result before it can be completed.')
 
     today = date.today()
     job.status                 = JobStatus.COMPLETED
@@ -309,9 +305,12 @@ def export_csv(tenant_id: int, order_id: int) -> tuple[str, str]:
         'job_id', 'order_number', 'job_number', 'opening', 'width_mm', 'height_mm',
         'shape', 'material_and_finish', 'profile_codes', 'material_batch_ref',
         'status', 'production_stage', 'planned_completion_date',
+        'glazing_type', 'finish', 'security_rating', 'fire_rating',
+        'add_ons_hardware', 'compliance_notes',
     ])
     for j in jobs:
         o = j.opening
+        extra = spec_extras(o)
         w.writerow([
             j.job_id or order.job_id if hasattr(order, 'job_id') else j.job_id,
             order.order_number,
@@ -326,5 +325,34 @@ def export_csv(tenant_id: int, order_id: int) -> tuple[str, str]:
             JobStatus.LABELS.get(j.status, j.status),
             j.production_stage,
             j.planned_completion_date.isoformat() if j.planned_completion_date else '',
+            extra['glazing_type'],
+            extra['finish'],
+            extra['security_rating'],
+            extra['fire_rating'],
+            extra['add_ons'],
+            extra['compliance_notes'],
         ])
     return f'{order.order_number}_manufacturing.csv', buf.getvalue()
+
+
+def spec_extras(opening) -> dict:
+    """PRD p.16 export fields read from the saved configuration (shared by CSV and PDF)."""
+    import json
+    blank = {'glazing_type': '', 'finish': '', 'security_rating': '',
+             'fire_rating': '', 'add_ons': '', 'compliance_notes': ''}
+    if opening is None:
+        return blank
+    raw = getattr(opening, 'add_ons', None)
+    try:
+        parsed = json.loads(raw) if raw else []
+    except (TypeError, ValueError):
+        parsed = raw
+    add_ons = ', '.join(str(a) for a in parsed) if isinstance(parsed, list) else (parsed or '')
+    return {
+        'glazing_type':     getattr(opening, 'glazing_type', None) or '',
+        'finish':           getattr(opening, 'finish', None) or '',
+        'security_rating':  getattr(opening, 'security_rating', None) or '',
+        'fire_rating':      getattr(opening, 'fire_rating', None) or '',
+        'add_ons':          add_ons,
+        'compliance_notes': (getattr(opening, 'compliance_notes', None) or '').replace('\n', ' '),
+    }

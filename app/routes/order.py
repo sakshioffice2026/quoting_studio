@@ -55,6 +55,19 @@ def create(quotation_id):
     if promised_delivery_date:
         from datetime import datetime
         promised_delivery_date = datetime.strptime(promised_delivery_date, '%Y-%m-%d').date()
+
+    from datetime import datetime as _dt
+
+    def _form_date(name):
+        raw = (request.form.get(name) or '').strip()
+        return _dt.strptime(raw, '%Y-%m-%d').date() if raw else None
+
+    try:
+        delivery_start = _form_date('delivery_start')
+        delivery_end   = _form_date('delivery_end')
+    except ValueError:
+        flash('Delivery dates must be valid dates.', 'error')
+        return redirect(url_for('quotation.detail', quotation_id=quotation_id))
     try:
         o = order_service.create_order(
             tenant_id              = current_user.tenant_id,
@@ -62,6 +75,11 @@ def create(quotation_id):
             created_by             = current_user.id,
             contract_ref           = contract_ref,
             promised_delivery_date = promised_delivery_date,
+            payment_terms          = (request.form.get('payment_terms') or '').strip() or None,
+            delivery_start         = delivery_start,
+            delivery_end           = delivery_end,
+            notes                  = (request.form.get('order_notes') or '').strip() or None,
+            final_price            = (request.form.get('final_price') or '').strip() or None,
         )
         flash(f'Order {o.order_number} created — awaiting customer signature.', 'success')
         return redirect(url_for('order.detail', order_id=o.id))
@@ -94,7 +112,7 @@ def confirm(order_id):
             confirmation_method      = confirmation_method,
             assigned_project_manager = assigned_project_manager,
         )
-        flash(f'Order {o.order_number} confirmed — proceed to Advance Payment.', 'success')
+        flash(f'Order {o.order_number} confirmed.', 'success')
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('order.detail', order_id=order_id))

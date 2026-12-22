@@ -64,8 +64,8 @@ SECTIONS = {
 
 # Hidden in Week 1: Admin and Sales only.
 OPS = {'order', 'payment', 'manufacturing', 'delivery', 'amc', 'reports'}
-HIDDEN_BLUEPRINTS = {'payment', 'delivery', 'design_approval', 'design_approval_api'}
-HIDDEN_ENDPOINTS = {'amc.index', 'amc.offer', 'amc.detail', 'amc.activate', 'amc.renew'}
+HIDDEN_BLUEPRINTS = {'payment', 'delivery', 'design_approval', 'design_approval_api', 'presel'}
+HIDDEN_ENDPOINTS = {'survey.schedule', 'amc.index', 'amc.offer', 'amc.detail', 'amc.activate', 'amc.renew'}
 
 def _blueprint_name():
     bp = request.blueprint or ''
