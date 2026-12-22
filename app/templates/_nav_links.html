@@ -85,7 +85,7 @@
 {{ item('survey.index', 'Surveys', 'pin', a_survey) }}
 {% endif %}
 
-{% if u.is_admin or u.can('quotations') %}
+{% if u.is_admin %}
 {{ item('order.index', 'Sales Orders', 'briefcase', a_order) }}
 {{ item('manufacturing.index', 'Manufacturing', 'package', a_mfg) }}
 {{ item('reports.index', 'Reports', 'chart', _bp == 'reports') }}
@@ -93,7 +93,7 @@
 {% if u.can('installations') %}
 {{ item('installation.index', 'Installations', 'wrench', a_install) }}
 {% endif %}
-{% if u.is_admin or u.can('quotations') %}
+{% if true %}
 {% if u.is_admin or u.can('quotations') or u.role == 'installer' %}
 {{ item('amc.tickets', 'Service Tickets', 'message', _bp == 'amc') }}
 {% endif %}

@@ -254,7 +254,7 @@ def create_quotation(
     project_id:             int,
     prepared_by:            int,
     discount_pct:           float   = 0.0,
-    tax_rate:               float   = 0.20,
+    tax_rate:               float | None = None,
     validity_days:          int     = DEFAULT_VALIDITY_DAYS,
     payment_terms_template: str     | None = None,
     installation_charge:    float   = 0.0,
@@ -270,6 +270,11 @@ def create_quotation(
     if not project:
         raise LookupError('Project not found')
     _require_saved_configuration(project)
+    from .project_link_service import block_if_lead_unqualified
+    block_if_lead_unqualified(project)
+    if tax_rate is None:
+        from flask import current_app
+        tax_rate = current_app.config.get('DEFAULT_TAX_RATE', 0)
 
     # Windows are optional too: a project with no openings yet gets an empty
     # draft that items can be added to afterwards.
@@ -419,6 +424,10 @@ def send_to_customer(tenant_id: int, quotation_id: int, sent_by: int) -> Quotati
         raise ValueError(
             f'Only a QUOTE-DRAFT quotation can be sent to the customer; status={q.status}'
         )
+    from .project_link_service import block_if_lead_unqualified
+    block_if_lead_unqualified(q.project)
+    if not q.line_items:
+        raise ValueError('Add at least one configured item before sending the quote.')
     now = datetime.utcnow()
     q.status      = QuotationStatus.SENT
     q.sent_by     = sent_by

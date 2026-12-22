@@ -53,6 +53,9 @@ def new():
                 notes=notes or None,
             )
             db.session.add(project)
+            db.session.flush()
+            from ..services.domain.project_link_service import ensure_lead_for_project
+            ensure_lead_for_project(project)
             db.session.commit()
 
             current_app.logger.info(

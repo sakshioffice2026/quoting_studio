@@ -117,6 +117,9 @@ def qualify_lead(tenant_id: int, lead_id: int):
     lead = lead_repo.get_by_id(tenant_id, lead_id)
     if not lead:
         raise LookupError('Lead not found')
+    if lead.status not in (LeadStatus.NEW, LeadStatus.ASSIGNED,
+                           LeadStatus.CONTACTED, LeadStatus.QUALIFIED):
+        raise ValueError(f'Cannot qualify a lead in status {lead.status_label}')
     customer = customer_service.find_or_create_from_lead(tenant_id, lead)
     lead_repo.update(lead, status=LeadStatus.QUALIFIED,
                       follow_up_status=FollowUpStatus.QUALIFIED, customer_id=customer.id)

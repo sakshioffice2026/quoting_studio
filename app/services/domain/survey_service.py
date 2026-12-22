@@ -153,6 +153,9 @@ def reschedule(tenant_id: int, survey_id: int, scheduled_date=None, notes=None):
     survey = survey_repo.get_by_id(tenant_id, survey_id)
     if not survey:
         raise LookupError('Survey not found')
+    if survey.status in (SurveyStatus.COMPLETED, SurveyStatus.APPROVED, SurveyStatus.REQUOTE):
+        raise ValueError(
+            f'A survey in status {SurveyStatus.LABELS.get(survey.status)} cannot be rescheduled')
     fields = {'status': SurveyStatus.RESCHEDULED}
     if scheduled_date:
         fields['scheduled_date'] = scheduled_date

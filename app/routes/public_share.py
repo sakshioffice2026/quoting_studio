@@ -553,9 +553,29 @@ def quotation_reject(token):
         )
         share_link_service.record_response(link, 'REJECTED')
         flash('Your response has been recorded. Thank you for letting us know.', 'success')
+        _alert_admin_rejected(link, reason)
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('public_share.view', token=token))
+
+
+def _alert_admin_rejected(link, reason: str) -> None:
+    """PRD p.21: Admin is alerted when a customer rejects a quote."""
+    from flask import current_app
+    from markupsafe import escape
+    try:
+        from ..models.tenant import Tenant
+        from ..services.domain.email_service import send_email
+        tenant = db.session.get(Tenant, link.tenant_id)
+        q = quotation_service.get_quotation(link.tenant_id, link.resource_id)
+        if tenant and tenant.contact_email and q:
+            send_email(tenant, tenant.contact_email,
+                       f'Quotation {q.quotation_number} rejected',
+                       f'<p>The customer declined {escape(q.quotation_number)}: {escape(reason)}</p>')
+    except Exception as exc:
+        current_app.logger.warning('Quote rejection alert failed for link %s: %s', link.id, exc)
+
+
 # ------------------------------------------------------------------ #
 #  Quotation attachments (only files attached to the linked quotation)
 # ------------------------------------------------------------------ #

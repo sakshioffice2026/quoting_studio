@@ -23,7 +23,7 @@ from ...models import (
 )
 from ...models.project import ProjectStatus
 from ...models.lead import FollowUpStatus
-from ...models.lead import FollowUpStatus, LeadStatus
+from ...models.lead import FollowUpStatus, LeadStatus, SourceChannel
 from ...models.quotation import Quotation, QuotationStatus
 from ...repositories import customer_repo, lead_repo
 from . import quotation_flow_service as flow
@@ -96,6 +96,41 @@ def require_qualified_lead(project: Project) -> None:
     lead = Lead.query.filter_by(tenant_id=project.tenant_id, project_id=project.id).first()
     if not lead or lead.status != LeadStatus.QUALIFIED:
         raise ValueError('Lead must be Qualified before configuration begins.')
+def ensure_lead_for_project(project: Project) -> Lead:
+    """Every new job starts as a Lead. Creates a NEW Lead for a lead-less
+    Project and gives the Project that Lead's Job ID. No commit."""
+    lead = Lead.query.filter_by(tenant_id=project.tenant_id, project_id=project.id).first()
+    if lead:
+        return lead
+    customer = (customer_repo.get_by_id(project.tenant_id, project.customer_id)
+                if project.customer_id else None)
+    lead = Lead(
+        tenant_id=project.tenant_id,
+        customer_id=project.customer_id,
+        project_id=project.id,
+        customer_name=project.customer_name,
+        project_name=project.project_name,
+        phone=getattr(customer, 'phone', None),
+        email=getattr(customer, 'email', None),
+        project_address=project.address,
+        source_channel=SourceChannel.WALK_IN,
+        status=LeadStatus.NEW,
+    )
+    db.session.add(lead)
+    db.session.flush()
+    project.job_id = lead.job_id
+    db.session.flush()
+    return lead
+
+
+def block_if_lead_unqualified(project: Project) -> None:
+    """Quoting is blocked while a linked Lead is not Qualified.
+    Older Projects with no Lead are left as they are."""
+    lead = Lead.query.filter_by(tenant_id=project.tenant_id, project_id=project.id).first()
+    if lead and lead.status != LeadStatus.QUALIFIED:
+        raise ValueError('Lead must be Qualified before quoting.')
+
+
 def create_project_for_customer(tenant_id: int, customer_id: int, created_by: int,
                                 project_name: str | None = None,
                                 address: str | None = None,
@@ -115,6 +150,9 @@ def create_project_for_customer(tenant_id: int, customer_id: int, created_by: in
         job_id=job_id,
     )
     db.session.add(project)
+    db.session.flush()
+    if not job_id:  # not created from a Lead
+        ensure_lead_for_project(project)
     db.session.commit()
     return project
 
@@ -298,11 +336,9 @@ def merge_quotations(tenant_id: int, source_id: int, target_id: int,
 
 def _move_project_children(tenant_id: int, source: Project, target: Project) -> None:
     """Re-point every child record of SOURCE project to TARGET project (no commit)."""
-    if source.job_id != target.job_id:
-        from flask import current_app
-        current_app.logger.warning(
-            'Project merge with different Job IDs (warn-only): source=%s %s target=%s %s',
-            source.id, source.job_id, target.id, target.job_id)
+    if source.job_id and target.job_id and source.job_id != target.job_id:
+        raise ValueError(
+            f'Cannot merge projects with different Job IDs ({source.job_id} and {target.job_id}).')
     if not target.customer_id and source.customer_id:
         target.customer_id = source.customer_id
         target.customer_name = source.customer_name

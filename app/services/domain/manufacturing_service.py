@@ -306,18 +306,19 @@ def export_csv(tenant_id: int, order_id: int) -> tuple[str, str]:
         'shape', 'material_and_finish', 'profile_codes', 'material_batch_ref',
         'status', 'production_stage', 'planned_completion_date',
         'glazing_type', 'finish', 'security_rating', 'fire_rating',
-        'add_ons_hardware', 'compliance_notes',
+        'add_ons_hardware', 'compliance_notes', 'depth_mm',
     ])
     for j in jobs:
         o = j.opening
         extra = spec_extras(o)
+        width, height, depth = final_dimensions(tenant_id, o)
         w.writerow([
             j.job_id or order.job_id if hasattr(order, 'job_id') else j.job_id,
             order.order_number,
             j.job_number,
             o.label if o else '',
-            o.width_mm if o else '',
-            o.height_mm if o else '',
+            width,
+            height,
             o.shape if o else '',
             o.material_spec if o else '',
             j.profile_codes_json or '',
@@ -331,8 +332,29 @@ def export_csv(tenant_id: int, order_id: int) -> tuple[str, str]:
             extra['fire_rating'],
             extra['add_ons'],
             extra['compliance_notes'],
+            depth,
         ])
     return f'{order.order_number}_manufacturing.csv', buf.getvalue()
+
+
+def final_dimensions(tenant_id: int, opening) -> tuple:
+    """(width, height, depth) in mm: survey measurement where present,
+    otherwise the configured size. The Window itself is not changed."""
+    if opening is None:
+        return '', '', ''
+    measured = None
+    if getattr(opening, 'survey_opening_id', None):
+        from ...models.survey import SurveyOpening
+        measured = SurveyOpening.query.filter_by(
+            id=opening.survey_opening_id, tenant_id=tenant_id).first()
+
+    def pick(survey_field, config_field):
+        value = getattr(measured, survey_field, None) if measured else None
+        return value or getattr(opening, config_field, None) or ''
+
+    return (pick('measured_width_mm', 'width_mm'),
+            pick('measured_height_mm', 'height_mm'),
+            pick('measured_depth_mm', 'depth_mm'))
 
 
 def spec_extras(opening) -> dict:

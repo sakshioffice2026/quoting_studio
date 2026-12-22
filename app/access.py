@@ -67,6 +67,11 @@ OPS = {'order', 'payment', 'manufacturing', 'delivery', 'amc', 'reports'}
 HIDDEN_BLUEPRINTS = {'payment', 'delivery', 'design_approval', 'design_approval_api', 'presel'}
 HIDDEN_ENDPOINTS = {'survey.schedule', 'amc.index', 'amc.offer', 'amc.detail', 'amc.activate', 'amc.renew'}
 
+# PRD p.6 / p.8: these modules and approvals are Admin only.
+ADMIN_ONLY_BLUEPRINTS = {'order', 'manufacturing', 'reports'}
+ADMIN_ONLY_ENDPOINTS = {'survey.approve', 'survey.requote'}
+
+
 def _blueprint_name():
     bp = request.blueprint or ''
     return bp.split('.')[-1]
@@ -98,6 +103,10 @@ def enforce_role_access():
         return None
 
     if current_user.role == UserRole.CUSTOMER and bp != 'customer_auth':
+        return _deny()
+    if (not current_user.is_admin
+            and (bp in ADMIN_ONLY_BLUEPRINTS
+                 or (request.endpoint or '') in ADMIN_ONLY_ENDPOINTS)):
         return _deny()
     sections = SECTIONS.get(bp)
     if sections is not None:

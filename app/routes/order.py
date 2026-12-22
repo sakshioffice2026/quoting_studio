@@ -132,7 +132,7 @@ def cancel(order_id):
         o = order_service.cancel_order(
             current_user.tenant_id, order_id, cancelled_reason
         )
-        flash(f'Order {o.order_number} confirmed — manufacturing jobs generated.', 'success')
+        flash(f'Order {o.order_number} cancelled.', 'success')
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('order.detail', order_id=order_id))

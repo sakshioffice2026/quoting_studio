@@ -5,6 +5,9 @@ basedir = os.path.abspath(os.path.dirname(__file__))
 
 
 class Config:
+    # Quote tax rate as a fraction, e.g. 0.18. PRD p.13 specifies no tax.
+    DEFAULT_TAX_RATE = os.environ.get('DEFAULT_TAX_RATE', '0')
+
     SECRET_KEY = os.environ.get('SECRET_KEY', 'dev-secret-change-in-production')
     SQLALCHEMY_DATABASE_URI = os.environ.get(
         'DATABASE_URL',

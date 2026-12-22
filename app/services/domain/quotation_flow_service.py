@@ -13,7 +13,7 @@ from ...models.project import ProjectStatus
 from ...models.quotation import Quotation, QuotationStatus
 
 WALK_IN_NAME = 'Walk-In Customer'
-DEFAULT_TAX_RATE = Decimal('0.20')
+from flask import current_app
 DEFAULT_VALIDITY_DAYS = 30
 DEFAULT_RATE_PER_SQFT = Decimal('0')
 SQMM_PER_SQFT = Decimal('92903.04')
@@ -112,6 +112,8 @@ def create_draft(tenant_id: int, user_id: int, customer_id: int | None = None) -
     )
     db.session.add(project)
     db.session.flush()
+    from .project_link_service import ensure_lead_for_project
+    ensure_lead_for_project(project)
 
     tenant = Tenant.query.filter_by(id=tenant_id).first()
     quotation = Quotation(
@@ -126,7 +128,7 @@ def create_draft(tenant_id: int, user_id: int, customer_id: int | None = None) -
         subtotal=Decimal('0'),
         discount_pct=Decimal('0'),
         discount_amount=Decimal('0'),
-        tax_rate=DEFAULT_TAX_RATE,
+        tax_rate=Decimal(str(current_app.config.get('DEFAULT_TAX_RATE', 0))),
         tax_amount=Decimal('0'),
         grand_total=Decimal('0'),
         validity_days=DEFAULT_VALIDITY_DAYS,

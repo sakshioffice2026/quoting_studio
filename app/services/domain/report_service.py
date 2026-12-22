@@ -183,7 +183,7 @@ def service_report(tenant_id: int, days: int = 90) -> dict:
     ).all()
     open_by_priority, by_type = defaultdict(int), defaultdict(int)
     for t in tickets:
-        by_type[t.service_type] += 1
+        by_type[t.issue_type or t.service_type] += 1
         if t.status in (TicketStatus.OPEN, TicketStatus.IN_PROGRESS):
             open_by_priority[t.priority or 'Medium'] += 1
     return {
