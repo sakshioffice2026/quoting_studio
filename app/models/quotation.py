@@ -59,7 +59,9 @@ class Quotation(db.Model):
     discount_approved_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
     discount_approved_at = db.Column(db.DateTime, nullable=True)
 
-    tax_rate             = db.Column(db.Numeric(5, 4), nullable=False, default=0.20)
+    # Python-side default only (no DB change). Aligned with config DEFAULT_TAX_RATE (0%);
+    # create/merge paths always set tax_rate explicitly from DEFAULT_TAX_RATE.
+    tax_rate             = db.Column(db.Numeric(5, 4), nullable=False, default=0)
     tax_amount           = db.Column(db.Numeric(12, 2), nullable=True)
     grand_total          = db.Column(db.Numeric(12, 2), nullable=True)
 

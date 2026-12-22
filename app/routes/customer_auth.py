@@ -201,6 +201,8 @@ def _customer_quotations():
         .all())]
     if not project_ids:
         return []
+    from ..services.domain import quotation_service
+    quotation_service.expire_overdue(current_user.tenant_id)
     visible = (QuotationStatus.SENT, QuotationStatus.NEGOTIATION,
                QuotationStatus.ACCEPTED, QuotationStatus.LOST,
                QuotationStatus.EXPIRED)

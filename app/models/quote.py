@@ -3,6 +3,12 @@ from ..extensions import db
 
 
 class Quote(db.Model):
+    """DEPRECATED / FROZEN: legacy quote model, superseded by models.quotation.Quotation.
+
+    Kept only so existing imports, the `quotes` table and old rows keep working.
+    Do not add new features or new callers here; use Quotation instead.
+    Not deleted until all callers are verified.
+    """
     __tablename__ = 'quotes'
 
     id              = db.Column(db.Integer, primary_key=True)
@@ -11,7 +17,7 @@ class Quote(db.Model):
     quote_number    = db.Column(db.String(40), unique=True, nullable=False)
     issued_date     = db.Column(db.Date,     default=date.today, nullable=False)
     subtotal        = db.Column(db.Numeric(10, 2), nullable=True)
-    vat_rate        = db.Column(db.Float, default=0.20)
+    vat_rate        = db.Column(db.Float, default=0)  # was 0.20; aligned with DEFAULT_TAX_RATE (0%), Python-side only
     total           = db.Column(db.Numeric(10, 2), nullable=True)
     pdf_path        = db.Column(db.String(500), nullable=True)
     sent_at         = db.Column(db.DateTime, nullable=True)

@@ -789,6 +789,20 @@
     </div>
     {% endif %}
 
+    {% if quotation.status == QuotationStatus.EXPIRED %}
+    <div class="action-grid">
+      <form method="POST" class="ui-card action-panel" action="{{ url_for('quotation.reissue', quotation_id=quotation.id) }}" onsubmit="return confirm('Re-issue this expired quotation as a new draft version?')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="ui-card-title" style="margin-bottom:6px;">Re-issue Expired Quotation</div>
+        <p class="action-note">Creates a new Draft version with a fresh validity period.</p>
+        <div class="form-group">
+          <label class="form-label" for="reissue_notes">Notes (optional)</label>
+          <textarea class="form-control" id="reissue_notes" name="notes" rows="2"></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">Re-issue as Draft →</button>
+      </form>
+    </div>
+    {% endif %}
     {% if quotation.status == QuotationStatus.ACCEPTED %}
     <div class="ui-card action-panel-success" style="max-width:600px;">
       <div class="ui-card-title" style="margin-bottom:6px; color:var(--success);">✓ Quotation Accepted</div>

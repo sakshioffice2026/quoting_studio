@@ -6,8 +6,20 @@ charge rows + summary totals — to a single A4 PDF.
 import logging
 
 logger = logging.getLogger(__name__)
-
-
+def _logo_uri(tenant):
+    """file:// URI for the tenant logo inside UPLOAD_FOLDER, else None."""
+    rel = getattr(tenant, 'logo_path', None) if tenant is not None else None
+    if not rel:
+        return None
+    from pathlib import Path
+    from flask import current_app
+    root = Path(current_app.config['UPLOAD_FOLDER']).resolve()
+    full = (root / rel).resolve()
+    try:
+        full.relative_to(root)
+    except ValueError:
+        return None
+    return full.as_uri() if full.is_file() else None
 def _load_visuals(quotation):
     try:
         from ..quote_visuals import collect
@@ -123,8 +135,13 @@ _PDF_TEMPLATE = r"""
 
 <div class="letterhead">
   <div>
+      {% if logo_uri %}<img src="{{ logo_uri }}" style="max-height:18mm;max-width:55mm;display:block;margin-bottom:4pt;">{% endif %}
     <div class="company-name">{{ tenant.name }}</div>
-    <div class="company-meta">{{ tenant.contact_email }}</div>
+    <div class="company-meta">
+      {% if tenant.address %}{{ tenant.address }}<br>{% endif %}
+      {% if tenant.phone %}{{ tenant.phone }}<br>{% endif %}
+      {{ tenant.contact_email }}
+    </div>
   </div>
   <div class="quote-meta">
     <div class="quote-number">{{ quotation.quotation_number }} · v{{ quotation.quotation_version }}</div>
@@ -316,8 +333,9 @@ def _generate_with_reportlab(quotation, project, tenant) -> bytes:
 
     story = []
     story.append(Paragraph(tenant.name if tenant else 'Quoting Studio', h1))
-    if tenant and getattr(tenant, 'contact_email', None):
-        story.append(Paragraph(tenant.contact_email, meta))
+    for _attr in ('contact_email', 'phone', 'address'):
+        if tenant and getattr(tenant, _attr, None):
+            story.append(Paragraph(str(getattr(tenant, _attr)), meta))
     story.append(Spacer(1, 6))
     story.append(Paragraph(
         f"<b>{quotation.quotation_number}</b> &middot; v{quotation.quotation_version}", meta))
@@ -475,6 +493,7 @@ def generate_quotation_pdf(quotation, project, tenant) -> bytes:
             quotation=quotation,
             project=project,
             tenant=tenant,
+            logo_uri=_logo_uri(tenant),
             sym=_pdf_symbol(quotation, tenant, safe=False),
             visuals=_load_visuals(quotation),
         )

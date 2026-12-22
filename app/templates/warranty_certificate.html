@@ -30,11 +30,21 @@
   <div class="sheet">
     <div class="head">
       <div>
+        {% if current_user.tenant and current_user.tenant.logo_path %}
+        <img src="{{ url_for('uploaded_file', filename=current_user.tenant.logo_path) }}" alt="" style="max-height:56px;max-width:180px;display:block;margin-bottom:8px;">
+        {% endif %}
         <h1>Warranty Certificate</h1>
         <div class="muted">{{ current_user.tenant.name if current_user.tenant else '' }}</div>
+        {% if current_user.tenant %}
+        <div class="muted">
+          {% if current_user.tenant.address %}{{ current_user.tenant.address }}<br>{% endif %}
+          {% if current_user.tenant.phone %}{{ current_user.tenant.phone }}{% endif %}{% if current_user.tenant.phone and current_user.tenant.contact_email %} · {% endif %}{% if current_user.tenant.contact_email %}{{ current_user.tenant.contact_email }}{% endif %}
+        </div>
+        {% endif %}
       </div>
       <div style="text-align:right;">
         <div><strong>Warranty #:</strong> {{ warranty.warranty_number }}</div>
+        {% if warranty.job_id %}<div><strong>Job ID:</strong> {{ warranty.job_id }}</div>{% endif %}
         <div><strong>Order #:</strong> {{ warranty.order.order_number if warranty.order else '—' }}</div>
         <div><strong>Project:</strong> {{ warranty.order.project.display_name if warranty.order and warranty.order.project else '—' }}</div>
       </div>

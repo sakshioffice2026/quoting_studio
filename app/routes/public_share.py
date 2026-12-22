@@ -95,6 +95,9 @@ def view(token):
         q = quotation_service.get_quotation(link.tenant_id, link.resource_id)
         if not q or q.status in (QuotationStatus.DRAFT, QuotationStatus.PENDING_DISCOUNT_APPROVAL):
             abort(404)
+        if q.is_expired and q.status == QuotationStatus.SENT:
+            quotation_service.expire_overdue(link.tenant_id)
+            q = quotation_service.get_quotation(link.tenant_id, link.resource_id)
         share_link_service.record_open(link)
         return render_template(
             'public_share/quotation.html',

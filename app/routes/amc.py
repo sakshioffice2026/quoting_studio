@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 
 from flask import (
     Blueprint, render_template, request, redirect, url_for, flash, current_app,
+    Response,
 )
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
@@ -294,6 +295,29 @@ def ticket_detail(ticket_id):
     )
 
 
+
+@amc_bp.route('/amc/tickets/<int:ticket_id>/summary.pdf')
+@login_required
+def ticket_summary_pdf(ticket_id):
+    """PRD p.22: Service Ticket Summary PDF (Admin internal use)."""
+    if not current_user.is_admin:
+        flash('Service ticket not found.', 'error')
+        return redirect(url_for('amc.tickets'))
+    from ..services.domain.pdf_service_ticket import build_service_ticket_pdf
+    try:
+        filename, pdf_bytes = build_service_ticket_pdf(current_user.tenant_id, ticket_id)
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+        return redirect(url_for('amc.tickets'))
+    except Exception:
+        current_app.logger.exception('Service ticket PDF failed for ticket %s', ticket_id)
+        flash('Could not generate the service ticket summary PDF.', 'error')
+        return redirect(url_for('amc.ticket_detail', ticket_id=ticket_id))
+    return Response(
+        pdf_bytes,
+        mimetype='application/pdf',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'},
+    )
 @amc_bp.route('/amc/tickets/<int:ticket_id>/schedule', methods=['POST'])
 @login_required
 def ticket_schedule(ticket_id):

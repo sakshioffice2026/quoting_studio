@@ -429,6 +429,9 @@ def send_to_customer(tenant_id: int, quotation_id: int, sent_by: int) -> Quotati
     if not q.line_items:
         raise ValueError('Add at least one configured item before sending the quote.')
     now = datetime.utcnow()
+    if not q.validity_date or q.validity_date < date.today():
+        q.validity_date = date.today() + timedelta(
+            days=int(q.validity_days or DEFAULT_VALIDITY_DAYS))
     q.status      = QuotationStatus.SENT
     q.sent_by     = sent_by
     q.sent_at     = now
@@ -476,9 +479,13 @@ def accept_quotation(
         raise LookupError('Quotation not found')
     _acceptable = (QuotationStatus.SENT, QuotationStatus.NEGOTIATION)
     if q.status not in _acceptable:
-        raise ValueError(
-            f'Quotation must be QUOTE-SENT or QUOTE-NEGOTIATION to accept; status={q.status}'
-        )
+    if (q.status == QuotationStatus.SENT and q.validity_date
+            and q.validity_date < date.today()):
+        q.status     = QuotationStatus.EXPIRED
+        q.updated_at = datetime.utcnow()
+        db.session.commit()
+        raise ValueError('This quotation has expired. Please request a new one.')
+        
     now = datetime.utcnow()
     q.status            = QuotationStatus.ACCEPTED
     q.accepted_by_name  = (accepted_by_name or '').strip() or q.project.customer_name
@@ -563,6 +570,24 @@ def expire_overdue(tenant_id: int | None = None) -> int:
     return len(overdue)
 
 
+
+def reissue_expired(tenant_id: int, quotation_id: int, notes: str | None = None) -> Quotation:
+    """PRD p.12: Admin can re-issue an Expired quote. Returns it to Draft as a
+    new version with a fresh validity window. Status codes are unchanged."""
+    q = get_quotation(tenant_id, quotation_id)
+    if not q:
+        raise LookupError('Quotation not found')
+    if q.status != QuotationStatus.EXPIRED:
+        raise ValueError(f'Only an expired quotation can be re-issued; status={q.status}')
+    days = int(q.validity_days or DEFAULT_VALIDITY_DAYS)
+    q.status             = QuotationStatus.DRAFT
+    q.quotation_version  = (q.quotation_version or 1) + 1
+    q.sent_at            = None
+    q.validity_date      = date.today() + timedelta(days=days)
+    q.negotiation_notes  = notes or q.negotiation_notes
+    q.updated_at         = datetime.utcnow()
+    db.session.commit()
+    return q
 # ------------------------------------------------------------------ #
 #  Totals (used by edit)
 # ------------------------------------------------------------------ #
@@ -617,6 +642,8 @@ def update_quotation(
     q = get_quotation(tenant_id, quotation_id)
     if not q:
         raise LookupError('Quotation not found')
+    if q.status in QuotationStatus.LOCKED:
+        raise ValueError('An approved quotation is locked and cannot be edited.')
     if q.status not in QuotationStatus.EDITABLE:
         raise ValueError('Only draft quotations can be edited.')
 

@@ -489,7 +489,8 @@ def open_ticket(
         raiser = db.session.get(User, created_by) if created_by else None
         if tenant and raiser and raiser.role == UserRole.CUSTOMER and raiser.email:
             send_email(tenant, raiser.email,
-                       f'We received your ticket {ticket.ticket_number}', body)
+                       f'We received your ticket {ticket.ticket_number}', body,
+                       respect_preferences=True)
     except Exception as exc:
         from flask import current_app
         current_app.logger.warning('Ticket notification failed for %s: %s',
@@ -661,7 +662,7 @@ def _notify_ticket_customer(ticket: ServiceTicket, subject: str) -> None:
             return
         body = (f'<p>Ticket <b>{ticket.ticket_number}</b>: {ticket.title}</p>'
                 f'<p>Status: <b>{ticket.status_label}</b></p>')
-        send_email(tenant, raiser.email, subject, body)
+        send_email(tenant, raiser.email, subject, body, respect_preferences=True)
     except Exception as exc:
         from flask import current_app
         current_app.logger.warning('Ticket status notification failed for %s: %s',

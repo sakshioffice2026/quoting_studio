@@ -21,6 +21,9 @@
           {% if ticket.order %}
           <a href="{{ url_for('order.detail', order_id=ticket.order_id) }}" class="btn btn-secondary btn-sm">Order</a>
           {% endif %}
+          {% if current_user.is_admin %}
+          <a href="{{ url_for('amc.ticket_summary_pdf', ticket_id=ticket.id) }}" class="btn btn-secondary btn-sm">Summary PDF</a>
+          {% endif %}
           <a href="{{ url_for('amc.tickets') }}" class="btn btn-secondary btn-sm">← All Tickets</a>
         </div>
       </div>

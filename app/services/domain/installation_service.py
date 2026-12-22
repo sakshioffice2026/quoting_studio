@@ -367,6 +367,7 @@ def create_installation(
                 lead.email.strip(),
                 'Your installation is scheduled',
                 f'<p>Your installation for order {order.order_number} is scheduled for {visit}.</p>',
+                respect_preferences=True,
             )
     except Exception as exc:
         current_app.logger.warning('Installation scheduled notification failed for installation %s: %s',
@@ -769,6 +770,7 @@ def sign_off(
                 f'<p>Installation {installation.install_number} for order {order.order_number} '
                 f'is complete. Your warranty starts on {now.strftime("%d %b %Y")}; '
                 f'full warranty details will be shared with you.</p>',
+                respect_preferences=True,
             )
         if tenant and tenant.contact_email:
             send_email(

@@ -14,6 +14,21 @@ from . import manufacturing_service
 
 logger = logging.getLogger(__name__)
 
+
+def _logo_uri(tenant):
+    """file:// URI for the tenant logo inside UPLOAD_FOLDER, else None."""
+    rel = getattr(tenant, 'logo_path', None) if tenant is not None else None
+    if not rel:
+        return None
+    from pathlib import Path
+    from flask import current_app
+    root = Path(current_app.config['UPLOAD_FOLDER']).resolve()
+    full = (root / rel).resolve()
+    try:
+        full.relative_to(root)
+    except ValueError:
+        return None
+    return full.as_uri() if full.is_file() else None
 _HTML = """<!DOCTYPE html>
 <html>
 <head>
@@ -29,7 +44,21 @@ _HTML = """<!DOCTYPE html>
 </style>
 </head>
 <body>
-  <h1>{{ tenant_name }} — Manufacturing Export</h1>
+   <div style="display:table;width:100%;margin-bottom:6px;">
+    <div style="display:table-cell;vertical-align:top;">
+      {% if logo_uri %}<img src="{{ logo_uri }}" style="max-height:16mm;max-width:50mm;display:block;margin-bottom:3px;">{% endif %}
+      <strong>{{ tenant_name }}</strong>
+    </div>
+    <div style="display:table-cell;vertical-align:top;text-align:right;color:#555;font-size:9pt;">
+      {% if tenant_address %}{{ tenant_address }}<br>{% endif %}
+      {% if tenant_phone %}{{ tenant_phone }}<br>{% endif %}
+      {{ tenant_email }}
+    </div>
+  </div>
+  <h1>Manufacturing Export</h1>
+  <div class="sub">
+    Customer: {{ customer_name or '—' }}{% if customer_phone %} · {{ customer_phone }}{% endif %}{% if site_address %} · {{ site_address }}{% endif %}
+  </div>
   <div class="sub">
     Order {{ order.order_number }}{% if job_ref %} · Job {{ job_ref }}{% endif %}
     · Generated {{ generated }}
@@ -96,12 +125,21 @@ def build_manufacturing_pdf(tenant_id: int, order_id: int) -> tuple[str, bytes]:
         })
 
     tenant = db.session.get(Tenant, tenant_id)
+    from ...models.lead import Lead
+    lead = Lead.query.filter_by(tenant_id=tenant_id, project_id=order.project_id).first()
     from datetime import datetime
     html_str = render_template_string(
         _HTML,
         tenant_name=(tenant.name if tenant and getattr(tenant, 'name', None) else 'FenestraOne'),
         order=order,
         job_ref=jobs[0].job_id,
+        tenant_address=getattr(tenant, 'address', None),
+        tenant_phone=getattr(tenant, 'phone', None),
+        tenant_email=(getattr(tenant, 'contact_email', None) or ''),
+        logo_uri=_logo_uri(tenant),
+        customer_name=(lead.customer_name if lead else None),
+        customer_phone=(lead.phone if lead else None),
+        site_address=(getattr(lead, 'project_address', None) if lead else None),
         rows=rows,
         generated=datetime.utcnow().strftime('%d %b %Y %H:%M UTC'),
     )

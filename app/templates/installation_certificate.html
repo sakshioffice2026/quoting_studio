@@ -37,7 +37,13 @@
         <img class="logo" src="{{ url_for('uploaded_file', filename=current_user.tenant.logo_path) }}" alt="">
         {% endif %}
         <h1>Installation Handover Certificate</h1>
-        <div class="muted">{{ current_user.tenant.name if current_user.tenant else '' }}</div>
+          <div class="muted">{{ current_user.tenant.name if current_user.tenant else '' }}</div>
+        {% if current_user.tenant %}
+        <div class="muted">
+          {% if current_user.tenant.address %}{{ current_user.tenant.address }}<br>{% endif %}
+          {% if current_user.tenant.phone %}{{ current_user.tenant.phone }}{% endif %}{% if current_user.tenant.phone and current_user.tenant.contact_email %} · {% endif %}{% if current_user.tenant.contact_email %}{{ current_user.tenant.contact_email }}{% endif %}
+        </div>
+        {% endif %}
       </div>
       <div style="text-align:right;">
         <div><strong>Installation #:</strong> {{ installation.install_number }}</div>

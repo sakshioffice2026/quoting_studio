@@ -67,7 +67,9 @@ class User(UserMixin, db.Model):
     is_active     = db.Column(db.Boolean, default=True, nullable=False)
     created_at    = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     last_login    = db.Column(db.DateTime, nullable=True)
-
+    # Notification preferences (PRD p.19/p.21); columns added via manual SQL
+    notify_email  = db.Column(db.Boolean, nullable=False, default=True,  server_default='1')
+    notify_sms    = db.Column(db.Boolean, nullable=False, default=False, server_default='0')
     # relationships
     created_projects = db.relationship(
         'Project', backref='creator', lazy='dynamic',

@@ -147,6 +147,7 @@ def start_job(tenant_id: int, job_id: int, assigned_to: int | None = None) -> Ma
                     'Your order is now in production',
                     f'<p>Production has started for your order {order.order_number}. '
                     f'We will update you when it is ready.</p>',
+                    respect_preferences=True,
                 )
     except Exception as exc:
         current_app.logger.warning('In production notification failed for job %s: %s', job.id, exc)
@@ -276,6 +277,7 @@ def complete_job(tenant_id: int, job_id: int) -> ManufacturingJob:
                     'Your order is ready',
                     f'<p>Manufacturing is complete for your order {order.order_number}. '
                     f'We will contact you to schedule the installation.</p>',
+                    respect_preferences=True,
                 )
             if tenant and tenant.contact_email:
                 send_email(

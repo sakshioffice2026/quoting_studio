@@ -23,6 +23,21 @@ from .proposal_copy_service import generate_proposal_copy
 logger = logging.getLogger(__name__)
 
 
+def _logo_uri(tenant):
+    """file:// URI for the tenant logo inside UPLOAD_FOLDER, else None."""
+    rel = getattr(tenant, "logo_path", None) if tenant is not None else None
+    if not rel:
+        return None
+    from pathlib import Path
+    from flask import current_app
+    root = Path(current_app.config["UPLOAD_FOLDER"]).resolve()
+    full = (root / rel).resolve()
+    try:
+        full.relative_to(root)
+    except ValueError:
+        return None
+    return full.as_uri() if full.is_file() else None
+
 def _resolve_visual_url(quotation):
     """Public customer link (visual preview + quotation); None if it cannot be created."""
     try:
@@ -73,6 +88,12 @@ def _build_context(quotation, project, tenant, symbol):
                 row["item_material"] = f"{base} \u00b7 {colour}" if base and base != "-" else str(colour)
     except Exception as exc:
         logger.warning("Colour not added to master quote PDF: %s", exc)
+    try:
+        context["scalars"]["company_phone"] = getattr(tenant, "phone", "") or ""
+        context["scalars"]["company_address"] = getattr(tenant, "address", "") or ""
+        context["scalars"]["company_logo_uri"] = _logo_uri(tenant)
+    except Exception as exc:
+        logger.warning("Company branding not added to master quote PDF: %s", exc)
     _add_preview_links(quotation, context)
     return context
 
@@ -330,8 +351,13 @@ _TEMPLATE_SRC = r"""
 
 <div class="letterhead">
   <div>
+    {% if s.company_logo_uri %}<img src="{{ s.company_logo_uri }}" style="max-height:18mm;max-width:55mm;display:block;margin-bottom:4pt;">{% endif %}
     <div class="company">{{ s.company_name or 'Quotation' }}</div>
-    {% if s.company_email %}<div class="company-meta">{{ s.company_email }}</div>{% endif %}
+    <div class="company-meta">
+      {% if s.company_address %}{{ s.company_address }}<br>{% endif %}
+      {% if s.company_phone %}{{ s.company_phone }}<br>{% endif %}
+      {% if s.company_email %}{{ s.company_email }}{% endif %}
+    </div>
   </div>
   <div class="meta">
     <div class="qno">{{ s.quotation_number }}</div>
@@ -615,8 +641,9 @@ def _generate_with_reportlab(quotation, project, tenant, use_llm: bool, currency
 
     # ---- Header ----
     story.append(Paragraph(text(s.get("company_name") or "Quotation"), h1))
-    if s.get("company_email"):
-        story.append(Paragraph(text(s["company_email"]), meta))
+    for _key in ("company_email", "company_phone", "company_address"):
+        if s.get(_key):
+            story.append(Paragraph(text(s[_key]), meta))
     story.append(Spacer(1, 6))
     story.append(Paragraph(
         f"<b>{text(s['quotation_number'])}</b> &middot; Master Quotation &middot; "

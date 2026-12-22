@@ -290,6 +290,22 @@ def mark_lost(quotation_id):
 
 
 # ------------------------------------------------------------------ #
+#  POST /quotations/<id>/reissue  (Expired -> Draft, new version)
+# ------------------------------------------------------------------ #
+@quotation_bp.route('/quotations/<int:quotation_id>/reissue', methods=['POST'])
+@login_required
+def reissue(quotation_id):
+    notes = request.form.get('notes') or None
+    try:
+        q = quotation_service.reissue_expired(
+            current_user.tenant_id, quotation_id, notes=notes
+        )
+        flash(f'Quotation {q.quotation_number} re-issued as v{q.quotation_version} (Draft).', 'success')
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+    return redirect(url_for('quotation.detail', quotation_id=quotation_id))
+
+# ------------------------------------------------------------------ #
 #  POST /quotations/<id>/edit
 # ------------------------------------------------------------------ #
 @quotation_bp.route('/quotations/<int:quotation_id>/edit', methods=['POST'])

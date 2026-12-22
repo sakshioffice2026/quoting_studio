@@ -137,6 +137,7 @@ def assign_and_schedule(tenant_id: int, survey_id: int, surveyor_name, scheduled
                 'Your site survey is scheduled',
                 f'<p>Your site survey is scheduled for {visit}.</p>'
                 f'<p>Surveyor: {survey.surveyor_name}</p>',
+                respect_preferences=True,
             )
         if tenant and tenant.contact_email:
             send_email(
