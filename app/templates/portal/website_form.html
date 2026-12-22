@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Request a quote · {{ tenant.name }}</title>
+<style>
+  :root { --brand: {{ tenant.brand_colour or '#C97B3D' }}; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; font-family: Arial, Helvetica, sans-serif; color: #222; background: #fff; }
+  main { max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  label { display: block; font-size: 13px; margin: 10px 0 4px; }
+  input, select { width: 100%; padding: 9px; font-size: 15px; border: 1px solid #bbb; border-radius: 6px; background: #fff; }
+  button { margin-top: 16px; width: 100%; padding: 11px; border: 0; border-radius: 6px; background: var(--brand); color: #fff; font-size: 15px; cursor: pointer; }
+  .msg { padding: 10px; border-radius: 6px; font-size: 14px; }
+  .err { background: #fdecea; color: #8a1c12; }
+  .ok { background: #e8f5e9; color: #1b5e20; }
+  .hp { position: absolute; left: -9999px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Request a quote from {{ tenant.name }}</h1>
+
+  {% if submitted %}
+    <div class="msg ok" role="status">Thank you. Your enquiry has been received and we will contact you shortly.</div>
+  {% else %}
+    {% if error %}<div class="msg err" role="alert">{{ error }}</div>{% endif %}
+
+    <form method="post" novalidate>
+      <label for="customer_name">Full name *</label>
+      <input id="customer_name" name="customer_name" maxlength="200" required value="{{ form.get('customer_name', '') }}">
+
+      <label for="phone">Phone</label>
+      <input id="phone" name="phone" type="tel" maxlength="30" value="{{ form.get('phone', '') }}">
+
+      <label for="email">Email (phone or email is required)</label>
+      <input id="email" name="email" type="email" maxlength="200" value="{{ form.get('email', '') }}">
+
+      <label for="property_type">Property type *</label>
+      <select id="property_type" name="property_type" required>
+        <option value="">Select…</option>
+        {% for v, t in [('residential', 'Residential'), ('commercial', 'Commercial')] %}
+        <option value="{{ v }}" {{ 'selected' if form.get('property_type') == v }}>{{ t }}</option>
+        {% endfor %}
+      </select>
+
+      <label for="product_interest">Product *</label>
+      <select id="product_interest" name="product_interest" required>
+        <option value="">Select…</option>
+        {% for v, t in [('doors', 'Door'), ('windows', 'Window'), ('roof', 'Roof'), ('garage', 'Garage'), ('grill', 'Grill')] %}
+        <option value="{{ v }}" {{ 'selected' if form.get('product_interest') == v }}>{{ t }}</option>
+        {% endfor %}
+      </select>
+
+      <label for="project_city">City</label>
+      <input id="project_city" name="project_city" maxlength="120" value="{{ form.get('project_city', '') }}">
+
+      <label for="project_address">Property address</label>
+      <input id="project_address" name="project_address" maxlength="500" value="{{ form.get('project_address', '') }}">
+
+      <label for="estimated_dimensions">Approximate dimensions</label>
+      <input id="estimated_dimensions" name="estimated_dimensions" maxlength="200" placeholder="e.g. 1200 x 1400 mm" value="{{ form.get('estimated_dimensions', '') }}">
+
+      <label for="budget_band">Budget range</label>
+      <input id="budget_band" name="budget_band" maxlength="60" value="{{ form.get('budget_band', '') }}">
+
+      <div class="hp" aria-hidden="true">
+        <label for="website">Leave this empty</label>
+        <input id="website" name="website" tabindex="-1" autocomplete="off">
+      </div>
+
+      <button type="submit">Send enquiry</button>
+    </form>
+  {% endif %}
+</main>
+</body>
+</html>
