@@ -616,3 +616,27 @@ def attachment_file_preview(quotation_id, file_id):
         abort(404)
     return _send_attachment_file(
         project_file_service.file_abs_path(pf), pf.ext, f'{pf.name}.{pf.ext}')
+
+
+# ------------------------------------------------------------------ #
+#  POST /quotations/<id>/lines/<index>/override  (PRD F-066)
+# ------------------------------------------------------------------ #
+@quotation_bp.route('/quotations/<int:quotation_id>/lines/<int:index>/override', methods=['POST'])
+@login_required
+def override_line(quotation_id, index):
+    if not current_user.is_admin:
+        flash('Admin access required.', 'error')
+        return redirect(url_for('quotation.detail', quotation_id=quotation_id))
+    try:
+        quotation_service.override_line_item(
+            tenant_id    = current_user.tenant_id,
+            quotation_id = quotation_id,
+            index        = index,
+            unit_total   = (request.form.get('unit_total') or '').strip(),
+            qty          = (request.form.get('qty') or '').strip(),
+        )
+        flash('Line item updated.', 'success')
+    except (ValueError, LookupError) as exc:
+        db.session.rollback()
+        flash(str(exc), 'error')
+    return redirect(url_for('quotation.detail', quotation_id=quotation_id))

@@ -91,15 +91,47 @@ _PRD_ADDON_COST = {
 }
 
 
-def _prd_addon_cost(design) -> Decimal:
-    """Sum the standard cost of the PRD add-ons saved in design['product_config']['add_ons']."""
+def _pricing_config(tenant_id):
+    """Tenant PricingConfig, or None so built-in defaults apply."""
+    try:
+        from ...models.pricing_rule import PricingConfig
+        return PricingConfig.for_tenant(tenant_id)
+    except Exception as exc:
+        logger.warning('Pricing config unavailable: %s', exc)
+        return None
+
+
+def _to_price(value):
+    """Non-negative Decimal, or None when missing or invalid."""
+    try:
+        price = Decimal(str(value))
+        return price if price.is_finite() and price >= 0 else None
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+
+
+def _base_price(config, design, material):
+    """Configured base price for product type + material, else None."""
+    product_type = ((design or {}).get('product_config') or {}).get('product_type')
+    if not config or not product_type:
+        return None
+    return _to_price(config.base_price_for(product_type, material))
+
+
+def _prd_addon_cost(design, prices=None) -> Decimal:
+    """Sum add-on costs; tenant prices override the standard ones."""
     try:
         config = (design or {}).get('product_config') or {}
         add_ons = config.get('add_ons') or []
         if not isinstance(add_ons, list):
             return Decimal('0')
-        return sum((_PRD_ADDON_COST.get(a, Decimal('0')) for a in add_ons if isinstance(a, str)),
-                   Decimal('0'))
+        total = Decimal('0')
+        for name in add_ons:
+            if not isinstance(name, str):
+                continue
+            price = _to_price((prices or {}).get(name))
+            total += price if price is not None else _PRD_ADDON_COST.get(name, Decimal('0'))
+        return total
     except Exception as exc:
         logger.warning('Add-on pricing error: %s', exc)
         return Decimal('0')
@@ -126,7 +158,9 @@ def calculate_price(window, panes, tenant_id: int, design: dict = None) -> dict:
         glass_rate = Decimal(str(rule.glass_cost_per_m2))   if rule else _DEFAULT_GLASS
         fitting    = Decimal(str(rule.fitting_fixed))        if rule else _DEFAULT_FITTING
 
-        frame_cost = frame_rate * perimeter_m
+        config = _pricing_config(tenant_id)
+        base_price = _base_price(config, design, window.material)
+        frame_cost = base_price if base_price is not None else frame_rate * perimeter_m
 
         # ---- hardware ------------------------------------------------
         hardware_cost = Decimal('0')
@@ -180,7 +214,7 @@ def calculate_price(window, panes, tenant_id: int, design: dict = None) -> dict:
         # ---- hardware options + extras + glazing bars (from design) --
         hw_opt_cost, extras_cost, bars_cost = _hardware_extras_cost(design)
         hardware_cost += hw_opt_cost + bars_cost
-        extras_cost += _prd_addon_cost(design)
+        extras_cost += _prd_addon_cost(design, config.addon_prices if config else None)
 
         total = frame_cost + glass_cost + hardware_cost + extras_cost + fitting
 

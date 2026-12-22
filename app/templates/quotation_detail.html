@@ -263,6 +263,27 @@
         </table>
         {% endif %}
       </div>
+            {% if quotation.is_editable and current_user.is_admin %}
+      <details style="margin-top:12px;">
+        <summary style="cursor:pointer;font-weight:600;font-size:13px;">Override line prices</summary>
+        {% for item in items %}
+        <form method="POST"
+              action="{{ url_for('quotation.override_line', quotation_id=quotation.id, index=loop.index0) }}"
+              style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;font-size:13px;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <span style="min-width:180px;">{{ loop.index }}. {{ item.label or 'Item' }}{% if item.override %} (overridden){% endif %}</span>
+          <label>Unit price ({{ quotation.currency_symbol }})
+            <input type="number" name="unit_total" step="0.01" min="0" required
+                   value="{{ '%.2f'|format((item.unit_total or item.amount or 0)|float) }}" style="width:120px;">
+          </label>
+          <label>Qty
+            <input type="number" name="qty" step="1" min="1" required value="{{ item.qty or 1 }}" style="width:70px;">
+          </label>
+          <button type="submit" class="btn">Save</button>
+        </form>
+        {% endfor %}
+      </details>
+      {% endif %}
     </div>
     {% endif %}
 

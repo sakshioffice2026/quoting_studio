@@ -184,7 +184,8 @@ def pricing():
     return render_template('settings/pricing.html',
                            mat_rules=mat_rules,
                            opener_rules=opener_rules,
-                           glazing_rules=glazing_rules)
+                           glazing_rules=glazing_rules,
+                           **_pricing_context(tid))
 
 
 # ================================================================
@@ -1156,3 +1157,104 @@ def delete_profile_system(system_id):
     db.session.commit()
     flash('Profile system deleted.', 'success')
     return redirect(url_for('settings.profile_systems'))
+
+
+# ================================================================
+#  PRICING CONFIGURATION (PRD p.13, p.20: F-145 to F-151)
+# ================================================================
+PRICING_PRODUCT_TYPES = ('Door', 'Window', 'Roof', 'Garage', 'Grill')
+PRICING_MATERIALS = ('Aluminium', 'PVCu', 'Timber', 'Steel')
+PRICING_ADDONS = ('Automation', 'Insulation', 'Letter Plate',
+                  'Spy Hole', 'Threshold Bar', 'Multi-point Lock')
+
+
+def _pricing_context(tenant_id):
+    from ..models.customer import Customer
+    from ..models.pricing_rule import PricingConfig
+    config = None
+    try:
+        config = PricingConfig.for_tenant(tenant_id)
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.warning('Pricing config unavailable: %s', exc)
+    return dict(
+        pricing_config=config,
+        product_types=PRICING_PRODUCT_TYPES,
+        materials=PRICING_MATERIALS,
+        addon_names=PRICING_ADDONS,
+        customers=Customer.query.filter_by(tenant_id=tenant_id)
+                                .order_by(Customer.name).all(),
+    )
+
+
+def _form_number(name, label, maximum=99999999):
+    """Float within 0..maximum, or None when left blank."""
+    raw = (request.form.get(name) or '').strip()
+    if not raw:
+        return None
+    try:
+        value = float(raw)
+    except ValueError:
+        raise ValueError(f'{label} must be a number.')
+    if not 0 <= value <= maximum:
+        raise ValueError(f'{label} must be between 0 and {maximum}.')
+    return value
+
+
+@settings_bp.route('/pricing/config', methods=['POST'])
+@login_required
+@admin_required
+def pricing_config_save():
+    import json
+    from ..models.customer import Customer
+    from ..models.pricing_rule import PricingConfig
+    tid = current_user.tenant_id
+    try:
+        config = PricingConfig.for_tenant(tid)
+        if not config:
+            config = PricingConfig(tenant_id=tid)
+            db.session.add(config)
+
+        base = {}
+        for ptype in PRICING_PRODUCT_TYPES:
+            for mat in PRICING_MATERIALS:
+                value = _form_number(f'base_{ptype}_{mat}', f'{ptype} {mat} base price')
+                if value is not None:
+                    base[f'{ptype}|{mat}'] = value
+        addons = {}
+        for name in PRICING_ADDONS:
+            value = _form_number(f'addon_{name}', name)
+            if value is not None:
+                addons[name] = value
+
+        config.base_prices_json = json.dumps(base)
+        config.addon_prices_json = json.dumps(addons)
+        for band in PricingConfig.INSTALL_BANDS:
+            setattr(config, f'install_{band}',
+                    _form_number(f'install_{band}', f'{band} installation') or 0)
+        config.delivery_charge = _form_number('delivery_charge', 'Delivery charge') or 0
+        config.default_discount_pct = _form_number('default_discount_pct', 'Default discount', 100) or 0
+        config.margin_target_pct = _form_number('margin_target_pct', 'Margin target', 100)
+
+        customer_id = request.form.get('discount_customer_id', type=int)
+        if customer_id:
+            if not Customer.query.filter_by(id=customer_id, tenant_id=tid).first():
+                raise ValueError('Customer not found.')
+            discounts = config.customer_discounts
+            value = _form_number('discount_customer_pct', 'Customer discount', 100)
+            if value is None:
+                discounts.pop(str(customer_id), None)
+            else:
+                discounts[str(customer_id)] = value
+            config.customer_discounts_json = json.dumps(discounts)
+
+        db.session.commit()
+        flash('Pricing configuration saved.', 'success')
+    except ValueError as exc:
+        db.session.rollback()
+        flash(str(exc), 'error')
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.exception('Pricing config save error: %s', exc)
+        flash('Failed to save pricing configuration.', 'error')
+    return redirect(url_for('settings.pricing'))

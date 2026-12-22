@@ -812,3 +812,55 @@ def invoice_download(payment_id):
         return redirect(url_for('customer_auth.invoices'))
     return send_file(full_path, as_attachment=True,
                      download_name=f'{p.payment_number}.pdf')
+
+
+# ------------------------------------------------------------------ #
+#  Public website enquiry form (PRD F-017)
+# ------------------------------------------------------------------ #
+from ..extensions import csrf, db
+from ..validators import check_text, check_phone, check_choice
+
+
+@customer_auth_bp.route('/website-form/<slug>', methods=['GET', 'POST'])
+@csrf.exempt
+def website_form(slug):
+    from ..models.lead import SourceChannel, ProductInterest, PropertyType
+    from ..models.tenant import Tenant
+    from ..services.domain import lead_service
+
+    tenant = Tenant.query.filter_by(slug=slug, is_active=True).first_or_404()
+    error, submitted, status = None, False, 200
+
+    if request.method == 'POST':
+        f = {k: (request.form.get(k) or '').strip() for k in (
+            'customer_name', 'phone', 'email', 'property_type', 'product_interest',
+            'project_city', 'project_address', 'estimated_dimensions', 'budget_band')}
+        error = (
+            check_text(f['customer_name'], 'Name', required=True, max_len=200)
+            or check_phone(f['phone'], required=False)
+            or check_email(f['email'], required=False)
+            or check_choice(f['property_type'], 'Property type', PropertyType.ALL, required=True)
+            or check_choice(f['product_interest'], 'Product', ProductInterest.ALL, required=True)
+            or check_text(f['project_city'], 'City', max_len=120)
+            or check_text(f['project_address'], 'Address', max_len=500)
+            or check_text(f['estimated_dimensions'], 'Dimensions', max_len=200)
+            or check_text(f['budget_band'], 'Budget', max_len=60)
+        )
+        if request.form.get('website'):  # honeypot: bots fill it, people never see it
+            submitted = True
+        elif not error:
+            try:
+                lead_service.create_lead(
+                    tenant_id=tenant.id,
+                    source_channel=SourceChannel.WEBSITE,
+                    **{k: v or None for k, v in f.items()},
+                )
+                submitted = True
+            except ValueError as exc:
+                db.session.rollback()
+                error = str(exc)
+        if error and not submitted:
+            status = 400
+
+    return render_template('portal/website_form.html', tenant=tenant,
+                           error=error, submitted=submitted, form=request.form), status

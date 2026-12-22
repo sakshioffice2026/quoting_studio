@@ -293,6 +293,18 @@ def create_quotation(
     line_items, subtotal = _build_line_items(windows, tenant_id)
 
     other_charges = other_charges or []
+    # PRD p.20: tenant defaults apply when the form leaves a value at zero.
+    from ...models.pricing_rule import PricingConfig
+    try:
+        pricing_config = PricingConfig.for_tenant(tenant_id)
+    except Exception as exc:
+        from flask import current_app
+        current_app.logger.warning('Pricing config unavailable: %s', exc)
+        pricing_config = None
+    if pricing_config:
+        installation_charge = installation_charge or pricing_config.install_cost('standard')
+        transport_charge = transport_charge or pricing_config.delivery_charge
+        discount_pct = discount_pct or pricing_config.discount_for(project.customer_id)
     install_amt   = Decimal(str(installation_charge or 0))
     transport_amt = Decimal(str(transport_charge or 0))
     amc_amt       = Decimal(str(amc_price or 0)) if amc_offered else Decimal('0')
@@ -479,6 +491,7 @@ def accept_quotation(
         raise LookupError('Quotation not found')
     _acceptable = (QuotationStatus.SENT, QuotationStatus.NEGOTIATION)
     if q.status not in _acceptable:
+       raise ValueError(f'Cannot approve quotation from status={q.status}')
     if (q.status == QuotationStatus.SENT and q.validity_date
             and q.validity_date < date.today()):
         q.status     = QuotationStatus.EXPIRED
@@ -1171,3 +1184,41 @@ def merge_quotations(tenant_id: int, user_id: int, ids,
                     db.session.commit()
 
     return result
+
+
+# ------------------------------------------------------------------ #
+#  Line-item override (PRD F-066)
+# ------------------------------------------------------------------ #
+def override_line_item(tenant_id: int, quotation_id: int, index: int,
+                       unit_total, qty=None) -> Quotation:
+    """Admin adjusts one line (0-based index) before the quote is sent."""
+    q = get_quotation(tenant_id, quotation_id)
+    if not q:
+        raise LookupError('Quotation not found')
+    if q.status not in QuotationStatus.EDITABLE:
+        raise ValueError('Only draft quotations can be edited.')
+
+    items = q.line_items
+    if not 0 <= index < len(items):
+        raise LookupError('Line item not found')
+    item = items[index]
+
+    try:
+        price = Decimal(str(unit_total))
+        count = int(qty if qty not in (None, '') else item.get('qty') or 1)
+    except (ArithmeticError, ValueError, TypeError):
+        raise ValueError('Price and quantity must be numbers.')
+    if not price.is_finite() or price < 0:
+        raise ValueError('Price cannot be negative.')
+    if count < 1:
+        raise ValueError('Quantity must be at least 1.')
+
+    price = price.quantize(Decimal('0.01'))
+    item.setdefault('calculated_unit_total', item.get('unit_total'))
+    item.update(unit_total=float(price), qty=count,
+                amount=float(price * count), override=True)
+
+    q.line_items_json = json.dumps(items)
+    _recompute_totals(q)
+    db.session.commit()
+    return q
