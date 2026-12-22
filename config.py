@@ -1,3 +1,4 @@
+
 import os
 from datetime import timedelta
 
@@ -22,7 +23,23 @@ class Config:
     MAX_CONTENT_LENGTH = 16 * 1024 * 1024   # 16 MB
     PERMANENT_SESSION_LIFETIME = timedelta(days=30)
     WTF_CSRF_ENABLED = True
-    RESEND_API_KEY = os.environ.get('RESEND_API_KEY')
+
+    # Provider-agnostic SMTP configuration.
+    MAIL_SERVER = os.environ.get('MAIL_SERVER')
+    MAIL_PORT = int(os.environ.get('MAIL_PORT', '587'))
+    MAIL_USE_TLS = os.environ.get('MAIL_USE_TLS', 'true').strip().lower() in {
+        '1', 'true', 'yes', 'on'
+    }
+    MAIL_USE_SSL = os.environ.get('MAIL_USE_SSL', 'false').strip().lower() in {
+        '1', 'true', 'yes', 'on'
+    }
+    MAIL_USERNAME = os.environ.get('MAIL_USERNAME')
+    MAIL_PASSWORD = os.environ.get('MAIL_PASSWORD')
+    MAIL_DEFAULT_SENDER = os.environ.get('MAIL_DEFAULT_SENDER')
+    MAIL_SUPPRESS_SEND = os.environ.get(
+        'MAIL_SUPPRESS_SEND', 'false'
+    ).strip().lower() in {'1', 'true', 'yes', 'on'}
+
 
 class DevelopmentConfig(Config):
     DEBUG = True
@@ -39,3 +56,6 @@ config = {
     'production': ProductionConfig,
     'default': DevelopmentConfig,
 }
+
+
+

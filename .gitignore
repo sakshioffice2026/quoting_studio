@@ -9,3 +9,7 @@ __pycache__/
 # Generated CAD files & Renders
 step_generator/output/
 uploads/
+__pycache__/
+*.pyc
+
+.env
