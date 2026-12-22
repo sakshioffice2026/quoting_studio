@@ -259,6 +259,10 @@ def delete(project_id):
             flash(lock_reason, 'error')
             return redirect(url_for('projects.detail', project_id=project_id))
 
+        from ..models.lead import Lead
+        Lead.query.filter_by(
+            tenant_id=current_user.tenant_id, project_id=project_id
+        ).update({'project_id': None})
         db.session.delete(project)
         db.session.commit()
         current_app.logger.info(

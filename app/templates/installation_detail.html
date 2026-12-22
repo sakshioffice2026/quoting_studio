@@ -312,6 +312,7 @@
 
     <div class="inst-card {{ 'snag' if item.has_open_snag else ('pass' if item.is_passed else '') }}">
 
+
       <div class="inst-card-head">
         <div class="inst-card-title">
           {{ item.opening.label if item.opening else item.opening_id }}
@@ -329,6 +330,15 @@
           {% endif %}
         </div>
       </div>
+
+      {% if item.opening %}
+      <dl style="display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0 0 12px;font-size:13px;">
+        {% for label, value in opening_spec(item.opening) %}
+        <dt style="font-weight:600;">{{ label }}</dt>
+        <dd style="margin:0;">{{ value }}</dd>
+        {% endfor %}
+      </dl>
+      {% endif %}
 
       {% if item.installed_by or item.install_date %}
       <div class="muted mono"
@@ -535,13 +545,13 @@
 
         <div class="ui-card-title"
              style="margin-bottom:6px;">
-          Reschedule
+          Schedule / Assign
         </div>
 
         <div class="form-group">
           <label class="form-label"
                  for="scheduled_date_resched">
-            New date *
+            Date *
           </label>
 
           <input type="date"
@@ -565,9 +575,21 @@
                  value="{{ installation.team_lead_name or '' }}">
         </div>
 
+        {% if installers %}
+        <div class="form-group">
+          <label class="form-label" for="installer_user_id_resched">Installer</label>
+          <select class="form-control" id="installer_user_id_resched" name="installer_user_id">
+            <option value="">— Keep current —</option>
+            {% for u in installers %}
+            <option value="{{ u.id }}" {{ 'selected' if installation.assigned_to == u.id }}>{{ u.full_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% endif %}
+
         <button type="submit"
                 class="btn btn-secondary btn-sm">
-          Reschedule
+          Save schedule
         </button>
       </form>
 

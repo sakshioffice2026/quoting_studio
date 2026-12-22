@@ -129,6 +129,10 @@
         <tr><th>Material</th><th>Order value</th></tr>
         {% for k, v in data.revenue.by_material.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% else %}<tr><td colspan="2">No data</td></tr>{% endfor %}
       </table>
+      <table class="rep-table" style="margin-top:10px;">
+        <tr><th>Product type</th><th>Order value</th></tr>
+        {% for k, v in data.revenue.by_product_type.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% else %}<tr><td colspan="2">No data</td></tr>{% endfor %}
+      </table>
     </div>
 
   </div>

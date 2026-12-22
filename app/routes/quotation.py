@@ -301,6 +301,7 @@ def reissue(quotation_id):
             current_user.tenant_id, quotation_id, notes=notes
         )
         flash(f'Quotation {q.quotation_number} re-issued as v{q.quotation_version} (Draft).', 'success')
+        return redirect(url_for('quotation.detail', quotation_id=q.id))
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('quotation.detail', quotation_id=quotation_id))

@@ -117,11 +117,20 @@ def create_app(config_name=None):
     @app.route('/uploads/<path:filename>')
     def uploaded_file(filename):
         from flask_login import current_user
-        if not current_user.is_authenticated:
-            app.logger.warning('Anonymous upload access (warn-only): %s referrer=%s',
-                               filename, request.referrer)
-        return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
+        from flask import abort
+        from .models.user import UserRole
 
+        is_logo = filename.startswith('logos/') and '..' not in filename
+        if not is_logo:
+            if not current_user.is_authenticated:
+                abort(403)
+            if current_user.role == UserRole.CUSTOMER:
+                from .routes.customer_auth import _customer_installations
+                own = {p for i in _customer_installations()
+                       for p in (i.photos_before_list + i.photos_after_list)}
+                if filename not in own:
+                    abort(403)
+        return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
     _register_error_handlers(app)
 
     @app.after_request

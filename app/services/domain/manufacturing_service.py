@@ -262,6 +262,7 @@ def complete_job(tenant_id: int, job_id: int) -> ManufacturingJob:
     job.updated_at             = datetime.utcnow()
     db.session.commit()
     from flask import current_app
+    _auto_create_installation(tenant_id, job.order_id)
     try:
         if is_order_fully_manufactured(tenant_id, job.order_id):
             from ...models.lead import Lead
@@ -285,11 +286,37 @@ def complete_job(tenant_id: int, job_id: int) -> ManufacturingJob:
                     tenant.contact_email,
                     f'Manufacturing completed for order {order.order_number}',
                     f'<p>All production jobs for order {order.order_number} are completed. '
-                    f'You can now create the installation job.</p>',
+                    f'The installation job is ready for a date and installer.</p>',
                 )
     except Exception as exc:
         current_app.logger.warning('Manufacturing completed notification failed for job %s: %s', job.id, exc)
     return job
+
+
+def _auto_create_installation(tenant_id: int, order_id: int) -> None:
+    """PRD p.17: raise the Installation Job once manufacturing is Completed.
+    Date and installer are set afterwards on the Installation page."""
+    from flask import current_app
+    try:
+        if not is_order_fully_manufactured(tenant_id, order_id):
+            return
+        from ...models.lead import Lead
+        from . import installation_service
+        if not installation_service.pending_openings(tenant_id, order_id):
+            return
+        order = db.session.get(Order, order_id)
+        lead = Lead.query.filter_by(tenant_id=tenant_id, project_id=order.project_id).first()
+        installation_service.create_installation(
+            tenant_id=tenant_id,
+            order_id=order_id,
+            created_by=order.created_by,
+            installation_address=lead.project_address if lead else None,
+            site_contact_name=lead.customer_name if lead else None,
+            site_contact_phone=lead.phone if lead else None,
+        )
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception('Auto-create installation failed for order %s', order_id)
 
 
 def export_csv(tenant_id: int, order_id: int) -> tuple[str, str]:

@@ -294,7 +294,7 @@
 
       <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
         <button type="button" class="btn btn-secondary btn-sm" id="copyTemplateLink"
-                data-link="{{ url_for('template.landing', lead_id=lead.id, _external=True) }}">
+            data-link="{{ url_for('template.landing', lead_id=lead.id, t=rt_token(lead.id), _external=True) }}"></button>
           Copy link to send to customer
         </button>
       </div>

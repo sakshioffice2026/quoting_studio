@@ -22,6 +22,29 @@ def _installation_summary(order_id):
     """Order-level installation progress for use in any template."""
     return installation_service.order_summary(current_user.tenant_id, order_id)
 
+@installation_bp.app_template_global('opening_spec')
+def _opening_spec(opening):
+    """PRD p.17: full product specification for the installer (no pricing)."""
+    if opening is None:
+        return []
+    from ..services.domain.manufacturing_service import final_dimensions, spec_extras
+    extra = spec_extras(opening)
+    size = final_dimensions(current_user.tenant_id, opening)
+    rows = [
+        ('Dimensions W × H × D (mm)', ' × '.join(str(v) for v in size if v)),
+        ('Shape', opening.shape),
+        ('Material', 'uPVC' if opening.material == 'PVCu' else opening.material),
+        ('Colour', opening.frame_colour_name),
+        ('Finish', extra['finish']),
+        ('Glazing', extra['glazing_type']),
+        ('Security / Fire', ' / '.join(
+            v for v in (extra['security_rating'], extra['fire_rating']) if v)),
+        ('Hardware / Add-ons', extra['add_ons']),
+        ('Compliance', extra['compliance_notes']),
+    ]
+    return [(k, v or '—') for k, v in rows]
+
+
 def _installer_only():
     return current_user.role == UserRole.INSTALLER
 
@@ -124,6 +147,11 @@ def detail(installation_id):
         installation=installation,
         InstallationStatus=InstallationStatus,
         TestResult=TestResult,
+        installers=[] if _installer_only() else User.query.filter_by(
+            tenant_id=current_user.tenant_id,
+            role=UserRole.INSTALLER,
+            is_active=True,
+        ).order_by(User.full_name).all(),
     )
 
 
@@ -230,10 +258,14 @@ def reschedule(installation_id):
             team_lead_name=(
                 request.form.get('team_lead_name') or ''
             ).strip() or None,
+            installer_user_id=(
+                None if _installer_only()
+                else request.form.get('installer_user_id', type=int)
+            ),
         )
 
         flash(
-            f'Installation {installation.install_number} rescheduled.',
+            f'Installation {installation.install_number} scheduled.',
             'success',
         )
 

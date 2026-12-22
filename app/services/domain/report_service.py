@@ -195,6 +195,16 @@ def service_report(tenant_id: int, days: int = 90) -> dict:
 
 
 # 7. Revenue report ------------------------------------------------- #
+def _product_type(window) -> str:
+    """Product type saved by the configurator, else 'Unknown'."""
+    import json
+    try:
+        design = json.loads(window.design_json or '{}')
+        return (design.get('product_config') or {}).get('product_type') or 'Unknown'
+    except (TypeError, ValueError, AttributeError):
+        return 'Unknown'
+
+
 def revenue_report(tenant_id: int, days: int = 365) -> dict:
     orders = Order.query.filter(
         Order.tenant_id == tenant_id,
@@ -203,6 +213,7 @@ def revenue_report(tenant_id: int, days: int = 365) -> dict:
     ).all()
     by_month = defaultdict(float)
     by_material = defaultdict(float)
+    by_product_type = defaultdict(float)
     total = 0.0
     for o in orders:
         amount = _f(o.total_amount)
@@ -214,11 +225,14 @@ def revenue_report(tenant_id: int, days: int = 365) -> dict:
             share = amount / len(wins)
             for w in wins:
                 by_material[w.material or 'Unknown'] += share
+                by_product_type[_product_type(w)] += share
     return {
         'total': round(total, 2),
         'orders': len(orders),
         'by_month': dict(sorted(by_month.items())),
         'by_material': {k: round(v, 2) for k, v in sorted(by_material.items(), key=lambda x: -x[1])},
+        'by_product_type': {k: round(v, 2) for k, v in
+                            sorted(by_product_type.items(), key=lambda x: -x[1])},
     }
 
 

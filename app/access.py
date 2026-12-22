@@ -8,7 +8,7 @@ Rules
   * PASS blueprints          -> pass (auth, public links, settings own checks).
   * Mapped blueprint         -> user must hold ANY listed section.
   * OPS blueprints           -> Admin and Sales only (order, payment, ...).
-  * Any other blueprint      -> pass (fail-open, never lock users out).
+  * Any other blueprint      -> Admin only (fail-closed).
 """
 from flask import request, redirect, url_for, flash, jsonify
 from flask_login import current_user
@@ -18,6 +18,8 @@ PASS = {
     'auth', 'public_share', 'public_scene', 'share',
     'settings',          # routes carry their own @admin_required
     'static',
+    'customer_auth',     # routes check the role themselves
+    'config_rules',      # routes carry their own @admin_required
 }
 
 # Blueprint -> sections (user needs ANY one of them).
@@ -122,7 +124,10 @@ def enforce_role_access():
             return None
         return _deny()
 
-    return None
+    # Unmapped blueprints are denied to everyone except Admin.
+    if current_user.is_admin:
+        return None
+    return _deny()
 
 
 def init_access(app):

@@ -65,7 +65,7 @@ _HTML = """<!DOCTYPE html>
   </div>
   <table>
     <tr>
-      <th>Job No.</th><th>Opening</th><th>W × H (mm)</th><th>Shape</th>
+      <th>Job No.</th><th>Opening</th><th>W × H × D (mm)</th><th>Shape</th>
       <th>Material / Finish</th><th>Profile codes</th><th>Batch ref</th>
       <th>Status</th><th>Planned</th>
       <th>Glazing</th><th>Finish</th><th>Security / Fire</th>
@@ -114,7 +114,7 @@ def build_manufacturing_pdf(tenant_id: int, order_id: int) -> tuple[str, bytes]:
             'compliance': extra['compliance_notes'],
             'job_number': j.job_number,
             'opening':    o.label if o else '',
-            'size':       f'{o.width_mm} × {o.height_mm}' if o else '',
+            'size':       ' × '.join(str(v) for v in manufacturing_service.final_dimensions(tenant_id, o) if v) if o else '',
             'shape':      o.shape if o else '',
             'material':   o.material_spec if o else '',
             'profiles':   j.profile_codes_json or '',

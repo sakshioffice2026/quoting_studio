@@ -312,7 +312,7 @@ def qualify(lead_id):
     try:
         lead_service.qualify_lead(current_user.tenant_id, lead_id)
         flash('Lead marked as qualified.', 'success')
-    except LookupError as exc:
+    except (LookupError, ValueError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('leads.detail', lead_id=lead_id))
 

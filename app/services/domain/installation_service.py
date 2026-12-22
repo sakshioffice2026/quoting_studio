@@ -330,7 +330,7 @@ def create_installation(
         team_lead_name       = team_lead_name,
         installer_name       = installer_name,
         scheduled_date       = scheduled_date,
-        assigned_to          = installer_user_id or created_by,
+        assigned_to          = installer_user_id,
         installer_user_id    = installer_user_id,
         created_by           = created_by,
         created_at           = now,
@@ -400,8 +400,18 @@ def reschedule_installation(
     installation_id: int,
     scheduled_date:  date,
     team_lead_name:  str | None = None,
+    installer_user_id: int | None = None,
 ) -> Installation:
     installation = _get_or_raise(tenant_id, installation_id)
+    installer = None
+    if installer_user_id:
+        from ...models.user import User, UserRole
+        installer = User.query.filter_by(
+            id=installer_user_id, tenant_id=tenant_id,
+            role=UserRole.INSTALLER, is_active=True,
+        ).first()
+        if not installer:
+            raise ValueError('Selected installer was not found or is not an active installer.')
 
     if installation.status != InstallationStatus.SCHEDULED:
         raise ValueError(
@@ -411,13 +421,45 @@ def reschedule_installation(
     if not scheduled_date:
         raise ValueError('A valid scheduled date is required.')
 
+    date_changed = installation.scheduled_date != scheduled_date
     installation.scheduled_date = scheduled_date
 
     if team_lead_name:
         installation.team_lead_name = team_lead_name
 
+    new_installer = bool(installer and installation.assigned_to != installer.id)
+    if installer:
+        installation.assigned_to = installer.id
+        installation.installer_user_id = installer.id
+        installation.installer_name = installer.full_name
+
     installation.updated_at = datetime.utcnow()
     db.session.commit()
+
+    from flask import current_app
+    try:
+        from ...models.lead import Lead
+        from ...models.tenant import Tenant
+        from ...models.user import User
+        from .email_service import send_email
+        tenant = db.session.get(Tenant, tenant_id)
+        order = db.session.get(Order, installation.order_id)
+        visit = scheduled_date.strftime('%d %b %Y')
+        lead = Lead.query.filter_by(tenant_id=tenant_id, project_id=order.project_id).first()
+        if date_changed and lead and lead.email:
+            send_email(tenant, lead.email.strip(), 'Your installation is scheduled',
+                       f'<p>Your installation for order {order.order_number} '
+                       f'is scheduled for {visit}.</p>',
+                       respect_preferences=True)
+        assignee = db.session.get(User, installation.assigned_to) if installation.assigned_to else None
+        if (new_installer or date_changed) and assignee and assignee.email:
+            send_email(tenant, assignee.email.strip(),
+                       f'Installation {installation.install_number} scheduled',
+                       f'<p>Installation {installation.install_number} for order '
+                       f'{order.order_number} is assigned to you for {visit}.</p>')
+    except Exception as exc:
+        current_app.logger.warning('Installation schedule notification failed for %s: %s',
+                                   installation.id, exc)
 
     return installation
 

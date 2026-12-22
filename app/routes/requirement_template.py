@@ -6,6 +6,46 @@ from ..models import Lead, TemplateResponse
 template_bp = Blueprint('template', __name__, url_prefix='/rt')
 
 
+def _rt_serializer():
+    from flask import current_app
+    from itsdangerous import URLSafeTimedSerializer
+    return URLSafeTimedSerializer(current_app.config['SECRET_KEY'], salt='rt-link')
+
+
+@template_bp.app_template_global()
+def rt_token(lead_id):
+    return _rt_serializer().dumps(lead_id)
+
+
+@template_bp.before_request
+def _require_link_access():
+    from flask import session
+    from flask_login import current_user
+    from itsdangerous import BadData
+
+    args = request.view_args or {}
+    if 'response_id' in args:
+        lead_id = TemplateResponse.query.get_or_404(args['response_id']).lead_id
+    else:
+        lead_id = args.get('lead_id')
+    lead = Lead.query.get_or_404(lead_id)
+
+    if current_user.is_authenticated and current_user.tenant_id == lead.tenant_id:
+        return None
+
+    allowed = session.get('rt_leads', [])
+    if lead.id in allowed:
+        return None
+    try:
+        token_lead = _rt_serializer().loads(request.args.get('t', ''), max_age=30 * 24 * 3600)
+    except BadData:
+        abort(404)
+    if token_lead != lead.id:
+        abort(404)
+    session['rt_leads'] = (allowed + [lead.id])[-10:]
+    return None
+
+
 @template_bp.route('/<int:lead_id>')
 def landing(lead_id):
     """Public entry point sent to the customer (SMS/email link).

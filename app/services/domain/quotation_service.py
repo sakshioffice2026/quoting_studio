@@ -57,16 +57,41 @@ def reopen_for_requote(tenant_id: int, quotation_id: int, notes: str | None = No
         raise LookupError('Quotation not found')
     if q.status != QuotationStatus.ACCEPTED:
         raise ValueError(f'Only an accepted quotation can be reopened; status={q.status}')
-    q.status             = QuotationStatus.DRAFT
-    q.quotation_version  = (q.quotation_version or 1) + 1
-    q.accepted_by_name   = None
-    q.accepted_at        = None
-    q.acceptance_method  = None
-    q.sent_at            = None
-    q.negotiation_notes  = notes
-    q.updated_at         = datetime.utcnow()
+    return _new_revision(q, notes)
+
+
+# Never carried from the previous version into a new revision.
+_REVISION_RESET = {
+    'id', 'quotation_number', 'quotation_version', 'parent_quotation_id', 'status',
+    'sent_by', 'sent_at', 'accepted_by_name', 'accepted_at', 'acceptance_method',
+    'lost_at', 'lost_reason', 'pdf_path', 'created_at', 'updated_at',
+}
+
+
+def _new_revision(old: Quotation, notes: str | None = None) -> Quotation:
+    """Create a new Draft row and keep the old one as an Expired version."""
+    data = {c.name: getattr(old, c.name)
+            for c in Quotation.__table__.columns if c.name not in _REVISION_RESET}
+    data['negotiation_notes'] = notes or old.negotiation_notes
+    now  = datetime.utcnow()
+    days = int(old.validity_days or DEFAULT_VALIDITY_DAYS)
+    data['validity_date'] = date.today() + timedelta(days=days)
+
+    new = Quotation(
+        quotation_number    = Quotation.generate_number(old.tenant_id),
+        quotation_version   = _merge_next_version(old.project_id),
+        parent_quotation_id = old.id,
+        status              = QuotationStatus.DRAFT,
+        created_at          = now,
+        updated_at          = now,
+        **data,
+    )
+    db.session.add(new)
+    old.status     = QuotationStatus.EXPIRED
+    old.updated_at = now
     db.session.commit()
-    return q
+    quotation_attachment_service.copy_all_safe(old.tenant_id, old.id, new)
+    return new
 
 
 def list_quotations(tenant_id: int, status: str | None = None) -> list[Quotation]:
@@ -585,22 +610,16 @@ def expire_overdue(tenant_id: int | None = None) -> int:
 
 
 def reissue_expired(tenant_id: int, quotation_id: int, notes: str | None = None) -> Quotation:
-    """PRD p.12: Admin can re-issue an Expired quote. Returns it to Draft as a
-    new version with a fresh validity window. Status codes are unchanged."""
+    """PRD p.12: Admin can re-issue an Expired quote as a new Draft version;
+    the expired version stays viewable."""
     q = get_quotation(tenant_id, quotation_id)
     if not q:
         raise LookupError('Quotation not found')
     if q.status != QuotationStatus.EXPIRED:
         raise ValueError(f'Only an expired quotation can be re-issued; status={q.status}')
-    days = int(q.validity_days or DEFAULT_VALIDITY_DAYS)
-    q.status             = QuotationStatus.DRAFT
-    q.quotation_version  = (q.quotation_version or 1) + 1
-    q.sent_at            = None
-    q.validity_date      = date.today() + timedelta(days=days)
-    q.negotiation_notes  = notes or q.negotiation_notes
-    q.updated_at         = datetime.utcnow()
-    db.session.commit()
-    return q
+    if Quotation.query.filter_by(tenant_id=tenant_id, parent_quotation_id=q.id).first():
+        raise ValueError('A newer version of this quotation already exists.')
+    return _new_revision(q, notes)
 # ------------------------------------------------------------------ #
 #  Totals (used by edit)
 # ------------------------------------------------------------------ #
@@ -747,6 +766,10 @@ def delete_quotation(tenant_id: int, quotation_id: int) -> str:
     if project is not None and was_flow_draft:
         remaining = Quotation.query.filter_by(project_id=project.id).count()
         if remaining == 0 and project.windows.count() == 0:
+            from ...models.lead import Lead
+            Lead.query.filter_by(
+                tenant_id=tenant_id, project_id=project.id
+            ).update({'project_id': None})
             db.session.delete(project)
 
     db.session.commit()
@@ -901,6 +924,11 @@ def _merge_load_sources(tenant_id: int, ids) -> list[Quotation]:
     customer_names.discard('')
     if len(customer_names) > 1:
         raise ValueError('Selected quotations belong to different customers.')
+
+    job_ids = {r.project.job_id for r in ordered
+               if r.project is not None and r.project.job_id}
+    if len(job_ids) > 1:
+        raise ValueError('Selected quotations have different Job IDs and cannot be merged.')
 
     return ordered
 
