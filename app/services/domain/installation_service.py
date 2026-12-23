@@ -734,6 +734,7 @@ def sign_off(
     handover_notes:     str | None = None,
     handover_file_path: str | None = None,
     otp_code:           str | None = None,
+    skip_otp:           bool = False,
 ) -> Installation:
     installation = _get_or_raise(tenant_id, installation_id)
 
@@ -755,11 +756,12 @@ def sign_off(
     from flask_login import current_user
     from ...models.user import UserRole
 
-    skip_otp = bool(
+    if skip_otp and not (
         current_app.config.get('SKIP_SIGNOFF_OTP')
         and current_user.is_authenticated
         and current_user.role == UserRole.ADMIN
-    )
+    ):
+        raise ValueError('Skipping the OTP is not allowed.')
 
     if skip_otp:
         note = f'[Signed off without OTP by admin #{current_user.id}]'

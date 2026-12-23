@@ -14,6 +14,9 @@ REMEMBER_DAYS = 30
 
 
 def _send_code(email: str) -> bool:
+    if current_app.config.get('MAIL_SUPPRESS_SEND'):
+        flash('Email login is unavailable. Please use the link shared with you.', 'error')
+        return False
     try:
         result = customer_otp_service.request_otp(email)
     except Exception as exc:

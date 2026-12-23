@@ -683,9 +683,6 @@
                title="Locked — registered at Lead creation">
       </div>
 
-      {% if config.get('SKIP_SIGNOFF_OTP') and current_user.role == 'admin' %}
-      <p class="action-note">OTP is temporarily skipped. Upload the signed handover certificate as proof.</p>
-      {% else %}
       <div class="form-group">
         <label class="form-label"
                for="otp_code">
@@ -711,8 +708,19 @@
                 ) }}">
           Send OTP to customer
         </button>
+
+        {% if config.get('SKIP_SIGNOFF_OTP') and current_user.role == 'admin' %}
+        <button type="submit"
+                class="btn btn-secondary btn-sm"
+                style="margin-top:6px;"
+                name="skip_otp"
+                value="1"
+                formnovalidate
+                onclick="return confirm('Complete this installation without the customer OTP?');">
+          Skip OTP &amp; Complete
+        </button>
+        {% endif %}
       </div>
-      {% endif %}
       <div class="form-group">
         <label class="form-label"
                for="handover_notes">

@@ -39,6 +39,9 @@ class Config:
     MAIL_SUPPRESS_SEND = os.environ.get(
         'MAIL_SUPPRESS_SEND', 'false'
     ).strip().lower() in {'1', 'true', 'yes', 'on'}
+    SKIP_SIGNOFF_OTP = os.environ.get(
+        'SKIP_SIGNOFF_OTP', 'false'
+    ).strip().lower() in {'1', 'true', 'yes', 'on'}
 
 
 class DevelopmentConfig(Config):

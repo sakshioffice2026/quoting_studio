@@ -622,6 +622,7 @@ def signoff(installation_id):
             handover_notes=request.form.get('handover_notes') or None,
             handover_file_path=file_path,
             otp_code=(request.form.get('otp_code') or '').strip() or None,
+            skip_otp=request.form.get('skip_otp') == '1',
         )
 
         flash(
