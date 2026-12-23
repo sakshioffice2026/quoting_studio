@@ -23,6 +23,15 @@ def create_app(config_name=None):
     migrate.init_app(app, db)
     csrf.init_app(app)
 
+    from uuid import uuid4
+    from flask import session
+    from flask_login import user_logged_in
+
+    def _mark_tour_login(sender, user, **extra):
+        session['tour_login'] = uuid4().hex
+
+    user_logged_in.connect(_mark_tour_login, app, weak=False)
+
     from .logging_config import setup_logging
     setup_logging(app)
 

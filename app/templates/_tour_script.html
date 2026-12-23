@@ -1,0 +1,6 @@
+{% if current_user.is_authenticated %}
+<script src="{{ url_for('static', filename='js/tour.js') }}"
+        data-user="{{ current_user.id }}"
+        data-login="{{ session.get('tour_login', '') }}"
+        defer></script>
+{% endif %}

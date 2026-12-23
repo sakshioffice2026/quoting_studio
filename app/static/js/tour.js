@@ -1,7 +1,7 @@
 /* FenestraOne - "Take a Tour"
-   Load from base.html:
-   <script src=".../js/tour.js" data-user="<id>" data-new="1|0" defer></script>
-   - data-new="1": on the first visit to each page a popup asks whether to take the tour.
+   Load from _tour_script.html:
+   <script src=".../js/tour.js" data-user="<id>" data-login="<token>" defer></script>
+   - data-login: changes on every login; a popup asks once per login whether to take the tour.
    - "Take a Tour" button replays it at any time; ?tour=1 forces it. */
 (function () {
   'use strict';
@@ -9,7 +9,7 @@
   var tag = document.currentScript;
   if (!tag || !tag.dataset.user) return;
   var USER = tag.dataset.user;
-  var IS_NEW = tag.dataset.new === '1';
+  var LOGIN = tag.dataset.login || '';
 
   /* A step is [target, title, text].
      target: CSS selector, '~words' (finds a title/button/link by its text), or '' (centred card). */
@@ -286,14 +286,17 @@
   }
 
   var page = pageFor(window.location.pathname);
-  var seenKey = 'f1tour3:' + USER + ':' + page.key;
+  var loginKey = 'f1tour3:' + USER + ':login';
   var offKey = 'f1tour3:' + USER + ':off';
 
   function read(key) {
     try { return window.localStorage.getItem(key); } catch (e) { return null; }
   }
-  function write(key) {
-    try { window.localStorage.setItem(key, '1'); } catch (e) { /* storage blocked */ }
+  function write(key, value) {
+    try { window.localStorage.setItem(key, value || '1'); } catch (e) { /* storage blocked */ }
+  }
+  function answered() {
+    if (LOGIN) write(loginKey, LOGIN);
   }
   function onScreen(el) {
     var r = el.getBoundingClientRect();
@@ -304,11 +307,13 @@
     if (!target) return null;
     var byText = target.charAt(0) === '~';
     var words = byText ? target.slice(1).toLowerCase() : '';
-    var list = document.querySelectorAll(byText
+    var selector = byText
       ? '.app-main h1, .app-main h2, .app-main h3, .app-main h4, .app-main button, .app-main summary, ' +
         '.app-main a, .app-main .ui-card-title, .app-main .hm-card-title, .app-main .section-title, ' +
         '.app-main .portal-section-title'
-      : target);
+      : target;
+    if (!document.querySelector('.app-main')) selector = selector.replace(/\.app-main/g, 'body');
+    var list = document.querySelectorAll(selector);
     for (var i = 0; i < list.length; i++) {
       if (byText && list[i].textContent.toLowerCase().indexOf(words) === -1) continue;
       if (onScreen(list[i])) return list[i];
@@ -360,7 +365,7 @@
     tip.back = make('button', right, '', 'Back');
     right.appendChild(document.createTextNode(' '));
     tip.next = make('button', right, 'f1t-main', 'Next');
-    var off = make('button', tip, 'f1t-link', "Don't ask again");
+    var off = make('button', tip, 'f1t-link', 'Never ask again');
     skip.type = tip.back.type = tip.next.type = off.type = 'button';
     skip.onclick = close;
     off.onclick = function () { write(offKey); close(); };
@@ -388,15 +393,15 @@
     prompt = make('div', document.body, 'f1t-tip f1t-ask');
     prompt.setAttribute('role', 'dialog');
     prompt.setAttribute('aria-label', 'Take a tour');
-    make('h4', prompt, '', 'Do you want to take a tour of this page?');
+    make('h4', prompt, '', 'Do you want to take a tour?');
     make('p', prompt, '', 'It shows what each part does and what to do next.');
     var row = make('div', prompt, 'f1t-row');
     var no = make('button', row, '', 'No');
     var yes = make('button', row, 'f1t-main', 'Yes');
-    var off = make('button', prompt, 'f1t-link', "Don't ask again");
+    var off = make('button', prompt, 'f1t-link', 'Never ask again');
     no.type = yes.type = off.type = 'button';
     yes.onclick = start;
-    no.onclick = function () { write(seenKey); dismiss(); };
+    no.onclick = function () { answered(); dismiss(); };
     off.onclick = function () { write(offKey); dismiss(); };
   }
 
@@ -407,7 +412,7 @@
       return { target: s[0], el: find(s[0]), title: s[1], text: s[2] };
     });
     at = 0;
-    write(seenKey);
+    answered();
     open();
     show();
   }
@@ -485,7 +490,7 @@
     var forced = /[?&]tour=1\b/.test(window.location.search);
     if (forced) {
       window.setTimeout(start, 500);
-    } else if (IS_NEW && !read(offKey) && !read(seenKey)) {
+    } else if (LOGIN && !read(offKey) && read(loginKey) !== LOGIN) {
       window.setTimeout(ask, 500);
     }
   }
