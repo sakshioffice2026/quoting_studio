@@ -693,7 +693,25 @@ body { overflow:hidden; }
             <button class="btn btn-ghost btn-sm" onclick="setSashColor('')" title="Match frame colour">Same as frame</button>
           </div>
         </div>
-
+        <div class="sec-head">Unit type</div>
+        <div class="door-grid">
+          <div class="door-card" onclick="switchUnit('window')">Window</div>
+          <div class="door-card" onclick="switchUnit('door')">Door</div>
+        </div>
+        <script>
+          function switchUnit(unit) {
+            if (unit === (model.unitType || 'window')) return;
+            model.unitType = unit;
+            document.getElementById('foProductType').value = unit === 'door' ? 'Door' : 'Window';
+            document.getElementById('doorCfg').style.display = unit === 'door' ? 'block' : 'none';
+            applyUnitTabs();
+            dc.render();
+            scheduleSave();
+            fetchPricing();
+            if (typeof qsBuildProfs === 'function') qsBuildProfs();
+            openTemplates();
+          }
+        </script>
         <div id="doorCfg" style="display:none;">
           <div class="sec-head">Door type</div>
           <div class="door-grid">
@@ -1459,6 +1477,18 @@ function applyFenestraRalColour() {
   if (dc) dc.render();
 }
 function onFenestraConfigChange() {
+  if (window.event && window.event.target && window.event.target.id === 'foProductType') {
+    const unit = window.event.target.value === 'Door' ? 'door' : 'window';
+    if (unit !== (model.unitType || 'window')) {
+      model.unitType = unit;
+      document.getElementById('doorCfg').style.display = unit === 'door' ? 'block' : 'none';
+      applyUnitTabs();
+      dc.render();
+      fetchPricing();
+      if (typeof qsBuildProfs === 'function') qsBuildProfs();
+      openTemplates();
+    }
+  }
   validateFenestraConfig();
   refreshFenestraReview();
   scheduleSave();

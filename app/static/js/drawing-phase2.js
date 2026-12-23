@@ -147,7 +147,10 @@
   function openOpeners() {
     const pane = selectedPane();
     const cur  = pane ? pane.opening : 'Fixed';
-    const cards = OPENING_TYPES.map(t => `
+        const types = window.model && window.model.unitType === 'door'
+      ? ['Fixed', 'Left Open', 'Right Open', 'French', 'Sliding']
+      : OPENING_TYPES;
+    const cards = types.map(t => `
       <div class="p2-open-card ${t===cur?'sel':''}" data-open="${t}"
            onclick="QSPhase2._pickOpen('${t}')">
         <div class="p2-open-vis">${openerSVG(t)}</div>

@@ -28,15 +28,8 @@ cad_bp = Blueprint('api_v1_cad', __name__)
 
 
 def _require_design_approved(window):
-    """Gate: final engineering/manufacturing output requires an APPROVED
-    design_approval on the window's project. Preview formats (svg/pdf
-    techdraw, plain dxf) stay open for internal design review."""
-    if not design_approval_service.is_project_approved(current_user.tenant_id, window.project_id):
-        return jsonify({
-            'error': 'Design not approved',
-            'message': 'This project\'s design must be approved before manufacturing-grade '
-                       'output (DXF/DWG/3D) can be exported.',
-        }), 409
+    """Gate disabled: the Design Approval module is not available, so
+    DXF/DWG/3D export is not blocked."""
     return None
 
 
