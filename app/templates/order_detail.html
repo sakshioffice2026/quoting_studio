@@ -137,6 +137,22 @@
       <div class="ui-card-title" style="margin-bottom:6px; color:var(--success);">✓ Order Confirmed</div>
     </div>
 
+    {# =================== INVOICES =================== #}
+    <div class="ui-card">
+      <div class="ui-card-title">Invoices</div>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <form method="POST" action="{{ url_for('payment.raise_invoice', order_id=order.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-primary btn-sm">Raise advance invoice (50%)</button>
+        </form>
+        <form method="POST" action="{{ url_for('payment.auto_invoice', order_id=order.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-secondary btn-sm">Raise next invoice</button>
+        </form>
+        <a href="{{ url_for('payment.index') }}" class="btn btn-secondary btn-sm">All Payments →</a>
+      </div>
+    </div>
+
     {# =================== 6. MANUFACTURING =================== #}
     <div class="ui-card">
       <div class="ui-card-title">Manufacturing</div>

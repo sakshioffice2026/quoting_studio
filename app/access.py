@@ -66,7 +66,7 @@ SECTIONS = {
 
 # Hidden in Week 1: Admin and Sales only.
 OPS = {'order', 'payment', 'manufacturing', 'delivery', 'amc', 'reports'}
-HIDDEN_BLUEPRINTS = {'payment', 'delivery', 'design_approval', 'design_approval_api', 'presel'}
+HIDDEN_BLUEPRINTS = {'delivery', 'design_approval', 'design_approval_api', 'presel'}
 HIDDEN_ENDPOINTS = {'survey.schedule', 'amc.index', 'amc.offer', 'amc.detail', 'amc.activate', 'amc.renew'}
 
 # PRD p.6 / p.8: these modules and approvals are Admin only.

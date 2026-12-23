@@ -177,6 +177,38 @@ def certificate(installation_id):
 
 
 # ------------------------------------------------------------------ #
+#  GET /installations/<id>/report.pdf
+# ------------------------------------------------------------------ #
+@installation_bp.route('/installations/<int:installation_id>/report.pdf')
+@login_required
+def report_pdf(installation_id):
+    from ..services.domain.pdf_installation import build_installation_pdf
+
+    installation = installation_service.get_installation(
+        current_user.tenant_id,
+        installation_id,
+    )
+
+    if not installation or not _installer_may_view(installation):
+        flash('Installation not found.', 'error')
+        return redirect(url_for('installation.index'))
+
+    try:
+        filename, pdf_bytes = build_installation_pdf(current_user.tenant_id, installation_id)
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+        return redirect(url_for('installation.detail', installation_id=installation_id))
+    except Exception:
+        current_app.logger.exception('Completion report failed for installation %s', installation_id)
+        flash('The report could not be generated.', 'error')
+        return redirect(url_for('installation.detail', installation_id=installation_id))
+
+    response = current_app.response_class(pdf_bytes, mimetype='application/pdf')
+    response.headers.set('Content-Disposition', 'attachment', filename=filename)
+    return response
+
+
+# ------------------------------------------------------------------ #
 #  POST /orders/<id>/installations/create
 # ------------------------------------------------------------------ #
 @installation_bp.route(

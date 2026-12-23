@@ -31,6 +31,10 @@
              class="btn btn-secondary btn-sm">
             Handover Certificate
           </a>
+          <a href="/installations/{{ installation.id }}/report.pdf"
+             class="btn btn-secondary btn-sm">
+            Completion Report (PDF)
+          </a>
           {% endif %}
 
           {% if installation.order and current_user.role != 'installer' %}
@@ -216,7 +220,7 @@
       <div style="margin-bottom:14px;">
         <div class="info-grid-label" style="margin-bottom:6px;">{{ label }}</div>
         {% if photos %}
-        <div class="inst-thumbs" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
           {% for p in photos %}
           {% set fn = p.split('/')[-1] %}
           <a href="{{ url_for('installation.photo_file', installation_id=installation.id, filename=fn) }}" target="_blank">
@@ -230,7 +234,7 @@
         {% endif %}
 
         {% if installation.status != InstallationStatus.COMPLETED %}
-        <form class="inst-upload" method="POST" enctype="multipart/form-data"
+        <form method="POST" enctype="multipart/form-data"
               action="{{ url_for('installation.upload_photos', installation_id=installation.id) }}"
               style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -370,7 +374,7 @@
       {% elif item.has_open_snag %}
 
       <form method="POST"
-            class="inst-resolve" style="display:flex; gap:6px; flex-wrap:wrap;"
+            style="display:flex; gap:6px; flex-wrap:wrap;"
             action="{{ url_for(
               'installation.resolve_item',
               installation_id=installation.id,

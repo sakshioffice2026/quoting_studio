@@ -23,15 +23,6 @@ def create_app(config_name=None):
     migrate.init_app(app, db)
     csrf.init_app(app)
 
-    from uuid import uuid4
-    from flask import session
-    from flask_login import user_logged_in
-
-    def _mark_tour_login(sender, user, **extra):
-        session['tour_login'] = uuid4().hex
-
-    user_logged_in.connect(_mark_tour_login, app, weak=False)
-
     from .logging_config import setup_logging
     setup_logging(app)
 
@@ -79,6 +70,7 @@ def create_app(config_name=None):
     from .routes.manufacturing import manufacturing_bp
     from .routes.installation import installation_bp
     from .routes.amc import amc_bp
+    from .routes.payment import payment_bp
     from .routes.requirement_template import template_bp
     from .routes.share_link import share_link_bp
     from .routes.public_share import public_share_bp
@@ -109,6 +101,7 @@ def create_app(config_name=None):
     app.register_blueprint(manufacturing_bp)
     app.register_blueprint(installation_bp)
     app.register_blueprint(amc_bp)
+    app.register_blueprint(payment_bp)
     app.register_blueprint(template_bp)
     app.register_blueprint(share_link_bp)
     app.register_blueprint(public_share_bp)
