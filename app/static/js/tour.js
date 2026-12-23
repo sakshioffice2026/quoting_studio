@@ -1,7 +1,7 @@
 /* FenestraOne - "Take a Tour"
    Load from _tour_script.html:
-   <script src=".../js/tour.js" data-user="<id>" data-login="<token>" defer></script>
-   - data-login: changes on every login; a popup asks once per login whether to take the tour.
+   <script src=".../js/tour.js" data-user="<id>" defer></script>
+   - A popup at the top of every page asks whether to take the tour, until "Never ask again".
    - "Take a Tour" button replays it at any time; ?tour=1 forces it. */
 (function () {
   'use strict';
@@ -9,7 +9,6 @@
   var tag = document.currentScript;
   if (!tag || !tag.dataset.user) return;
   var USER = tag.dataset.user;
-  var LOGIN = tag.dataset.login || '';
 
   /* A step is [target, title, text].
      target: CSS selector, '~words' (finds a title/button/link by its text), or '' (centred card). */
@@ -286,7 +285,6 @@
   }
 
   var page = pageFor(window.location.pathname);
-  var loginKey = 'f1tour3:' + USER + ':login';
   var offKey = 'f1tour3:' + USER + ':off';
 
   function read(key) {
@@ -294,9 +292,6 @@
   }
   function write(key, value) {
     try { window.localStorage.setItem(key, value || '1'); } catch (e) { /* storage blocked */ }
-  }
-  function answered() {
-    if (LOGIN) write(loginKey, LOGIN);
   }
   function onScreen(el) {
     var r = el.getBoundingClientRect();
@@ -336,7 +331,13 @@
     styled = true;
     make('style', document.head, '',
       '.f1t-shield{position:fixed;inset:0;z-index:10000}' +
-      '.f1t-tip.f1t-ask{right:16px;bottom:16px}' +
+      '.f1t-tip.f1t-ask{top:calc(env(safe-area-inset-top,0px) + 14px);left:50%;transform:translateX(-50%);width:min(440px,calc(100vw - 24px));border:2px solid #c47a2c;border-top-width:8px;text-align:center;box-shadow:0 20px 50px rgba(20,30,46,.45);animation:f1t-drop .45s ease-out,f1t-float 2.4s ease-in-out .45s infinite}' +
+      '.f1t-tip.f1t-ask:hover,.f1t-tip.f1t-ask:focus-within{animation:none}' +
+      '.f1t-ask h4{font-size:18px}' +
+      '.f1t-ask .f1t-row{justify-content:center}' +
+      '@keyframes f1t-drop{from{opacity:0;transform:translate(-50%,-120%)}to{opacity:1;transform:translate(-50%,0)}}' +
+      '@keyframes f1t-float{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,7px)}}' +
+      '@media (prefers-reduced-motion:reduce){.f1t-tip.f1t-ask{animation:none}}' +
       '.f1t-ring{position:fixed;z-index:10001;border:3px solid #c47a2c;border-radius:10px;box-shadow:0 0 0 9999px rgba(20,30,46,.55);pointer-events:none;transition:all .25s}' +
       '.f1t-tip{position:fixed;z-index:10002;width:min(340px,calc(100vw - 24px));background:#fff;color:#1f2937;border-radius:12px;box-shadow:0 18px 40px rgba(20,30,46,.3);padding:16px 18px;font-size:13px}' +
       '.f1t-tip h4{margin:6px 0;font-size:15px;color:#141e2e}' +
@@ -401,7 +402,7 @@
     var off = make('button', prompt, 'f1t-link', 'Never ask again');
     no.type = yes.type = off.type = 'button';
     yes.onclick = start;
-    no.onclick = function () { answered(); dismiss(); };
+    no.onclick = dismiss;
     off.onclick = function () { write(offKey); dismiss(); };
   }
 
@@ -412,7 +413,6 @@
       return { target: s[0], el: find(s[0]), title: s[1], text: s[2] };
     });
     at = 0;
-    answered();
     open();
     show();
   }
@@ -490,7 +490,7 @@
     var forced = /[?&]tour=1\b/.test(window.location.search);
     if (forced) {
       window.setTimeout(start, 500);
-    } else if (LOGIN && !read(offKey) && read(loginKey) !== LOGIN) {
+    } else if (!read(offKey)) {
       window.setTimeout(ask, 500);
     }
   }
