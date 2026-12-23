@@ -220,7 +220,7 @@ def tickets():
             tenant_id, status=status, service_type=service_type,
             assigned_to=current_user.id if current_user.role == UserRole.INSTALLER else None,
         ),
-        warranties=amc_service.list_warranties(tenant_id),
+        warranties=[] if current_user.role == UserRole.INSTALLER else amc_service.list_warranties(tenant_id),
         status_filter=status,
         type_filter=service_type,
         TicketStatus=TicketStatus,

@@ -116,12 +116,15 @@ def create_app(config_name=None):
 
     @app.route('/uploads/<path:filename>')
     def uploaded_file(filename):
+        import posixpath
         from flask_login import current_user
         from flask import abort
         from .models.user import UserRole
+        from .models.installation import Installation
 
-        is_logo = filename.startswith('logos/') and '..' not in filename
-        if not is_logo:
+        if posixpath.normpath(filename) != filename:
+            abort(403)
+        if not filename.startswith('logos/'):
             if not current_user.is_authenticated:
                 abort(403)
             if current_user.role == UserRole.CUSTOMER:
@@ -130,6 +133,30 @@ def create_app(config_name=None):
                        for p in (i.photos_before_list + i.photos_after_list)}
                 if filename not in own:
                     abort(403)
+            elif current_user.role == UserRole.INSTALLER:
+                own = set()
+                for i in Installation.query.filter_by(
+                        tenant_id=current_user.tenant_id,
+                        assigned_to=current_user.id):
+                    own.update(i.photos_before_list + i.photos_after_list)
+                    own.add(i.handover_file_path)
+                if filename not in own:
+                    abort(403)
+            elif current_user.is_admin:
+                tenant_id = current_user.tenant_id
+                parts = filename.split('/')
+                if (parts[0] in ('projects', 'proposals')
+                        and parts[1:2] != [str(tenant_id)]):
+                    abort(403)
+                if parts[0] == 'settings' and parts[-1] != f'tenant-{tenant_id}.json':
+                    abort(403)
+                if parts[0] == 'installation_photos':
+                    ids = {str(i.id) for i in
+                           Installation.query.filter_by(tenant_id=tenant_id)}
+                    if len(parts) < 3 or parts[1] not in ids:
+                        abort(403)
+            else:
+                abort(403)
         return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
     _register_error_handlers(app)
 

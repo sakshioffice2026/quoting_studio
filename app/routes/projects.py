@@ -16,66 +16,9 @@ projects_bp = Blueprint('projects', __name__, url_prefix='/projects')
 @projects_bp.route('/new', methods=['GET', 'POST'])
 @login_required
 def new():
-    customers = (
-        Customer.query
-        .filter_by(tenant_id=current_user.tenant_id)
-        .order_by(Customer.name.asc())
-        .all()
-    )
-
-    if request.method == 'POST':
-        customer_id = request.form.get('customer_id', type=int)
-        project_name = request.form.get('project_name', '').strip()
-        address = request.form.get('address', '').strip()
-        notes = request.form.get('notes', '').strip()
-
-        customer = next((c for c in customers if c.id == customer_id), None)
-        errors = [e for e in (
-            check_text(project_name, 'Project name', required=True, min_len=2, max_len=200, letters=True),
-            None if customer is not None else
-            'Select a customer. New customer? Register a Lead first.',
-            check_text(address, 'Property address', max_len=500),
-            check_text(notes, 'Notes', max_len=2000),
-        ) if e]
-        if errors:
-            for msg in errors:
-                flash(msg, 'error')
-            return render_template('projects/new.html', customers=customers), 400
-
-        try:
-            project = Project(
-                tenant_id=current_user.tenant_id,
-                created_by=current_user.id,
-                customer_id=customer.id,
-                customer_name=customer.name,
-                project_name=project_name,
-                address=address or customer.address or None,
-                notes=notes or None,
-            )
-            db.session.add(project)
-            db.session.flush()
-            from ..services.domain.project_link_service import ensure_lead_for_project
-            ensure_lead_for_project(project)
-            db.session.commit()
-
-            current_app.logger.info(
-                'Project created: id=%d customer=%s tenant=%d',
-                project.id, customer.name, current_user.tenant_id
-            )
-            flash('Project created. Choose the first unit to add.', 'success')
-            # New flow: land on the unit chooser (window/door → template) rather
-            # than defaulting straight to a blank window in the editor.
-            return redirect(url_for('projects.choose_unit', project_id=project.id))
-
-        except Exception as exc:
-            db.session.rollback()
-            current_app.logger.exception(
-                'Failed to create project for tenant=%d: %s',
-                current_user.tenant_id, exc
-            )
-            flash('Failed to create project. Please try again.', 'error')
-
-    return render_template('projects/new.html', customers=customers)
+    # PRD: every job begins as a Lead; configuration is created on qualification.
+    flash('Start a new job by creating a Lead.', 'error')
+    return redirect(url_for('leads.new'))
 
 
 # ------------------------------------------------------------------ #

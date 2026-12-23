@@ -179,11 +179,14 @@ def _lock_lead_job_id(mapper, connection, target):
     old_job_id = job_hist.deleted[0] if job_hist.deleted else None
     if old_job_id is None:
         return
-    fup_hist = state.attrs.follow_up_status.history
-    old_fup = fup_hist.deleted[0] if fup_hist.deleted else (
-        fup_hist.unchanged[0] if fup_hist.unchanged else None
-    )
-    if old_fup == FollowUpStatus.QUALIFIED:
+    def _old(name):
+        hist = state.attrs[name].history
+        if hist.deleted:
+            return hist.deleted[0]
+        return hist.unchanged[0] if hist.unchanged else None
+
+    if (_old('status') == LeadStatus.QUALIFIED
+            or _old('follow_up_status') == FollowUpStatus.QUALIFIED):
         raise ValueError('Job ID is locked after the lead is Qualified')
     
 

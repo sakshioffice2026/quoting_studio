@@ -48,8 +48,11 @@
                 <select name="role" onchange="this.form.submit()"
                         style="border:1px solid var(--line);border-radius:4px;padding:3px 6px;
                                font-size:12px;background:white;cursor:pointer;">
+                                    {% if m.role not in roles.ALL %}
+                  <option value="" selected disabled>No access</option>
+                  {% endif %}
                   {% for r in roles.ALL %}
-                  <option value="{{ r }}" {{ 'selected' if m.role == r or (r == roles.SALES and m.role == roles.MEMBER) }}>{{ roles.LABELS[r] }}</option>
+                  <option value="{{ r }}" {{ 'selected' if m.role == r }}>{{ roles.LABELS[r] }}</option>
                   {% endfor %}
                 </select>
               </form>
@@ -178,7 +181,7 @@
                    placeholder="Min 8 characters" minlength="8" required>
           </div>
           <div class="form-group" style="margin:0;">
-            <label class="form-label">Role</label>
+            <option value="{{ r }}" {{ 'selected' if r == roles.INSTALLER }}>{{ roles.LABELS[r] }}</option>
             <select class="form-control" name="role">
               {% for r in roles.ALL %}
               <option value="{{ r }}" {{ 'selected' if r == roles.SALES }}>{{ roles.LABELS[r] }}</option>

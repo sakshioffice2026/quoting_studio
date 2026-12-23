@@ -38,31 +38,9 @@ def customers():
 @quotation_flow_bp.route('/start', methods=['POST'])
 @login_required
 def start():
-    mode = request.form.get('mode', 'existing')
-    try:
-        if mode == 'walk_in':
-            q = flow.create_draft(current_user.tenant_id, current_user.id, customer_id=None)
-        elif mode == 'new':
-            q = flow.create_customer_and_draft(
-                current_user.tenant_id,
-                current_user.id,
-                name=request.form.get('name', ''),
-                phone=(request.form.get('phone') or None),
-                email=(request.form.get('email') or None),
-                city=(request.form.get('city') or None),
-                address=(request.form.get('address') or None),
-            )
-        else:
-            customer_id = request.form.get('customer_id', type=int)
-            if not customer_id:
-                flash('Please select a customer.', 'error')
-                return redirect(url_for('quotation.index'))
-            q = flow.create_draft(current_user.tenant_id, current_user.id, customer_id=customer_id)
-    except (ValueError, LookupError) as exc:
-        flash(str(exc), 'error')
-        return redirect(url_for('quotation.index'))
-
-    return redirect(url_for('quotation_flow.builder', quotation_id=q.id))
+    # PRD: every job begins as a Lead; quotes come from a saved configuration.
+    flash('Start a new job by creating a Lead.', 'error')
+    return redirect(url_for('leads.new'))
 
 
 # ------------------------------------------------------------------ #

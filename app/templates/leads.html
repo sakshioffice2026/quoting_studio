@@ -42,7 +42,7 @@
       <div class="lead-filters">
         <span class="lead-sub" style="align-self:center;">Source</span>
         <a href="{{ url_for('leads.index', status=status_filter) }}" class="btn btn-sm {{ 'btn-primary' if not source_filter else 'btn-secondary' }}">All</a>
-        {% for code in SourceChannel.ALL %}
+            {% for code in SourceChannel.ALL[:6] %}
         <a href="{{ url_for('leads.index', status=status_filter, source=code) }}"
            class="btn btn-sm {{ 'btn-primary' if source_filter == code else 'btn-secondary' }}">{{ _src_lbl[code] }}</a>
         {% endfor %}

@@ -215,14 +215,14 @@ def invite():
     try:
         full_name = request.form.get('full_name', '').strip()
         email     = request.form.get('email', '').strip().lower()
-        role      = request.form.get('role', UserRole.SALES)
+        role      = request.form.get('role', UserRole.INSTALLER)
         password  = request.form.get('password', '').strip()
 
         errors = []
         if not full_name: errors.append('Name is required.')
         if not email or '@' not in email: errors.append('Valid email required.')
         if len(password) < 8: errors.append('Password must be at least 8 characters.')
-        if role not in UserRole.ALL: role = UserRole.SALES
+        if role not in UserRole.ALL: role = UserRole.INSTALLER
         if User.query.filter_by(email=email).first(): errors.append('Email already in use.')
 
         if errors:
@@ -293,7 +293,7 @@ def change_role(user_id):
 @admin_required
 def invite_link_create():
     try:
-        role = request.form.get('role', UserRole.SALES)
+        role = request.form.get('role', UserRole.INSTALLER)
         if role not in UserRole.ALL or role == UserRole.ADMIN:
             flash('Choose a valid role.', 'error')
             return redirect(url_for('settings.team'))

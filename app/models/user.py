@@ -18,8 +18,7 @@ class UserRole:
     MEMBER       = 'member'   # legacy value, treated as Sales
     CUSTOMER     = 'customer'  # PRD p.6 third role; separate portal login, not in ALL
 
-    ALL = (ADMIN, SALES, ENGINEER, SURVEYOR, MANUFACTURER,
-           LOGISTICS, INSTALLER, ACCOUNTS, SERVICE, VENDOR)
+    ALL = (ADMIN, INSTALLER)
 
     LABELS = {
         ADMIN:        'Admin',
@@ -36,25 +35,11 @@ class UserRole:
         CUSTOMER:     'Customer',
     }
 
-    _SALES = frozenset({
-        'dashboard', 'leads', 'customers', 'quotations',
-        'surveys', 'installations', 'calendar',
-    })
-
+    # Admin bypasses this map (see User.can). Other stored roles have no access.
     ACCESS = {
-        SALES:        _SALES,
-        MEMBER:       _SALES,
-        ENGINEER:     frozenset({'dashboard', 'projects', 'surveys', 'calendar'}),
-        SURVEYOR:     frozenset({'dashboard', 'surveys', 'calendar'}),
-        MANUFACTURER: frozenset({'dashboard', 'manufacturing', 'calendar'}),
-        LOGISTICS:    frozenset({'dashboard', 'delivery', 'calendar'}),
-        INSTALLER:    frozenset({'dashboard', 'installations', 'calendar'}),
-        ACCOUNTS:     frozenset({'dashboard', 'payments', 'quotations'}),
-        SERVICE:      frozenset({'dashboard', 'amc', 'calendar'}),
-        VENDOR:       frozenset({'dashboard'}),
-        CUSTOMER:     frozenset(),
+        INSTALLER: frozenset({'dashboard', 'installations', 'calendar'}),
+        CUSTOMER:  frozenset(),
     }
-
 class User(UserMixin, db.Model):
     __tablename__ = 'users'
 

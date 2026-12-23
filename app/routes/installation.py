@@ -57,7 +57,7 @@ def _installer_may_view(installation):
 def _installer_scope_guard():
     if not current_user.is_authenticated or not _installer_only():
         return None
-    if request.endpoint == 'installation.create':
+    if request.endpoint in ('installation.create', 'installation.reschedule'):
         abort(403)
     installation_id = (request.view_args or {}).get('installation_id')
     if installation_id is None:

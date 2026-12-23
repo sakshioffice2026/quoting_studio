@@ -10,7 +10,6 @@ from ..extensions import db
 from ..models import Project
 from ..models.quotation import QuotationStatus
 from ..models.amc import AmcTier
-from ..models.user import UserRole
 from ..services import project_file_service
 from ..services.domain import (quotation_service, master_sections_service,
                                quotation_attachment_service)
@@ -450,11 +449,8 @@ def merge_run():
 # ================================================================== #
 #  QUOTATION ATTACHMENTS
 # ================================================================== #
-_ATTACHMENT_WRITE_ROLES = (UserRole.SALES, UserRole.MEMBER)
-
-
 def _can_edit_attachments() -> bool:
-    return current_user.is_admin or current_user.role in _ATTACHMENT_WRITE_ROLES
+    return current_user.is_admin
 
 
 def _attachment_quotation(quotation_id):

@@ -113,7 +113,7 @@ def detail(survey_id):
                            surveyors=User.query.filter(
                                User.tenant_id == current_user.tenant_id,
                                User.is_active.is_(True),
-                               User.role.in_([UserRole.SURVEYOR, UserRole.ENGINEER]),
+                               User.role == UserRole.ADMIN,
                            ).order_by(User.full_name).all())
 @survey_bp.route('/surveys/<int:survey_id>/reschedule', methods=['POST'])
 @login_required

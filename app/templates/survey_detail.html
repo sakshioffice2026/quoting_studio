@@ -21,9 +21,6 @@
         </div>
         <div class="lead-header-actions" style="display:flex; gap:8px; flex-wrap:wrap;">
           <a href="{{ url_for('leads.detail', lead_id=lead.id) }}" class="btn btn-secondary btn-sm">← Lead</a>
-          {% if survey.presel_id %}
-          <a href="{{ url_for('presel.detail', presel_id=survey.presel_id) }}" class="btn btn-secondary btn-sm">← Preliminary selection</a>
-          {% endif %}
           {% if survey.opening_count %}
           <a href="{{ url_for('survey.report_pdf', survey_id=survey.id) }}" class="btn btn-secondary btn-sm">Survey report PDF</a>
           {% endif %}

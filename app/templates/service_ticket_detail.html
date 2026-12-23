@@ -18,7 +18,7 @@
           <span class="customer-chip">{{ ticket.ticket_number }}</span>
         </div>
         <div class="lead-header-actions" style="display:flex; gap:8px; flex-wrap:wrap;">
-          {% if ticket.order %}
+          {% if ticket.order and current_user.is_admin %}
           <a href="{{ url_for('order.detail', order_id=ticket.order_id) }}" class="btn btn-secondary btn-sm">Order</a>
           {% endif %}
           {% if current_user.is_admin %}

@@ -12,8 +12,7 @@ Project Gallery / Files Manager endpoints.
 
 3D files linked to a unit open in the existing 3D page
 (model3d.view: /projects/<id>/windows/<wid>/3d).
-
-Admin and Engineer: full access. Sales: read; upload images, visuals and PDFs;
+Admin: full access. Installer: read only, projects with an installation.
 delete their own uploads. Installer: read only, projects with an installation.
 """
 import base64
@@ -34,18 +33,12 @@ project_files_bp = Blueprint('project_files', __name__)
 # ------------------------------------------------------------------ #
 #  Helpers
 # ------------------------------------------------------------------ #
-_SALES_ROLES = (UserRole.SALES, UserRole.MEMBER)
-_SALES_CATEGORIES = (FileCategory.IMAGE, FileCategory.VISUAL, FileCategory.DOCUMENT)
 _INSTALLER_CATEGORIES = (FileCategory.IMAGE, FileCategory.VISUAL,
                          FileCategory.DOCUMENT, FileCategory.DRAWING)
 
 
 def _is_full_access() -> bool:
-    return current_user.is_admin or current_user.role == UserRole.ENGINEER
-
-
-def _is_sales() -> bool:
-    return current_user.role in _SALES_ROLES
+    return current_user.is_admin
 
 
 def _has_installation(project_id: int) -> bool:
@@ -61,7 +54,7 @@ def _own_project(project_id: int) -> Project:
         id=project_id, tenant_id=current_user.tenant_id).first()
     if project is None:
         abort(404)
-    if _is_full_access() or _is_sales():
+    if _is_full_access():
         return project
     if current_user.role == UserRole.INSTALLER and _has_installation(project_id):
         return project
@@ -83,22 +76,15 @@ def _own_file(project_id: int, file_id: int):
 
 
 def _can_write() -> bool:
-    return _is_full_access() or _is_sales()
+    return _is_full_access()
 
 
 def _can_upload(filename: str) -> bool:
-    if _is_full_access():
-        return True
-    _, ext = pfs.split_name(filename)
-    return pfs.category_for(ext) in _SALES_CATEGORIES
+    return _is_full_access()
 
 
 def _can_delete(pf) -> bool:
-    if _is_full_access():
-        return True
-    return (_is_sales() and pf.created_by == current_user.id
-            and pf.category in _SALES_CATEGORIES)
-
+    return _is_full_access()
 
 def _deny_write():
     return jsonify({'error': 'You do not have permission to change project files.'}), 403
@@ -199,8 +185,7 @@ PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
 @project_files_bp.route('/projects/<int:project_id>/files/snapshot', methods=['POST'])
 @login_required
 def snapshot(project_id):
-    if not (current_user.is_admin
-            or current_user.role in (UserRole.ENGINEER, UserRole.SALES, UserRole.MEMBER)):
+    if not current_user.is_admin:
         return _deny_write()
     _own_project(project_id)
 

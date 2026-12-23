@@ -75,6 +75,13 @@ def assign_lead(tenant_id: int, lead_id: int, user_id: int):
     if not lead.phone and not lead.email:
         raise ValueError('Lead must have a valid phone or email before assignment')
 
+    from ...models.user import User, UserRole
+    assignee = User.query.filter_by(
+        id=user_id, tenant_id=tenant_id, role=UserRole.ADMIN, is_active=True
+    ).first()
+    if not assignee:
+        raise ValueError('Lead can only be assigned to an active Admin.')
+
     fields = {'assigned_to': user_id}
     if lead.follow_up_status != FollowUpStatus.QUALIFIED:
         fields['follow_up_status'] = FollowUpStatus.IN_PROGRESS
@@ -136,6 +143,11 @@ def qualify_lead(tenant_id: int, lead_id: int):
             if creator_id:
                 project_link_service.attach_lead_to_project(tenant_id, lead_id, creator_id)
         except Exception as exc:
+            db.session.rollback()
+            from flask import current_app
+            current_app.logger.exception('Auto-create configuration failed for lead %s', lead_id)
+            raise ValueError('Lead is Qualified, but the configuration could not be created. '
+                             'Mark it Qualified again to retry.') from exc
             db.session.rollback()
             from flask import current_app
             current_app.logger.warning('Auto-create configuration failed for lead %s: %s', lead_id, exc)

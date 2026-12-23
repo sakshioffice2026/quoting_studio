@@ -107,10 +107,10 @@ def assign_and_schedule(tenant_id: int, survey_id: int, surveyor_name, scheduled
             User.id == surveyor_user_id,
             User.tenant_id == tenant_id,
             User.is_active.is_(True),
-            User.role.in_([UserRole.SURVEYOR, UserRole.ENGINEER]),
+            User.role == UserRole.ADMIN,
         ).first()
         if not surveyor:
-            raise ValueError('Selected surveyor was not found or is not an active surveyor.')
+             raise ValueError('Selected surveyor was not found or is not an active Admin.')
         fields['surveyor_user_id'] = surveyor.id
         fields['surveyor_name'] = surveyor.full_name
     if notes:

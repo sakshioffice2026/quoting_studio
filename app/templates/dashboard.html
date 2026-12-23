@@ -15,7 +15,7 @@
         <h1>Projects</h1>
         <div class="sub mono">{{ current_user.tenant.name }} · {{ stats.total }} project{{ 's' if stats.total != 1 }}</div>
       </div>
-      <a href="{{ url_for('projects.new') }}" class="btn btn-primary">+ New Project</a>
+      <a href="{{ url_for('leads.new') }}" class="btn btn-primary">+ New Lead</a>
     </div>
 
     {# =================== 2. KEY NUMBERS =================== #}
@@ -132,7 +132,7 @@
         <a href="{{ url_for('dashboard.index') }}" class="btn btn-secondary">Clear search</a>
         {% else %}
         <p>No projects yet. Create your first one to start quoting.</p>
-        <a href="{{ url_for('projects.new') }}" class="btn btn-primary">+ New Project</a>
+        <a href="{{ url_for('leads.new') }}" class="btn btn-primary">+ New Lead</a>
         {% endif %}
       </div>
       {% endif %}

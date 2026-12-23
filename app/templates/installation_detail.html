@@ -531,7 +531,7 @@
           Start →
         </button>
       </form>
-
+      {% if current_user.role != 'installer' %}
       <form method="POST"
             class="ui-card action-panel"
             action="{{ url_for(
@@ -592,7 +592,8 @@
           Save schedule
         </button>
       </form>
-
+      </form>
+      {% endif %}
     </div>
     {% endif %}
 
