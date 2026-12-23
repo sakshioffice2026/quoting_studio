@@ -579,7 +579,6 @@
                  value="{{ installation.team_lead_name or '' }}">
         </div>
 
-        {% if installers %}
         <div class="form-group">
           <label class="form-label" for="installer_user_id_resched">Installer</label>
           <select class="form-control" id="installer_user_id_resched" name="installer_user_id">
@@ -589,6 +588,8 @@
             {% endfor %}
           </select>
         </div>
+        {% if not installers %}
+        <p class="action-note">No active installers. Add one in Settings → Team.</p>
         {% endif %}
 
         <button type="submit"
@@ -596,9 +597,48 @@
           Save schedule
         </button>
       </form>
-      </form>
       {% endif %}
     </div>
+    {% endif %}
+
+    {% if _active and current_user.role != 'installer' %}
+
+    <form method="POST"
+          class="ui-card action-panel"
+          style="max-width:600px;"
+          action="{{ url_for('installation.reschedule', installation_id=installation.id) }}">
+
+      <input type="hidden"
+             name="csrf_token"
+             value="{{ csrf_token() }}">
+
+      <div class="ui-card-title"
+           style="margin-bottom:6px;">
+        Assign Installer
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="installer_user_id_active">Installer</label>
+        <select class="form-control" id="installer_user_id_active" name="installer_user_id"
+                required {{ 'disabled' if not installers }}>
+          <option value="">— Select installer —</option>
+          {% for u in installers %}
+          <option value="{{ u.id }}" {{ 'selected' if installation.assigned_to == u.id }}>{{ u.full_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      {% if not installers %}
+      <p class="action-note">No active installers. Add one in Settings → Team.</p>
+      {% endif %}
+
+      <button type="submit"
+              class="btn btn-secondary btn-sm"
+              {{ 'disabled' if not installers }}>
+        Save installer
+      </button>
+    </form>
+
     {% endif %}
 
     {% if installation.status == InstallationStatus.SNAG %}
