@@ -28,6 +28,12 @@
           {% endif %}
           <a href="{{ url_for('manufacturing.index') }}" class="btn btn-secondary btn-sm">← All Jobs</a>
         </div>
+          {% if job.status == JobStatus.IN_PROGRESS %}
+          <form method="POST" action="{{ url_for('manufacturing.complete', job_id=job.id) }}" style="margin:0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-primary btn-sm">Mark as Completed →</button>
+          </form>
+          {% endif %}
       </div>
 
       <div class="lead-header-pills">
@@ -252,15 +258,7 @@
 
     </div>
 
-    {% if job.status == JobStatus.IN_PROGRESS %}
-    <div class="ui-card action-panel-success" style="max-width:600px;">
-      <div class="ui-card-title" style="margin-bottom:10px; color:var(--success);">Production finished?</div>
-      <form method="POST" action="{{ url_for('manufacturing.complete', job_id=job.id) }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button type="submit" class="btn btn-primary btn-sm">Mark as Completed →</button>
-      </form>
-    </div>
-    {% endif %}
+
 
     {% if job.status == JobStatus.QC_HOLD %}
     <div class="ui-card action-panel-warning" style="max-width:600px;">
