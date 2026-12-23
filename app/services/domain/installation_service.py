@@ -686,7 +686,7 @@ def save_installer_notes(tenant_id: int, installation_id: int, notes: str | None
 SIGNOFF_OTP_VALID_MINUTES = 30
 
 
-def request_signoff_otp(tenant_id: int, installation_id: int) -> str:
+def request_signoff_otp(tenant_id: int, installation_id: int):
     import secrets
     from datetime import timedelta
     from werkzeug.security import generate_password_hash
@@ -700,29 +700,35 @@ def request_signoff_otp(tenant_id: int, installation_id: int) -> str:
 
     order = db.session.get(Order, installation.order_id)
     lead = Lead.query.filter_by(tenant_id=tenant_id, project_id=order.project_id).first()
-    if not lead or not (lead.email or '').strip():
-        raise ValueError('Customer email not found; cannot send OTP.')
+    if not lead:
+        raise ValueError('Customer record not found; cannot generate OTP.')
 
     code = f'{secrets.randbelow(1000000):06d}'
     installation.signoff_otp_hash = generate_password_hash(code)
     installation.signoff_otp_expires_at = datetime.utcnow() + timedelta(minutes=SIGNOFF_OTP_VALID_MINUTES)
     installation.signoff_otp_attempts = 0
+    db.session.commit()
 
-    tenant = db.session.get(Tenant, tenant_id)
-    try:
-        send_email(
-            tenant,
-            lead.email.strip(),
-            f'Your installation sign-off code ({installation.install_number})',
-            f'<p>Your sign-off code is <strong>{code}</strong>.</p>'
-            f'<p>Share it with the installer only if the installation is complete. '
-            f'Valid for {SIGNOFF_OTP_VALID_MINUTES} minutes.</p>',
-        )
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-        raise
-    return lead.email.strip()
+    customer_email = (lead.email or '').strip()
+    delivered = False
+    if customer_email:
+        try:
+            tenant = db.session.get(Tenant, tenant_id)
+            delivered = bool(send_email(
+                tenant,
+                customer_email,
+                f'Your installation sign-off code ({installation.install_number})',
+                f'<p>Your sign-off code is <strong>{code}</strong>.</p>'
+                f'<p>Share it with the installer only if the installation is complete. '
+                f'Valid for {SIGNOFF_OTP_VALID_MINUTES} minutes.</p>',
+            ))
+        except Exception as exc:
+            db.session.rollback()
+            from flask import current_app
+            current_app.logger.warning(
+                'Sign-off OTP email failed for installation %s: %s', installation_id, exc
+            )
+    return customer_email, delivered, None if delivered else code
 # ------------------------------------------------------------------ #
 #  Customer sign-off / handover  ->  INSTALL-COMPLETED
 # ------------------------------------------------------------------ #

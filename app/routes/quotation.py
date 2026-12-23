@@ -174,11 +174,18 @@ def send_to_customer(quotation_id):
         q = quotation_service.send_to_customer(
             current_user.tenant_id, quotation_id, current_user.id
         )
-        flash(
-            f'Quotation {q.quotation_number} sent to customer — '
-            f'valid until {q.validity_date.strftime("%Y-%m-%d") if q.validity_date else "N/A"}.',
-            'success',
-        )
+        valid_until = q.validity_date.strftime('%Y-%m-%d') if q.validity_date else 'N/A'
+        if getattr(q, 'email_delivered', False):
+            flash(
+                f'Quotation {q.quotation_number} sent to customer — valid until {valid_until}.',
+                'success',
+            )
+        else:
+            flash(
+                f'Quotation {q.quotation_number} marked as Sent, but no email was delivered. '
+                f'Use "Copy to Send Customer" to share it. Valid until {valid_until}.',
+                'warning',
+            )
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('quotation.detail', quotation_id=quotation_id))

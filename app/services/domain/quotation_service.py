@@ -428,7 +428,7 @@ def _ensure_customer_account(q: Quotation):
     return email
 
 
-def _send_quote_email(q: Quotation, to_email: str) -> None:
+def _send_quote_email(q: Quotation, to_email: str):
     from flask import url_for
     from ...models.tenant import Tenant
     from .email_service import send_email
@@ -445,7 +445,7 @@ def _send_quote_email(q: Quotation, to_email: str) -> None:
         from flask import current_app
         current_app.logger.warning('Quote PDF attach failed for %s: %s', q.quotation_number, exc)
 
-    send_email(
+    return send_email(
         tenant,
         to_email,
         'Your FenestraOne quote is ready',
@@ -474,13 +474,18 @@ def send_to_customer(tenant_id: int, quotation_id: int, sent_by: int) -> Quotati
     q.sent_at     = now
     q.updated_at  = now
     customer_email = _ensure_customer_account(q)
-    try:
-        if customer_email:
-            _send_quote_email(q, customer_email)
-        db.session.commit()
-    except Exception as exc:
-        db.session.rollback()
-        raise ValueError(f'Quotation not sent, email failed: {exc}')
+    db.session.commit()
+
+    q.email_delivered = False
+    if customer_email:
+        try:
+            q.email_delivered = bool(_send_quote_email(q, customer_email))
+        except Exception as exc:
+            db.session.rollback()
+            from flask import current_app
+            current_app.logger.warning(
+                'Quote email failed for %s: %s', q.quotation_number, exc
+            )
     return q
 
 

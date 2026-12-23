@@ -1,6 +1,5 @@
 {% extends 'base.html' %}
 {% from '_ui_macros.html' import pill, stage_tracker %}
-{% from '_share_link_button.html' import share_link_button, share_link_script %}
 {% block title %}{{ quotation.quotation_number }} — FenestraOne{% endblock %}
 
 {% block body %}
@@ -42,7 +41,9 @@
           <a href="{{ url_for('quotation.index', merge=quotation.id) }}" class="btn btn-secondary btn-sm">⇄ Merge with other drafts</a>
           {% endif %}
           {% if quotation.status in (QuotationStatus.SENT, QuotationStatus.NEGOTIATION, QuotationStatus.ACCEPTED) %}
-          {{ share_link_button('master_quote', quotation.id) }}{{ share_link_script() }}
+          <button type="button" id="copy-to-send" class="btn btn-primary btn-sm"
+                  data-url="{{ url_for('share_link.generate', slug='master-quote', resource_id=quotation.id) }}"
+                  data-csrf="{{ csrf_token() }}">📋 Copy Link</button>
           {% endif %}
           <a href="{{ url_for('proposal.download_master_pdf', quotation_id=quotation.id) }}" class="btn btn-secondary btn-sm">⬇ Master Quote (PDF)</a>
           <!-- <a href="{{ url_for('quotation.download_pdf', quotation_id=quotation.id) }}" class="btn btn-secondary btn-sm">⬇ Download PDF</a> -->
@@ -880,4 +881,66 @@
 
   </div>
 </div>
+
+    {% if quotation.status in (QuotationStatus.SENT, QuotationStatus.NEGOTIATION, QuotationStatus.ACCEPTED) %}
+    <script>
+    (function () {
+      var btn = document.getElementById('copy-to-send');
+      if (!btn) return;
+
+      function markCopied() {
+        btn.textContent = '✓ Copied';
+        btn.style.backgroundColor = '#15803d';
+        btn.style.borderColor = '#15803d';
+        btn.style.color = '#fff';
+      }
+
+      function fallbackCopy(url) {
+        var box = document.createElement('textarea');
+        box.value = url;
+        box.style.position = 'fixed';
+        box.style.opacity = '0';
+        document.body.appendChild(box);
+        box.select();
+        var copied = false;
+        try { copied = document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(box);
+        if (copied) {
+          markCopied();
+        } else {
+          window.prompt('Copy this link:', url);
+        }
+      }
+
+      btn.addEventListener('click', function () {
+        btn.disabled = true;
+
+        fetch(btn.dataset.url, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': btn.dataset.csrf
+          },
+          body: '{}'
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (!d.ok) {
+              alert(d.error || 'Could not create link.');
+              return;
+            }
+            if (navigator.clipboard && window.isSecureContext) {
+              return navigator.clipboard.writeText(d.url)
+                .then(markCopied)
+                .catch(function () { fallbackCopy(d.url); });
+            }
+            fallbackCopy(d.url);
+          })
+          .catch(function () { alert('Could not create link. Refresh and try again.'); })
+          .finally(function () { btn.disabled = false; });
+      });
+    })();
+    </script>
+    {% endif %}
 {% endblock %}

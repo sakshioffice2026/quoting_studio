@@ -553,11 +553,27 @@ def save_notes(installation_id):
 @login_required
 def signoff_otp(installation_id):
     try:
-        email = installation_service.request_signoff_otp(
+        email, delivered, code = installation_service.request_signoff_otp(
             current_user.tenant_id,
             installation_id,
         )
-        flash(f'Sign-off OTP sent to {email}.', 'success')
+        if delivered:
+            flash(f'Sign-off OTP sent to {email}.', 'success')
+        elif current_user.role == UserRole.ADMIN:
+            current_app.logger.info(
+                'Manual sign-off OTP shown to admin %s for installation %s',
+                current_user.id, installation_id,
+            )
+            flash(
+                f'OTP was not emailed. Give this code to the customer by phone: {code}',
+                'warning',
+            )
+        else:
+            flash(
+                'OTP was not emailed. Ask your Admin to click "Send OTP to customer" '
+                'and give the code to the customer.',
+                'warning',
+            )
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     except Exception:

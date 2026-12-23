@@ -56,7 +56,6 @@
     </div>
   </div>
   <div class="pub-actions" style="margin-top:12px;">
-    {% if show_visual %}<a class="btn btn-primary" href="#visual" onclick="document.getElementById('tab-visual').click();">👁 See it on your house</a>{% endif %}
     <a class="btn btn-secondary" href="{{ url_for('public_share.quotation_pdf', token=link.token) }}">Download PDF</a>
   </div>
 </div>
@@ -71,94 +70,10 @@
 {% endif %}
 
 <div class="mq-tabs" role="tablist">
-  <button class="mq-tab{{ '' if show_visual else ' mq-off' }}" role="tab" id="tab-visual"   data-tab="visual"   aria-selected="false">Visual</button>
   <button class="mq-tab" role="tab" id="tab-quote"    data-tab="quote"    aria-selected="false">Quote</button>
   <button class="mq-tab{{ '' if show_progress else ' mq-off' }}" role="tab" id="tab-progress" data-tab="progress" aria-selected="false">Progress</button>
 </div>
 
-{# ============================ VISUAL ============================ #}
-<section class="mq-panel{{ '' if show_visual else ' mq-off' }}" id="panel-visual" role="tabpanel" hidden>
-  {% include 'public_share/_scene_composite.html' %}
-
-  {% for item in items %}
-  <div class="pub-card" id="item-{{ item.line_id }}">
-    <h2>
-      {{ item.label }}
-      {% if item.qty and item.qty > 1 %}<span class="pub-muted">× {{ item.qty }}</span>{% endif %}
-      {% if item.approved %}
-        <span style="color:#1F6B3A;font-size:13px;font-weight:600;margin-left:8px;">✔ Approved</span>
-      {% elif item.needs_review %}
-        <span style="color:#8A5A12;font-size:13px;font-weight:600;margin-left:8px;">Updated — please review again</span>
-      {% endif %}
-    </h2>
-
-    <div class="pub-split">
-      <div>
-        {% if item.has_photo and item.has_before %}
-          {% from 'public_share/_before_after.html' import before_after %}
-          {{ before_after(url_for('public_share.visual_before', token=link.token, line_id=item.line_id),
-                          url_for('public_share.visual_image', token=link.token, line_id=item.line_id),
-                          item.label ~ ' on your home') }}
-        {% elif item.has_photo %}
-          <img src="{{ url_for('public_share.visual_image', token=link.token, line_id=item.line_id) }}"
-               alt="{{ item.label }} on your home"
-               style="width:100%;height:auto;border-radius:10px;display:block;">
-        {% elif item.svg %}
-          <div style="background:#F3F6F9;border-radius:10px;padding:10px;">{{ item.svg|safe }}</div>
-        {% else %}
-          <div class="pub-muted">No preview available.</div>
-        {% endif %}
-      </div>
-      <div>
-        <div class="pub-row"><span class="pub-muted">Size</span>
-          <span>{% if item.width_mm and item.height_mm %}{{ item.width_mm }} × {{ item.height_mm }} mm{% else %}—{% endif %}</span></div>
-        {% if item.material %}
-        <div class="pub-row"><span class="pub-muted">Material</span><span>{{ item.material }}</span></div>
-        {% endif %}
-        {% if item.colour %}
-        <div class="pub-row"><span class="pub-muted">Colour</span><span>{{ item.colour }}</span></div>
-        {% endif %}
-        <div class="pub-row total"><span>Price</span>
-          <span>{{ currency }}{{ '{:,.2f}'.format(item.amount|float) if item.amount is not none else '—' }}</span></div>
-        {% if item.notes %}<div class="pub-muted" style="margin-top:8px;">{{ item.notes }}</div>{% endif %}
-      </div>
-    </div>
-
-    {% if item.thread %}
-    <div style="margin-top:14px;border-top:1px solid #F3F4F6;padding-top:10px;">
-      {% for t in item.thread %}
-      <div class="pub-muted" style="margin-bottom:6px;">
-        <strong>{{ t.author_name or ('Our team' if t.kind == 'STAFF_REPLY' else 'You') }}:</strong>
-        {{ t.comment }}{% if t.status == 'RESOLVED' %} <em>(resolved)</em>{% endif %}
-      </div>
-      {% endfor %}
-    </div>
-    {% endif %}
-
-    {% if can_respond %}
-    <div class="pub-split" style="margin-top:14px;">
-      <form method="post" action="{{ url_for('public_share.visual_approve', token=link.token) }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <input type="hidden" name="line_id" value="{{ item.line_id }}">
-        <input type="hidden" name="author_name" value="">
-        <button type="submit" class="btn btn-primary" style="width:100%;" {% if item.approved %}disabled{% endif %}>
-          {{ '✔ Approved' if item.approved else '👍 Looks Good' }}
-        </button>
-      </form>
-      <form method="post" action="{{ url_for('public_share.visual_comment', token=link.token) }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <input type="hidden" name="line_id" value="{{ item.line_id }}">
-        <input type="hidden" name="author_name" value="">
-        <div class="pub-form-row">
-          <textarea name="comment" rows="2" maxlength="2000" required placeholder="What would you like changed?"></textarea>
-        </div>
-        <button type="submit" class="btn btn-secondary" style="width:100%;">✏️ Request Change</button>
-      </form>
-    </div>
-    {% endif %}
-  </div>
-  {% endfor %}
-</section>
 
 {# ============================ QUOTE ============================ #}
 <section class="mq-panel" id="panel-quote" role="tabpanel" hidden>
@@ -248,10 +163,8 @@
   {% if can_accept %}
   <div class="pub-card">
     <h2>Approve once &amp; proceed</h2>
-      <p class="pub-muted">One approval covers your visuals and quotation. No further approvals are needed — we schedule your site survey right after.</p>
+    <p class="pub-muted">One approval covers your quotation. No further approvals are needed — we schedule your site survey right after.</p>
     <ul style="list-style:none;margin:12px 0;padding:0;">
-      <li class="pub-row"><span>Visuals</span>
-        <span>{% if state.all_approved %}✔ Approved{% else %}{{ items|length }} item{{ '' if items|length == 1 else 's' }} — included{% endif %}</span></li>
       <li class="pub-row"><span>Quotation total</span>
         <span>{{ currency }}{{ '{:,.2f}'.format(quotation.grand_total|float) if quotation.grand_total is not none else '—' }}</span></li>
     </ul>
@@ -268,7 +181,7 @@
       </div>
       <label style="display:flex;gap:8px;align-items:flex-start;font-size:14px;margin:10px 0;">
         <input type="checkbox" name="agree_terms" value="1" required style="margin-top:3px;">
-               <span>I approve the visuals and quotation above, and authorise you to proceed to the site survey.</span>
+        <span>I approve the quotation above, and authorise you to proceed to the site survey.</span>
       </label>
       <button type="submit" class="btn btn-primary" style="width:100%;">Approve &amp; Sign</button>
     </form>
@@ -314,9 +227,6 @@
   {% endif %}
 </section>
 
-{# ============================ PAYMENT ============================ #}
-<section class="mq-panel{{ '' if show_payment_tab else ' mq-off' }}" id="panel-payment" role="tabpanel" hidden>
-  ... (everything down to and including the `</section>` on line 403, plus blank line 404)
 {# ============================ PROGRESS ============================ #}
 <section class="mq-panel{{ '' if show_progress else ' mq-off' }}" id="panel-progress" role="tabpanel" hidden>
   <div class="pub-card">
