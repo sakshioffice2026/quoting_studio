@@ -180,11 +180,12 @@
       {% if installations %}
 
       <div style="overflow-x:auto;">
-        <table class="data-table">
+        <table class="data-table inst-table">
           <thead>
             <tr>
               <th>Installation #</th>
               <th>Project</th>
+              {% if current_user.role == 'installer' %}<th>Address</th>{% endif %}
               <th>Order</th>
               <th>Openings</th>
               <th>Status</th>
@@ -200,12 +201,16 @@
             {% for i in installations %}
             <tr>
 
-              <td class="mono"
+              <td data-label="Installation #" class="mono"
                   style="font-size:12px; font-weight:600;">
                 {{ i.install_number }}
               </td>
 
-              <td>
+
+              {% if current_user.role == 'installer' %}
+              <td data-label="Address">{{ i.installation_address or '—' }}</td>
+              {% endif %}
+              <td data-label="Project">
                {% if i.order and i.order.project and current_user.role != 'installer' %}
                 <a href="{{ url_for(
                     'projects.detail',
@@ -220,7 +225,7 @@
                 {% endif %}
               </td>
 
-              <td class="mono"
+              <td data-label="Order" class="mono"
                   style="font-size:12px;">
                 {% if i.order and current_user.role != 'installer' %}
                 <a href="{{ url_for(
@@ -235,7 +240,7 @@
                 {% endif %}
               </td>
 
-              <td class="mono"
+              <td data-label="Openings" class="mono"
                   style="font-size:12px;">
                 {{ i.passed_count }} / {{ i.items|length }} passed
                 {% if i.open_snag_count %}
@@ -246,28 +251,28 @@
                 {% endif %}
               </td>
 
-              <td>
+              <td data-label="Status">
                 {{ pill(
                   i.status_label,
                   tone_map.get(i.status, 'neutral')
                 ) }}
               </td>
 
-              <td style="font-size:12px;">
+              <td data-label="Team Lead" style="font-size:12px;">
                 {{ i.team_lead_name or '—' }}
               </td>
 
-              <td style="font-size:12px;">
+              <td data-label="Installer" style="font-size:12px;">
                 {{ i.installer_name or '—' }}
               </td>
 
-              <td class="muted mono"
+              <td data-label="Scheduled" class="muted mono"
                   style="font-size:12px;">
                 {{ i.scheduled_date.strftime('%d %b %Y')
                    if i.scheduled_date else '—' }}
               </td>
 
-              <td class="muted mono"
+              <td data-label="Completed" class="muted mono"
                   style="font-size:12px;">
                 {{ i.completed_at.strftime('%d %b %Y')
                    if i.completed_at else '—' }}

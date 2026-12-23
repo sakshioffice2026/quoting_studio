@@ -121,7 +121,7 @@
       <div class="ui-card-title">Messages</div>
       {% if messages %}
         {% for m in messages %}
-        <div style="padding:10px 12px; margin-bottom:8px; border-radius:8px;
+        <div class="ticket-msg" style="padding:10px 12px; margin-bottom:8px; border-radius:8px;
                     background:{{ 'var(--surface-2, #eef4ff)' if m.sender_type == 'staff' else 'var(--surface-3, #f6f6f6)' }};">
           <div style="font-size:12px; opacity:.7; margin-bottom:4px;">
             <strong>{{ m.sender_name or ('Staff' if m.sender_type == 'staff' else 'Customer') }}</strong>

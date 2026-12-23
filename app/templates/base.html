@@ -7,9 +7,10 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/quoting-studio.css') }}">
   <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon">
   {% block head %}{% endblock %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css') }}">
   <script src="{{ url_for('static', filename='js/drawing-layer-fix.js') }}"></script>
 </head>
-<body class="app-shell">
+<body class="app-shell{% if current_user.is_authenticated and current_user.role == 'installer' %} role-installer{% endif %}">
 
   {# ---- Flash messages ---- #}
   {% with messages = get_flashed_messages(with_categories=true) %}

@@ -60,7 +60,7 @@
 
       {% if tickets %}
       <div style="overflow-x:auto;">
-      <table class="data-table">
+      <table class="data-table inst-table">
         <thead>
           <tr>
             <th>Ticket #</th>
@@ -80,23 +80,23 @@
         <tbody>
           {% for t in tickets %}
           <tr>
-            <td class="mono" style="font-size:12px; font-weight:600;">{{ t.ticket_number }}</td>
-            <td>
+            <td data-label="Ticket #" class="mono" style="font-size:12px; font-weight:600;">{{ t.ticket_number }}</td>
+            <td data-label="Project">
               {% if t.order and t.order.project %}
-                <a href="{{ url_for('projects.detail', project_id=t.order.project_id) }}" class="t-name">{{ t.order.project.display_name }}</a>
+                {% if current_user.role != 'installer' %}<a href="{{ url_for('projects.detail', project_id=t.order.project_id) }}" class="t-name">{{ t.order.project.display_name }}</a>{% else %}{{ t.order.project.display_name }}{% endif %}
               {% else %}—{% endif %}
             </td>
-            <td class="mono" style="font-size:12px;">
-              <a href="{{ url_for('order.detail', order_id=t.order_id) }}">{{ t.order.order_number if t.order else t.order_id }}</a>
+            <td data-label="Order" class="mono" style="font-size:12px;">
+              {% if current_user.role != 'installer' %}<a href="{{ url_for('order.detail', order_id=t.order_id) }}">{{ t.order.order_number if t.order else t.order_id }}</a>{% else %}{{ t.order.order_number if t.order else t.order_id }}{% endif %}
             </td>
-            <td style="font-size:12px;">{{ t.opening.label if t.opening else '—' }}</td>
-            <td>{{ pill(t.service_type, 'neutral') }}</td>
-            <td style="font-size:12px;">{{ t.title }}</td>
-            <td><span class="amc-pill {{ t.coverage }}">{{ t.coverage }}</span></td>
-            <td>{{ pill(t.status_label, tone_map.get(t.status, 'neutral')) }}</td>
-                        <td>{{ pill(t.priority or 'Medium', {'Low': 'neutral', 'Medium': 'info', 'High': 'warn', 'Urgent': 'danger'}.get(t.priority, 'info')) }}</td>
-            <td class="muted mono" style="font-size:12px;">{{ t.scheduled_date.strftime('%d %b %Y') if t.scheduled_date else '—' }}</td>
-            <td class="muted mono" style="font-size:12px;">{{ t.opened_at.strftime('%d %b %Y') if t.opened_at else '—' }}</td>
+            <td data-label="Opening" style="font-size:12px;">{{ t.opening.label if t.opening else '—' }}</td>
+            <td data-label="Type">{{ pill(t.service_type, 'neutral') }}</td>
+            <td data-label="Title" style="font-size:12px;">{{ t.title }}</td>
+            <td data-label="Coverage"><span class="amc-pill {{ t.coverage }}">{{ t.coverage }}</span></td>
+            <td data-label="Status">{{ pill(t.status_label, tone_map.get(t.status, 'neutral')) }}</td>
+                        <td data-label="Priority">{{ pill(t.priority or 'Medium', {'Low': 'neutral', 'Medium': 'info', 'High': 'warn', 'Urgent': 'danger'}.get(t.priority, 'info')) }}</td>
+            <td data-label="Scheduled" class="muted mono" style="font-size:12px;">{{ t.scheduled_date.strftime('%d %b %Y') if t.scheduled_date else '—' }}</td>
+            <td data-label="Opened" class="muted mono" style="font-size:12px;">{{ t.opened_at.strftime('%d %b %Y') if t.opened_at else '—' }}</td>
             <td style="text-align:right;">
               <a href="{{ url_for('amc.ticket_detail', ticket_id=t.id) }}" class="btn btn-secondary btn-sm">View →</a>
             </td>

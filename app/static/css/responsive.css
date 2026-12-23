@@ -1,0 +1,170 @@
+/* FenestraOne - installer mobile view (PRD p.17).
+   Every rule is scoped to body.role-installer, so other roles are unaffected. */
+
+@media (max-width: 1024px) {
+  body.role-installer.app-shell { height: 100vh; height: 100dvh; min-height: 0; }
+
+  /* Shell: the drawer replaces the fixed sidebar */
+  body.role-installer .dash-sidebar { display: none; }
+  body.role-installer .dash-layout { display: block; flex: none; width: 100%; overflow: visible; }
+  body.role-installer .dash-content {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: 16px;
+    overflow: visible;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+  }
+
+  /* Touch targets */
+  body.role-installer .btn,
+  body.role-installer .topbar-menu-btn,
+  body.role-installer .nav-drawer-close,
+  body.role-installer .dash-sidebar-item {
+    min-height: 44px;
+  }
+  body.role-installer .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* 16px stops iOS from zooming on focus */
+  body.role-installer input:not([type="checkbox"]):not([type="radio"]),
+  body.role-installer select,
+  body.role-installer textarea {
+    font-size: 16px;
+    min-height: 44px;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  /* Checklist */
+  body.role-installer .inst-checks { flex-direction: column; gap: 4px; }
+  body.role-installer .inst-checks label { min-height: 44px; gap: 12px; font-size: 15px; }
+  body.role-installer input[type="checkbox"],
+  body.role-installer input[type="radio"] {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+  }
+
+  /* Cards and panels */
+  body.role-installer .action-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  body.role-installer .action-panel,
+  body.role-installer .action-grid ~ .ui-card,
+  body.role-installer .action-grid ~ form { max-width: 100% !important; width: 100%; box-sizing: border-box; }
+}
+
+@media (max-width: 640px) {
+  body.role-installer .topbar { gap: 8px; padding-left: 8px; padding-right: 8px; }
+  body.role-installer .topbar-sep,
+  body.role-installer .topbar-tenant,
+  body.role-installer .topbar-nav,
+  body.role-installer .topbar-user > span:not(.user-avatar) { display: none; }
+
+  body.role-installer .flash-stack { left: 12px; right: 12px; max-width: none; }
+
+  body.role-installer .dash-content { padding-left: 12px; padding-right: 12px; }
+  body.role-installer .page-header { flex-direction: column; align-items: flex-start; gap: 8px; }
+  body.role-installer .ui-card { padding: 14px; }
+  body.role-installer .inst-card { padding: 12px; }
+
+  /* Single-column layouts */
+  body.role-installer .inst-grid,
+  body.role-installer .info-grid { grid-template-columns: minmax(0, 1fr); }
+  body.role-installer .info-card-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  body.role-installer .info-card { min-width: 0; }
+  body.role-installer .info-grid-value,
+  body.role-installer .inst-card dd { overflow-wrap: anywhere; }
+  body.role-installer .inst-card dl { grid-template-columns: minmax(0, 1fr) !important; gap: 2px !important; }
+  body.role-installer .inst-card dd { margin: 0 0 8px; }
+
+  /* Maps and phone links */
+  body.role-installer .info-grid-value a { display: inline-block; padding: 10px 0; }
+
+  /* Forms: full-width fields and buttons */
+  body.role-installer .lead-header-actions { flex-direction: column; width: 100%; }
+  body.role-installer .lead-header-actions > *,
+  body.role-installer .ui-card form .btn,
+  body.role-installer .action-panel .btn,
+  body.role-installer .inst-card .btn { width: 100%; }
+  body.role-installer .ui-card input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  body.role-installer .action-panel input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  body.role-installer .inst-card input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) {
+    width: 100% !important;
+  }
+
+  /* Filter chips */
+  body.role-installer .t-filters,
+  body.role-installer .i-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  body.role-installer .t-filters .btn,
+  body.role-installer .i-filters .btn { flex: 0 0 auto; }
+
+  /* Job table as cards: <table class="data-table inst-table">, data-label on each <td> */
+  body.role-installer .inst-table,
+  body.role-installer .inst-table tbody,
+  body.role-installer .inst-table tr,
+  body.role-installer .inst-table td { display: block; width: 100%; box-sizing: border-box; }
+  body.role-installer .inst-table thead { display: none; }
+  body.role-installer .inst-table tr {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #fff;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+  }
+  body.role-installer .inst-table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 6px 0;
+    border: 0;
+    text-align: right !important;
+  }
+  body.role-installer .inst-table td::before {
+    content: attr(data-label);
+    color: var(--steel);
+    font-family: inherit;
+    font-size: 12px;
+    text-align: left;
+  }
+  body.role-installer .inst-table td:not([data-label])::before,
+  body.role-installer .inst-table td[data-label=""]::before { content: none; }
+  body.role-installer .inst-table td:last-child .btn { width: 100%; }
+}
+
+/* Installer home */
+@media (max-width: 640px) {
+  body.role-installer .hm-hero { padding: 18px 16px; border-radius: 12px; }
+  body.role-installer .hm-hero h1 { font-size: 24px; }
+  body.role-installer .hm-signals { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  body.role-installer .hm-card { padding: 14px; }
+  body.role-installer .hm-att-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Photos, snag resolution, ticket messages */
+body.role-installer .ticket-msg { overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  body.role-installer .inst-thumbs { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  body.role-installer .inst-thumbs img { width: 100% !important; height: auto !important; aspect-ratio: 1; }
+  body.role-installer .inst-upload,
+  body.role-installer .inst-resolve { flex-direction: column; align-items: stretch !important; }
+  body.role-installer .inst-upload input[type="file"] { width: 100%; }
+}
+
+/* Sign-in page: applies before the role is known, so it affects all users */
+@media (max-width: 640px) {
+  .auth-page .auth-shell { min-height: 100dvh; padding: 16px; box-sizing: border-box; }
+  .auth-page .auth-card { width: 100%; max-width: 420px; padding: 24px 18px; box-sizing: border-box; }
+  .auth-page .form-control { font-size: 16px; min-height: 44px; }
+  .auth-page .btn { min-height: 44px; }
+  .auth-page .flash-stack { left: 12px; right: 12px; max-width: none; }
+}

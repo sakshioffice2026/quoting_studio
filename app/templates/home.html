@@ -156,6 +156,9 @@
           </div>
         </div>
         <div class="hm-hero-actions">
+          {% if current_user.role == 'installer' %}
+          <a href="{{ url_for('installation.index') }}" class="btn btn-primary">My Installations</a>
+          {% endif %}
                     {% if current_user.can('leads') %}
           <a href="{{ url_for('leads.new') }}" class="btn btn-primary">+ New Lead</a>
           {% endif %}
@@ -166,7 +169,7 @@
         </div>
       </div>
 
-      <div class="hm-signals">
+      <div class="hm-signals" {% if current_user.role == 'installer' %}hidden style="display:none"{% endif %}>
         <div class="hm-signal"><div class="hm-signal-num">{{ signals.projects }}</div><div class="hm-signal-label">Live projects</div></div>
         <div class="hm-signal"><div class="hm-signal-num">{{ signals.awaiting_customer }}</div><div class="hm-signal-label">Waiting on customers</div></div>
         <div class="hm-signal"><div class="hm-signal-num">{{ signals.in_production }}</div><div class="hm-signal-label">On the factory floor</div></div>
@@ -175,6 +178,7 @@
     </div>
 
     {# =================== 2. THE JOURNEY =================== #}
+    {% if current_user.role != 'installer' %}
     <div class="hm-card" id="journeyCard">
       <div class="hm-card-head">
         <div class="hm-card-title">The Journey · where every project is right now</div>
@@ -213,6 +217,7 @@
       </div>
       {% endif %}
     </div>
+    {% endif %}
 
     {# =================== 3. NEEDS YOU NOW =================== #}
     <div class="hm-card">
