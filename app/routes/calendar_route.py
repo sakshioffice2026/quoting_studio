@@ -4,7 +4,7 @@ from datetime import date
 
 from flask import Blueprint, render_template, request, url_for
 from flask_login import login_required, current_user
-
+from ..extensions import db
 from ..models import Survey, Installation, ServiceTicket, Order, Quotation
 from ..models.order import OrderStatus
 from ..models.quotation import QuotationStatus
@@ -43,10 +43,11 @@ def _collect(tenant_id: int, start: date, end: date) -> list[dict]:
         for s in (Survey.query
                   .filter(Survey.tenant_id == tenant_id,
                           Survey.scheduled_date.isnot(None),
-                          Survey.scheduled_date.between(start, end))
+                          db.func.date(Survey.scheduled_date).between(start, end))
                   .all()):
             who = s.lead.display_name if s.lead else f'#{s.id}'
-            add(s.scheduled_date, 'Survey', f'Survey · {who}',
+            add(s.scheduled_date.date(), 'Survey',
+                f'Survey · {s.scheduled_date.strftime("%H:%M")} · {who}',
                 url_for('survey.detail', survey_id=s.id), 'survey')
 
     if current_user.can('installations'):

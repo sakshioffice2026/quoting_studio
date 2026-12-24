@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+{% from '_ui_macros.html' import pill %}
+{% block title %}Notifications — FenestraOne{% endblock %}
+{% block body %}
+<div class="dash-layout">
+  {% include '_nav_sidebar.html' %}
+
+  <div class="dash-content">
+    <div class="page-header">
+      <div>
+        <h1>Notifications</h1>
+        <div class="sub mono">{{ unread }} unread</div>
+      </div>
+      {% if unread %}
+      <form method="POST" action="{{ url_for('notification.read_all') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-secondary btn-sm">Mark all as read</button>
+      </form>
+      {% endif %}
+    </div>
+
+    <div class="ui-card">
+      {% if notifications %}
+      <div style="overflow-x:auto;">
+        <table class="data-table">
+          <thead>
+            <tr><th>Message</th><th>Received (UTC)</th><th>Status</th><th></th></tr>
+          </thead>
+          <tbody>
+            {% for n in notifications %}
+            <tr>
+              <td style="{{ 'font-weight:600;' if not n.is_read }}">{{ n.message }}</td>
+              <td class="muted mono" style="font-size:12px;">{{ n.created_at.strftime('%d %b %Y %H:%M') }}</td>
+              <td>{{ pill('Read', 'neutral') if n.is_read else pill('New', 'info') }}</td>
+              <td>
+                <form method="POST" action="{{ url_for('notification.open_item', notification_id=n.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-secondary btn-sm">Open</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty-state">No notifications yet.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

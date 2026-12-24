@@ -587,7 +587,7 @@ def job(lead_id):
                 dates.append((f'Quotation {q.quotation_number} approved', q.accepted_at.date()))
         for s in _customer_surveys():
             if s.project_id == lead.project_id and s.scheduled_date:
-                dates.append(('Survey visit', s.scheduled_date))
+                dates.append(('Survey visit', s.scheduled_date.date()))
         order_ids = set()
         for o in _customer_orders():
             if o.project_id != lead.project_id:

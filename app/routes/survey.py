@@ -12,11 +12,12 @@ survey_bp = Blueprint('survey', __name__)
 
 
 def _parse_date(value):
+    """Parse a datetime-local value (visit date and time)."""
     if not value:
         return None
     from datetime import datetime
     try:
-        return datetime.strptime(value, '%Y-%m-%d').date()
+        return datetime.strptime(value, '%Y-%m-%dT%H:%M')
     except ValueError:
         return None
 
@@ -79,13 +80,18 @@ def schedule(presel_id):
 @login_required
 def index():
     status = request.args.get('status') or None
-    surveys = survey_service.list_surveys(current_user.tenant_id, status=status)
+    mine = request.args.get('mine') == '1'
+    surveys = survey_service.list_surveys(
+        current_user.tenant_id, status=status,
+        surveyor_user_id=current_user.id if mine else None)
     return render_template(
         'surveys.html',
         surveys=surveys,
         status_filter=status,
+        mine=mine,
         SurveyStatus=SurveyStatus,
     )
+    
 
 
 @survey_bp.route('/surveys/<int:survey_id>')
@@ -193,7 +199,7 @@ def delete_opening(survey_id, opening_id):
     try:
         survey_service.delete_opening(current_user.tenant_id, opening_id)
         flash('Opening removed.', 'success')
-    except LookupError as exc:
+    except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('survey.detail', survey_id=survey_id))
 
@@ -204,7 +210,7 @@ def accept_issues(survey_id):
     try:
         survey_service.accept_issues(current_user.tenant_id, survey_id)
         flash('Site issues accepted by customer.', 'success')
-    except LookupError as exc:
+    except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('survey.detail', survey_id=survey_id))
 
@@ -248,13 +254,16 @@ def complete(survey_id):
 @login_required
 def approve(survey_id):
     try:
-        survey_service.approve_survey(
+        survey = survey_service.approve_survey(
             current_user.tenant_id, survey_id,
             price_adjustment_note=request.form.get('price_adjustment_note') or None,
             created_by=current_user.id,
         )
-        flash('Survey approved. The Sales Order is created automatically for a No Change survey; '
-              'for a Minor Change create it from this page.', 'success')
+        if survey.order_error:
+            flash(f'Survey approved, but the Sales Order was not created: {survey.order_error}', 'error')
+        else:
+            flash('Survey approved. The Sales Order is created automatically for a No Change survey; '
+                  'for a Minor Change create it from this page.', 'success')
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('survey.detail', survey_id=survey_id))

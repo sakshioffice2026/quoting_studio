@@ -40,6 +40,7 @@ from .master_quote_config import MasterQuoteConfig
 from .project_file import ProjectFile, FileCategory, FileSource, PreviewStatus
 from .quotation_attachment import QuotationAttachment, AttachMode
 from .config_rule import ConfigRule
+from .notification import Notification, NotificationEvent
 __all__ = [
     'Tenant',
     'TeamInvite',
@@ -81,4 +82,5 @@ __all__ = [
         'QuotationAttachment', 'AttachMode',
     'MasterQuoteConfig',
     'ConfigRule',
+    'Notification', 'NotificationEvent',
 ]

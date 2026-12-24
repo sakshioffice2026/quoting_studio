@@ -46,7 +46,7 @@ class Survey(db.Model):
     presel_id   = db.Column(db.Integer, db.ForeignKey('preliminary_selections.id'), nullable=True, index=True)
     created_by  = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
 
-    scheduled_date = db.Column(db.Date, nullable=True)
+    scheduled_date = db.Column(db.DateTime, nullable=True)
     completed_date = db.Column(db.Date, nullable=True)
     surveyor_name  = db.Column(db.String(200), nullable=True)
     surveyor_user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True, index=True)

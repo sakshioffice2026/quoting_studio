@@ -7,6 +7,16 @@ from ...models.survey import SurveyStatus, SurveyFlag
 from ...models.preliminary_selection import PreselStatus
 
 
+def _ensure_editable(survey):
+    if survey and survey.status in (SurveyStatus.APPROVED, SurveyStatus.REQUOTE):
+        raise ValueError('This survey has already been decided and can no longer be changed')
+
+
+def _ensure_future(scheduled_date):
+    if scheduled_date and scheduled_date < datetime.now():
+        raise ValueError('Visit date and time cannot be in the past')
+
+
 def get_survey(tenant_id: int, survey_id: int):
     return survey_repo.get_by_id(tenant_id, survey_id)
 
@@ -19,8 +29,8 @@ def get_by_presel(tenant_id: int, presel_id: int):
     return survey_repo.get_by_presel(tenant_id, presel_id)
 
 
-def list_surveys(tenant_id: int, status: str | None = None):
-    return survey_repo.list_all(tenant_id, status=status)
+def list_surveys(tenant_id: int, status: str | None = None, surveyor_user_id: int | None = None):
+    return survey_repo.list_all(tenant_id, status=status, surveyor_user_id=surveyor_user_id)
 
 
 def schedule_survey(tenant_id: int, presel_id: int, created_by: int,
@@ -49,7 +59,7 @@ def schedule_survey(tenant_id: int, presel_id: int, created_by: int,
     existing = survey_repo.get_by_presel(tenant_id, presel_id)
     if existing:
         return existing
-
+    _ensure_future(scheduled_date)
     survey = survey_repo.create(
         tenant_id=tenant_id,
         lead_id=presel.lead_id,
@@ -62,6 +72,12 @@ def schedule_survey(tenant_id: int, presel_id: int, created_by: int,
         status=SurveyStatus.SCHEDULED,
     )
     db.session.commit()
+    if survey.scheduled_date:
+        from . import notification_service
+        notification_service.notify(
+            tenant_id, 'SURVEY_SCHEDULED',
+            f'Survey #{survey.id} scheduled for {survey.scheduled_date:%d %b %Y %H:%M}.',
+            survey_id=survey.id)
     return survey
 
 
@@ -96,6 +112,7 @@ def assign_and_schedule(tenant_id: int, survey_id: int, surveyor_name, scheduled
         raise ValueError('This survey can no longer be rescheduled')
     if not (surveyor_name or surveyor_user_id) or not scheduled_date:
         raise ValueError('Surveyor and visit date are required')
+    _ensure_future(scheduled_date)
     fields = {
         'surveyor_name': surveyor_name,
         'scheduled_date': scheduled_date,
@@ -110,7 +127,7 @@ def assign_and_schedule(tenant_id: int, survey_id: int, surveyor_name, scheduled
             User.role == UserRole.ADMIN,
         ).first()
         if not surveyor:
-             raise ValueError('Selected surveyor was not found or is not an active Admin.')
+            raise ValueError('Selected surveyor was not found or is not an active Admin.')
         fields['surveyor_user_id'] = surveyor.id
         fields['surveyor_name'] = surveyor.full_name
     if notes:
@@ -128,7 +145,7 @@ def assign_and_schedule(tenant_id: int, survey_id: int, surveyor_name, scheduled
             lead = Lead.query.filter_by(tenant_id=tenant_id, id=survey.lead_id).first()
         if not lead and survey.project_id:
             lead = Lead.query.filter_by(tenant_id=tenant_id, project_id=survey.project_id).first()
-        visit = (survey.scheduled_date.strftime('%d %b %Y')
+        visit = (survey.scheduled_date.strftime('%d %b %Y %H:%M')
                  if hasattr(survey.scheduled_date, 'strftime') else str(survey.scheduled_date))
         if lead and lead.email:
             send_email(
@@ -146,9 +163,28 @@ def assign_and_schedule(tenant_id: int, survey_id: int, surveyor_name, scheduled
                 f'Survey scheduled for {visit}',
                 f'<p>Survey #{survey.id} is scheduled for {visit}. Surveyor: {survey.surveyor_name}.</p>',
             )
+        if survey.surveyor_user_id:
+            from ...models.user import User
+            assigned = User.query.filter_by(
+                id=survey.surveyor_user_id, tenant_id=tenant_id).first()
+            if assigned and assigned.email and assigned.notify_email:
+                send_email(
+                    tenant,
+                    assigned.email,
+                    f'Survey #{survey.id} assigned to you for {visit}',
+                    f'<p>You are assigned to survey #{survey.id} on {visit}. '
+                    f'Find it under My surveys.</p>',
+                )
     except Exception as exc:
         current_app.logger.warning('Survey scheduled notification failed for survey %s: %s', survey.id, exc)
+    from . import notification_service
+    notification_service.notify(
+        tenant_id, 'SURVEY_SCHEDULED',
+        f'Survey #{survey.id} scheduled for {survey.scheduled_date:%d %b %Y %H:%M}. '
+        f'Surveyor: {survey.surveyor_name}.',
+        survey_id=survey.id)
     return survey
+
 
 def reschedule(tenant_id: int, survey_id: int, scheduled_date=None, notes=None):
     survey = survey_repo.get_by_id(tenant_id, survey_id)
@@ -157,6 +193,7 @@ def reschedule(tenant_id: int, survey_id: int, scheduled_date=None, notes=None):
     if survey.status in (SurveyStatus.COMPLETED, SurveyStatus.APPROVED, SurveyStatus.REQUOTE):
         raise ValueError(
             f'A survey in status {SurveyStatus.LABELS.get(survey.status)} cannot be rescheduled')
+    _ensure_future(scheduled_date)
     fields = {'status': SurveyStatus.RESCHEDULED}
     if scheduled_date:
         fields['scheduled_date'] = scheduled_date
@@ -164,6 +201,12 @@ def reschedule(tenant_id: int, survey_id: int, scheduled_date=None, notes=None):
         fields['notes'] = notes
     survey_repo.update(survey, **fields)
     db.session.commit()
+    if scheduled_date:
+        from . import notification_service
+        notification_service.notify(
+            tenant_id, 'SURVEY_SCHEDULED',
+            f'Survey #{survey.id} rescheduled to {survey.scheduled_date:%d %b %Y %H:%M}.',
+            survey_id=survey.id)
     return survey
 
 
@@ -174,6 +217,7 @@ def add_opening(tenant_id: int, survey_id: int, opening_label: str, location_roo
     survey = survey_repo.get_by_id(tenant_id, survey_id)
     if not survey:
         raise LookupError('Survey not found')
+    _ensure_editable(survey)
     if not opening_label:
         raise ValueError('Opening label is required')
 
@@ -203,7 +247,7 @@ def update_opening(tenant_id: int, opening_id: int, **fields):
     opening = survey_repo.get_opening_by_id(tenant_id, opening_id)
     if not opening:
         raise LookupError('Survey opening not found')
-
+    _ensure_editable(survey_repo.get_by_id(tenant_id, opening.survey_id))
     if 'photo_refs' in fields and fields['photo_refs'] is not None and not isinstance(fields['photo_refs'], str):
         fields['photo_refs'] = json.dumps(fields['photo_refs'])
     if 'site_issue_flags' in fields and fields['site_issue_flags'] is not None and not isinstance(fields['site_issue_flags'], str):
@@ -225,6 +269,7 @@ def add_opening_photos(tenant_id: int, opening_id: int, photo_paths):
     opening = survey_repo.get_opening_by_id(tenant_id, opening_id)
     if not opening:
         raise LookupError('Survey opening not found')
+    _ensure_editable(survey_repo.get_by_id(tenant_id, opening.survey_id))
     new_paths = [p for p in (photo_paths or []) if p]
     if not new_paths:
         return opening
@@ -244,6 +289,7 @@ def save_survey_details(tenant_id: int, survey_id: int, site_constraints=None,
     survey = survey_repo.get_by_id(tenant_id, survey_id)
     if not survey:
         raise LookupError('Survey not found')
+    _ensure_editable(survey)
     fields = {}
     if site_constraints is not None:
         fields['site_constraints'] = site_constraints.strip() or None
@@ -261,6 +307,7 @@ def delete_opening(tenant_id: int, opening_id: int):
     opening = survey_repo.get_opening_by_id(tenant_id, opening_id)
     if not opening:
         raise LookupError('Survey opening not found')
+    _ensure_editable(survey_repo.get_by_id(tenant_id, opening.survey_id))
     survey_repo.delete_opening(opening)
     db.session.commit()
 
@@ -281,8 +328,35 @@ def complete_survey(tenant_id: int, survey_id: int, flag=None, adjustment_notes=
         raise ValueError('Adjustment notes are required for Minor Change or Requote Required')
     if survey.opening_count == 0:
         raise ValueError('At least one opening must be measured before submitting the survey report')
+
+    from ...models.window import Window
+    openings = survey_repo.list_openings(tenant_id, survey_id)
+    by_id = {o.id: o for o in openings}
+    by_label = {(o.opening_label or '').strip().lower(): o for o in openings}
+    windows = Window.query.filter_by(tenant_id=tenant_id, project_id=survey.project_id).all()
+    pairs = [
+        (w, by_id.get(w.survey_opening_id) or by_label.get((w.label or '').strip().lower()))
+        for w in windows
+    ]
+    incomplete = [
+        w.label or f'Unit {w.id}'
+        for w, o in pairs
+        if not o or not all((v or 0) > 0 for v in (
+            o.measured_width_mm, o.measured_height_mm, o.measured_depth_mm))
+    ]
+    if incomplete:
+        raise ValueError(
+            'Enter measured W, H and D for every quoted unit: ' + ', '.join(incomplete))
     if flag != SurveyFlag.REQUOTE_REQUIRED and survey.has_blocking_issues:
         raise ValueError('Resolve or accept flagged site issues before submitting the survey report')
+    if flag == SurveyFlag.NO_CHANGE:
+        matched = {o.id for _, o in pairs}
+        differs = any(
+            (o.measured_width_mm, o.measured_height_mm) != (w.width_mm, w.height_mm)
+            for w, o in pairs)
+        if differs or any(o.id not in matched for o in openings):
+            raise ValueError(
+                'No Change is not allowed: dimensions differ or an opening has no quoted unit')
 
     detail_fields = {}
     if site_constraints is not None:
@@ -305,13 +379,15 @@ def complete_survey(tenant_id: int, survey_id: int, flag=None, adjustment_notes=
         from ...models.lead import Lead
         from ...models.tenant import Tenant
         from .email_service import send_email
+        from markupsafe import escape
         tenant = db.session.get(Tenant, tenant_id)
         if tenant and tenant.contact_email:
             send_email(
                 tenant,
                 tenant.contact_email,
                 f'Survey #{survey.id} report submitted',
-                f'<p>Survey #{survey.id} report was submitted with outcome: {flag}.</p>',
+                f'<p>Survey #{survey.id} report was submitted with outcome: {SurveyFlag.LABELS.get(flag, flag)}.</p>'
+                + (f'<p>Adjustment notes: {escape(adjustment_notes)}</p>' if adjustment_notes else ''),
             )
         if flag == SurveyFlag.REQUOTE_REQUIRED:
             lead = None
@@ -329,6 +405,11 @@ def complete_survey(tenant_id: int, survey_id: int, flag=None, adjustment_notes=
                 )
     except Exception as exc:
         current_app.logger.warning('Survey report notification failed for survey %s: %s', survey.id, exc)
+    from . import notification_service
+    notification_service.notify(
+        tenant_id, 'SURVEY_SUBMITTED',
+        f'Survey #{survey.id} report submitted: {SurveyFlag.LABELS.get(flag, flag)}.',
+        survey_id=survey.id)
     return survey
 
 
@@ -356,6 +437,7 @@ def approve_survey(tenant_id: int, survey_id: int, price_adjustment_note=None, c
 
     # PRD p.15: an approved survey creates the Sales Order automatically.
     # Minor Change is left manual so Admin can confirm any price adjustment.
+    order_error = None
     if created_by and survey.flag == SurveyFlag.NO_CHANGE:
         try:
             from ...models.quotation import Quotation, QuotationStatus
@@ -364,7 +446,9 @@ def approve_survey(tenant_id: int, survey_id: int, price_adjustment_note=None, c
                         .filter_by(tenant_id=tenant_id, project_id=survey.project_id,
                                    status=QuotationStatus.ACCEPTED)
                         .order_by(Quotation.id.desc()).first())
-            if accepted and not order_service.get_for_quotation(tenant_id, accepted.id):
+            if not accepted:
+                order_error = 'No accepted quotation was found for this project'
+            elif not order_service.get_for_quotation(tenant_id, accepted.id):
                 order_service.create_order(
                     tenant_id=tenant_id, quotation_id=accepted.id, created_by=created_by)
         except Exception as exc:
@@ -372,6 +456,8 @@ def approve_survey(tenant_id: int, survey_id: int, price_adjustment_note=None, c
             from flask import current_app
             current_app.logger.warning(
                 'Auto Sales Order failed for survey %s: %s', survey_id, exc)
+            order_error = str(exc)
+    survey.order_error = order_error
     return survey
 
 
@@ -394,6 +480,11 @@ def request_requote(tenant_id: int, survey_id: int):
         quotation_service.reopen_for_requote(tenant_id, q.id, survey.adjustment_notes)
     survey_repo.update(survey, status=SurveyStatus.REQUOTE)
     db.session.commit()
+    from . import notification_service
+    notification_service.notify(
+        tenant_id, 'SURVEY_REQUOTE',
+        f'Survey #{survey.id}: job returned to Quote for a revised quotation.',
+        survey_id=survey.id)
     return survey
 
 
@@ -403,34 +494,52 @@ def has_approved_survey(tenant_id: int, project_id: int) -> bool:
 
 
 def dimension_comparison(tenant_id: int, survey_id: int):
-    """Quoted vs actual dimensions per opening, with deltas in mm."""
+    """Quoted vs actual dimensions per quoted unit, with deltas in mm.
+    Units and openings without a counterpart are flagged as unmatched."""
     from ...models.window import Window
     survey = survey_repo.get_by_id(tenant_id, survey_id)
     if not survey:
         raise LookupError('Survey not found')
-    windows = Window.query.filter_by(tenant_id=tenant_id, project_id=survey.project_id).all()
-    by_opening = {w.survey_opening_id: w for w in windows if w.survey_opening_id}
-    by_label = {(w.label or '').strip().lower(): w for w in windows}
+    openings = survey_repo.list_openings(tenant_id, survey_id)
+    by_id = {o.id: o for o in openings}
+    by_label = {(o.opening_label or '').strip().lower(): o for o in openings}
+    pairs = []
+    matched = set()
+    for w in (Window.query
+              .filter_by(tenant_id=tenant_id, project_id=survey.project_id)
+              .order_by(Window.sequence_order, Window.id).all()):
+        o = by_id.get(w.survey_opening_id) or by_label.get((w.label or '').strip().lower())
+        if o:
+            matched.add(o.id)
+        pairs.append((w, o))
+    pairs += [(None, o) for o in openings if o.id not in matched]
+
+    def delta(actual, quoted):
+        return actual - quoted if actual is not None and quoted is not None else None
+
     rows = []
-    for o in survey_repo.list_openings(tenant_id, survey_id):
-        w = by_opening.get(o.id) or by_label.get((o.opening_label or '').strip().lower())
+    for w, o in pairs:
         qw = w.width_mm if w else None
         qh = w.height_mm if w else None
-        aw = o.measured_width_mm
-        ah = o.measured_height_mm
-        ad = getattr(o, 'measured_depth_mm', None)
-        dw = (aw - qw) if aw is not None and qw is not None else None
-        dh = (ah - qh) if ah is not None and qh is not None else None
+        qd = w.depth_mm if w else None
+        aw = o.measured_width_mm if o else None
+        ah = o.measured_height_mm if o else None
+        ad = o.measured_depth_mm if o else None
+        dw, dh, dd = delta(aw, qw), delta(ah, qh), delta(ad, qd)
+        unmatched = 'No quoted unit' if not w else 'Not measured' if not o else None
         rows.append({
-            'label':         o.opening_label,
+            'label':         o.opening_label if o else w.label,
             'quoted_width':  qw,
             'quoted_height': qh,
+            'quoted_depth':  qd,
             'actual_width':  aw,
             'actual_height': ah,
             'actual_depth':  ad,
             'delta_width':   dw,
             'delta_height':  dh,
-            'changed':       any(d not in (None, 0) for d in (dw, dh)),
+            'delta_depth':   dd,
+            'unmatched':     unmatched,
+            'changed':       bool(unmatched) or any(d not in (None, 0) for d in (dw, dh)),
         })
     return rows
 
@@ -439,6 +548,7 @@ def mark_issues_found(tenant_id: int, survey_id: int, notes=None):
     survey = survey_repo.get_by_id(tenant_id, survey_id)
     if not survey:
         raise LookupError('Survey not found')
+    _ensure_editable(survey)
     fields = {'status': SurveyStatus.ISSUES_FOUND}
     if notes:
         fields['notes'] = notes
@@ -453,6 +563,7 @@ def accept_issues(tenant_id: int, survey_id: int):
     survey = survey_repo.get_by_id(tenant_id, survey_id)
     if not survey:
         raise LookupError('Survey not found')
+    _ensure_editable(survey)
     for opening in survey_repo.list_openings(tenant_id, survey_id):
         if opening.site_issue_flags:
             survey_repo.update_opening(opening, site_issue_flags=None)

@@ -27,10 +27,12 @@ def get_by_project(tenant_id: int, project_id: int):
             .first())
 
 
-def list_all(tenant_id: int, status: str | None = None):
+def list_all(tenant_id: int, status: str | None = None, surveyor_user_id: int | None = None):
     q = Survey.query.filter_by(tenant_id=tenant_id)
     if status:
         q = q.filter_by(status=status)
+    if surveyor_user_id:
+        q = q.filter_by(surveyor_user_id=surveyor_user_id)
     return q.order_by(Survey.created_at.desc()).all()
 
 

@@ -536,12 +536,33 @@ def accept_quotation(
     q.acceptance_method = acceptance_method
     q.updated_at        = now
     db.session.commit()
+    survey_error = None
     try:
         from . import survey_service
-        survey_service.create_for_accepted_quotation(tenant_id, q)
+        if not survey_service.create_for_accepted_quotation(tenant_id, q):
+            survey_error = 'No Lead is linked to this project'
     except Exception as exc:
+        db.session.rollback()
         from flask import current_app
         current_app.logger.exception('Survey auto-create failed for quotation %s: %s', q.id, exc)
+        survey_error = 'An unexpected error occurred. Check the application log'
+    if survey_error:
+        from flask import current_app
+        try:
+            from ...models.tenant import Tenant
+            from .email_service import send_email
+            tenant = db.session.get(Tenant, tenant_id)
+            if tenant and tenant.contact_email:
+                send_email(
+                    tenant,
+                    tenant.contact_email,
+                    f'Action needed: no survey created for quotation {q.quotation_number}',
+                    f'<p>Quotation {q.quotation_number} was approved, but no survey was created. '
+                    f'{survey_error}.</p>',
+                )
+        except Exception as exc:
+            current_app.logger.warning(
+                'Survey failure alert not sent for quotation %s: %s', q.id, exc)
     from flask import current_app
     try:
         from ...models.lead import Lead

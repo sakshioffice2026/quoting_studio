@@ -27,14 +27,16 @@
 
     <div class="ui-card">
       <div class="sv-filters">
-        <a href="{{ url_for('survey.index') }}"
+        <a href="{{ url_for('survey.index', mine='1' if mine else none) }}"
            class="btn btn-sm {{ 'btn-primary' if not status_filter else 'btn-secondary' }}">All</a>
         {% for code in SurveyStatus.ALL %}
-        <a href="{{ url_for('survey.index', status=code) }}"
+        <a href="{{ url_for('survey.index', status=code, mine='1' if mine else none) }}"
            class="btn btn-sm {{ 'btn-primary' if status_filter == code else 'btn-secondary' }}">
           {{ SurveyStatus.LABELS[code] }}
         </a>
         {% endfor %}
+        <a href="{{ url_for('survey.index', status=status_filter, mine=none if mine else '1') }}"
+           class="btn btn-sm {{ 'btn-primary' if mine else 'btn-secondary' }}">My surveys</a>
       </div>
 
       {% if surveys %}
@@ -66,7 +68,7 @@
                 {% else %}—{% endif %}
               </td>
               <td>{{ s.surveyor_name or '—' }}</td>
-              <td class="muted mono" style="font-size:12px;">{{ s.scheduled_date.strftime('%d %b %Y') if s.scheduled_date else '—' }}</td>
+              <td class="muted mono" style="font-size:12px;">{{ s.scheduled_date.strftime('%d %b %Y %H:%M') if s.scheduled_date else '—' }}</td>
               <td class="muted mono" style="font-size:12px;">{{ s.completed_date.strftime('%d %b %Y') if s.completed_date else '—' }}</td>
               <td class="mono" style="font-size:12px; text-align:center;">{{ s.opening_count }}</td>
               <td>{{ pill(s.status_label, tone_map.get(s.status, 'neutral')) }}</td>

@@ -72,18 +72,18 @@ _HTML = """<!DOCTYPE html>
 
   <h2>Quoted vs actual dimensions (mm)</h2>
   <table>
-    <tr>
-      <th>Opening</th><th>Quoted W × H</th><th>Actual W × H</th><th>Actual D</th>
-      <th>Δ Width</th><th>Δ Height</th>
+      <tr>
+      <th>Opening</th><th>Quoted W × H × D</th><th>Actual W × H × D</th>
+      <th>Δ Width</th><th>Δ Height</th><th>Δ Depth</th>
     </tr>
     {% for r in comparison %}
     <tr>
-      <td>{{ r.label }}</td>
-      <td>{{ r.quoted_width if r.quoted_width is not none else '—' }} × {{ r.quoted_height if r.quoted_height is not none else '—' }}</td>
-      <td>{{ r.actual_width if r.actual_width is not none else '—' }} × {{ r.actual_height if r.actual_height is not none else '—' }}</td>
-      <td>{{ r.actual_depth if r.actual_depth is not none else '—' }}</td>
-      <td class="{{ 'delta' if r.delta_width not in (none, 0) }}">{{ ('%+d' % r.delta_width) if r.delta_width is not none else '—' }}</td>
-      <td class="{{ 'delta' if r.delta_height not in (none, 0) }}">{{ ('%+d' % r.delta_height) if r.delta_height is not none else '—' }}</td>
+      <td>{{ r.label }}{% if r.unmatched %} <span class="delta">({{ r.unmatched }})</span>{% endif %}</td>
+      <td>{{ r.quoted_width if r.quoted_width is not none else '—' }} × {{ r.quoted_height if r.quoted_height is not none else '—' }} × {{ r.quoted_depth if r.quoted_depth is not none else '—' }}</td>
+      <td>{{ r.actual_width if r.actual_width is not none else '—' }} × {{ r.actual_height if r.actual_height is not none else '—' }} × {{ r.actual_depth if r.actual_depth is not none else '—' }}</td>
+      {% for d in (r.delta_width, r.delta_height, r.delta_depth) %}
+      <td class="{{ 'delta' if d not in (none, 0) }}">{{ ('%+d' % d) if d is not none else '—' }}</td>
+      {% endfor %}
     </tr>
     {% endfor %}
   </table>
@@ -181,7 +181,7 @@ def build_survey_pdf(tenant_id: int, survey_id: int) -> tuple[str, bytes]:
         job_ref=survey.job_id,
         customer_name=(lead.customer_name if lead else None),
         site_address=(getattr(lead, 'project_address', None) if lead else None),
-        scheduled=survey.scheduled_date.strftime('%d %b %Y') if survey.scheduled_date else None,
+        scheduled=survey.scheduled_date.strftime('%d %b %Y %H:%M') if survey.scheduled_date else None,
         completed=survey.completed_date.strftime('%d %b %Y') if survey.completed_date else None,
         flag_label=SurveyFlag.LABELS.get(survey.flag, '') if survey.flag else '',
         comparison=comparison,

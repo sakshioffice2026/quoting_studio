@@ -75,6 +75,7 @@ def create_app(config_name=None):
     from .routes.share_link import share_link_bp
     from .routes.public_share import public_share_bp
     from .routes.config_rules import config_rules_bp
+    from .routes.notification import notification_bp
     from .api.v1 import api_v1_bp
 
     app.register_blueprint(customer_auth_bp)
@@ -108,7 +109,7 @@ def create_app(config_name=None):
     app.register_blueprint(config_rules_bp)
     app.register_blueprint(public_scene_bp)
     app.register_blueprint(api_v1_bp, url_prefix='/api/v1')
-    
+    app.register_blueprint(notification_bp)
     from .access import init_access
     init_access(app)
     csrf.exempt(template_bp)
@@ -167,6 +168,13 @@ def create_app(config_name=None):
                     ids = {str(t.id) for t in
                            ServiceTicket.query.filter_by(tenant_id=tenant_id)}
                     if len(parts) < 3 or parts[1] not in ids:
+                        abort(403)
+                if parts[0] == 'survey_photos':
+                    from .models.survey import SurveyOpening
+                    rows = SurveyOpening.query.filter(
+                        SurveyOpening.tenant_id == tenant_id,
+                        SurveyOpening.photo_refs.contains(filename, autoescape=True))
+                    if not any(filename in o.photo_ref_list for o in rows):
                         abort(403)
             else:
                 abort(403)
