@@ -1,5 +1,5 @@
 """
-Survey Report PDF via WeasyPrint (PRD p.15, p.22).
+Survey Report PDF via ReportLab (PRD p.15, p.22).
 Contents: company branding, Job ID, customer details, quoted vs actual
 dimensions, site photos, surveyor notes, outcome flag and surveyor signature.
 """
@@ -7,7 +7,7 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
-from flask import current_app, render_template_string
+from flask import current_app
 
 from ...extensions import db
 from ...models.lead import Lead
@@ -16,122 +16,6 @@ from ...models.tenant import Tenant
 from . import survey_service
 
 logger = logging.getLogger(__name__)
-
-_HTML = """<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<style>
-  @page { size: A4; margin: 14mm; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 10pt; color: #222; }
-  .head { display: table; width: 100%; margin-bottom: 10px; }
-  .head .l, .head .r { display: table-cell; vertical-align: top; }
-  .head .r { text-align: right; color: #555; font-size: 9pt; }
-  .logo { max-height: 18mm; max-width: 55mm; }
-  h1 { font-size: 16pt; margin: 6px 0 2px 0; }
-  h2 { font-size: 11pt; margin: 16px 0 6px 0; border-bottom: 1px solid #bbb; padding-bottom: 3px; }
-  .sub { color: #666; margin-bottom: 8px; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { border: 1px solid #bbb; padding: 4px 6px; text-align: left; vertical-align: top; font-size: 9pt; }
-  th { background: #f0ece2; }
-  .kv td { border: none; padding: 2px 6px 2px 0; }
-  .kv td.k { color: #666; width: 32mm; }
-  .flag { display: inline-block; padding: 2px 8px; border: 1px solid #999; font-weight: bold; }
-  .delta { color: #b00020; font-weight: bold; }
-  .notes { white-space: pre-wrap; }
-  .photos img { max-width: 56mm; max-height: 42mm; margin: 0 6px 6px 0; border: 1px solid #ccc; }
-  .sign { margin-top: 28px; }
-  .sign .line { border-bottom: 1px solid #444; width: 70mm; height: 14mm; }
-  .sign .cap { color: #666; font-size: 9pt; margin-top: 3px; }
-</style>
-</head>
-<body>
-  <div class="head">
-    <div class="l">
-      {% if logo_uri %}<img class="logo" src="{{ logo_uri }}"><br>{% endif %}
-      <strong>{{ tenant_name }}</strong>
-    </div>
-    <div class="r">
-      {% if tenant_address %}{{ tenant_address }}<br>{% endif %}
-      {% if tenant_phone %}{{ tenant_phone }}<br>{% endif %}
-      {{ tenant_email }}
-    </div>
-  </div>
-
-  <h1>Survey Report</h1>
-  <div class="sub">Job {{ job_ref or '—' }} · Survey #{{ survey.id }} · Generated {{ generated }}</div>
-
-  <table class="kv">
-    <tr><td class="k">Customer</td><td>{{ customer_name or '—' }}</td></tr>
-    <tr><td class="k">Site address</td><td>{{ site_address or '—' }}</td></tr>
-    <tr><td class="k">Surveyor</td><td>{{ survey.surveyor_name or '—' }}</td></tr>
-    <tr><td class="k">Visit date</td><td>{{ scheduled or '—' }}</td></tr>
-    <tr><td class="k">Report date</td><td>{{ completed or '—' }}</td></tr>
-    <tr><td class="k">Outcome</td><td><span class="flag">{{ flag_label or 'Not yet submitted' }}</span></td></tr>
-  </table>
-
-  <h2>Quoted vs actual dimensions (mm)</h2>
-  <table>
-      <tr>
-      <th>Opening</th><th>Quoted W × H × D</th><th>Actual W × H × D</th>
-      <th>Δ Width</th><th>Δ Height</th><th>Δ Depth</th>
-    </tr>
-    {% for r in comparison %}
-    <tr>
-      <td>{{ r.label }}{% if r.unmatched %} <span class="delta">({{ r.unmatched }})</span>{% endif %}</td>
-      <td>{{ r.quoted_width if r.quoted_width is not none else '—' }} × {{ r.quoted_height if r.quoted_height is not none else '—' }} × {{ r.quoted_depth if r.quoted_depth is not none else '—' }}</td>
-      <td>{{ r.actual_width if r.actual_width is not none else '—' }} × {{ r.actual_height if r.actual_height is not none else '—' }} × {{ r.actual_depth if r.actual_depth is not none else '—' }}</td>
-      {% for d in (r.delta_width, r.delta_height, r.delta_depth) %}
-      <td class="{{ 'delta' if d not in (none, 0) }}">{{ ('%+d' % d) if d is not none else '—' }}</td>
-      {% endfor %}
-    </tr>
-    {% endfor %}
-  </table>
-
-  <h2>Site conditions by opening</h2>
-  <table>
-    <tr>
-      <th>Opening</th><th>Room</th><th>Wall (mm)</th><th>Sill (mm)</th><th>Issues</th><th>Notes</th>
-    </tr>
-    {% for o in openings %}
-    <tr>
-      <td>{{ o.opening_label }}</td>
-      <td>{{ o.location_room or '—' }}</td>
-      <td>{{ o.wall_thickness_mm if o.wall_thickness_mm is not none else '—' }}</td>
-      <td>{{ o.sill_height_mm if o.sill_height_mm is not none else '—' }}</td>
-      <td>{{ o.site_issue_flag_list | join(', ') or '—' }}{% if o.issues_accepted_at %}<br><em>Accepted, recorded by {{ o.issues_accepted_name or '—' }}, {{ o.issues_accepted_at.strftime('%d %b %Y') }}</em>{% endif %}</td>
-      <td class="notes">{{ o.site_condition_notes or '' }}</td>
-    </tr>
-    {% endfor %}
-  </table>
-
-  <h2>Surveyor notes</h2>
-  <table class="kv">
-    <tr><td class="k">Site constraints</td><td class="notes">{{ survey.site_constraints or '—' }}</td></tr>
-    <tr><td class="k">Structural notes</td><td class="notes">{{ survey.structural_notes or '—' }}</td></tr>
-    <tr><td class="k">Installation notes</td><td class="notes">{{ survey.installation_notes or '—' }}</td></tr>
-    <tr><td class="k">Adjustment notes</td><td class="notes">{{ survey.adjustment_notes or '—' }}</td></tr>
-    {% if survey.notes %}<tr><td class="k">General notes</td><td class="notes">{{ survey.notes }}</td></tr>{% endif %}
-  </table>
-
-  {% if photos %}
-  <h2>Site photographs</h2>
-  <div class="photos">
-    {% for p in photos %}<img src="{{ p }}">{% endfor %}
-  </div>
-  {% endif %}
-
-   <div class="sign">
-    {% if survey.surveyor_signature %}
-    <img src="{{ survey.surveyor_signature }}" style="display:block; width:70mm; border-bottom:1px solid #444;">
-    {% else %}
-    <div class="line"></div>
-    {% endif %}
-    <div class="cap">Surveyor signature — {{ survey.surveyor_name or '' }}{% if survey.signed_at %} · signed {{ survey.signed_at.strftime('%d %b %Y %H:%M') }} UTC{% endif %}</div>
-  </div>
-</body>
-</html>"""
-
 
 def _upload_root() -> Path:
     return Path(current_app.config['UPLOAD_FOLDER']).resolve()
@@ -174,27 +58,138 @@ def build_survey_pdf(tenant_id: int, survey_id: int) -> tuple[str, bytes]:
             if uri:
                 photos.append(uri)
 
-    html_str = render_template_string(
-        _HTML,
-        tenant_name=(tenant.name if tenant and tenant.name else 'FenestraOne'),
-        tenant_address=getattr(tenant, 'address', None),
-        tenant_phone=getattr(tenant, 'phone', None),
-        tenant_email=(tenant.contact_email if tenant else ''),
-        logo_uri=_file_uri(getattr(tenant, 'logo_path', None)),
-        survey=survey,
-        job_ref=survey.job_id,
-        customer_name=(lead.customer_name if lead else None),
-        site_address=(getattr(lead, 'project_address', None) if lead else None),
-        scheduled=survey.scheduled_date.strftime('%d %b %Y %H:%M') if survey.scheduled_date else None,
-        completed=survey.completed_date.strftime('%d %b %Y') if survey.completed_date else None,
-        flag_label=SurveyFlag.LABELS.get(survey.flag, '') if survey.flag else '',
-        comparison=comparison,
-        openings=openings,
-        photos=photos,
-        generated=datetime.utcnow().strftime('%d %b %Y %H:%M UTC'),
-    )
+        from io import BytesIO
+    from urllib.parse import urlparse
+    from urllib.request import url2pathname
+    from xml.sax.saxutils import escape
 
-    from weasyprint import HTML
-    pdf_bytes = HTML(string=html_str).write_pdf()
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.lib.utils import ImageReader
+    from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    styles = getSampleStyleSheet()
+    h1, h2 = styles['Heading1'], styles['Heading2']
+    body = ParagraphStyle('body', parent=styles['Normal'], fontSize=9, leading=12)
+    width = A4[0] - 28 * mm
+
+    def val(v):
+        return '—' if v is None or v == '' else v
+
+    def para(v):
+        return Paragraph(escape(str(val(v))).replace('\n', '<br/>'), body)
+
+    def table(rows, widths, grid=True):
+        t = Table([[para(c) for c in row] for row in rows],
+                  colWidths=[width * w for w in widths], repeatRows=1 if grid else 0)
+        style = [('VALIGN', (0, 0), (-1, -1), 'TOP')]
+        if grid:
+            style += [('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#bbbbbb')),
+                      ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#f0ece2'))]
+        t.setStyle(TableStyle(style))
+        return t
+
+    def picture(source, max_w, max_h):
+        try:
+            if isinstance(source, str):
+                source = url2pathname(urlparse(source).path)
+            ImageReader(source).getSize()
+            if hasattr(source, 'seek'):
+                source.seek(0)
+            return Image(source, width=max_w, height=max_h, kind='proportional')
+        except Exception:
+            logger.warning('Skipping unreadable image in survey %s report', survey.id)
+            return None
+
+    story = []
+    logo_uri = _file_uri(getattr(tenant, 'logo_path', None))
+    logo = picture(logo_uri, 55 * mm, 18 * mm) if logo_uri else None
+    if logo:
+        logo.hAlign = 'LEFT'
+        story.append(logo)
+    for line in (tenant.name if tenant and tenant.name else 'FenestraOne',
+                 getattr(tenant, 'address', None),
+                 getattr(tenant, 'phone', None),
+                 tenant.contact_email if tenant else None):
+        if line:
+            story.append(para(line))
+
+    generated = datetime.utcnow().strftime('%d %b %Y %H:%M UTC')
+    story += [
+        Paragraph('Survey Report', h1),
+        para(f"Job {val(survey.job_id)} · Survey #{survey.id} · Generated {generated}"),
+        Spacer(1, 4 * mm),
+        table([
+            ['Customer', lead.customer_name if lead else None],
+            ['Site address', getattr(lead, 'project_address', None) if lead else None],
+            ['Surveyor', survey.surveyor_name],
+            ['Visit date', survey.scheduled_date.strftime('%d %b %Y %H:%M') if survey.scheduled_date else None],
+            ['Report date', survey.completed_date.strftime('%d %b %Y') if survey.completed_date else None],
+            ['Outcome', SurveyFlag.LABELS.get(survey.flag) if survey.flag else 'Not yet submitted'],
+        ], [0.22, 0.78], grid=False),
+    ]
+
+    rows = [['Opening', 'Quoted W × H × D', 'Actual W × H × D', 'Width diff', 'Height diff', 'Depth diff']]
+    for r in comparison:
+        rows.append([
+            f"{r['label']} ({r['unmatched']})" if r['unmatched'] else r['label'],
+            ' × '.join(str(val(r[k])) for k in ('quoted_width', 'quoted_height', 'quoted_depth')),
+            ' × '.join(str(val(r[k])) for k in ('actual_width', 'actual_height', 'actual_depth')),
+            *[f'{r[k]:+g}' if r[k] is not None else None
+              for k in ('delta_width', 'delta_height', 'delta_depth')],
+        ])
+    story += [Paragraph('Quoted vs actual dimensions (mm)', h2),
+              table(rows, [0.25, 0.21, 0.21, 0.11, 0.11, 0.11])]
+
+    rows = [['Opening', 'Room', 'Wall (mm)', 'Sill (mm)', 'Issues', 'Notes']]
+    for o in openings:
+        issues = ', '.join(o.site_issue_flag_list) or '—'
+        if o.issues_accepted_at:
+            issues += (f"\nAccepted, recorded by {val(o.issues_accepted_name)}, "
+                       f"{o.issues_accepted_at.strftime('%d %b %Y')}")
+        rows.append([o.opening_label, o.location_room, o.wall_thickness_mm,
+                     o.sill_height_mm, issues, o.site_condition_notes])
+    story += [Paragraph('Site conditions by opening', h2),
+              table(rows, [0.18, 0.14, 0.11, 0.11, 0.22, 0.24])]
+
+    notes = [['Site constraints', survey.site_constraints],
+             ['Structural notes', survey.structural_notes],
+             ['Installation notes', survey.installation_notes],
+             ['Adjustment notes', survey.adjustment_notes]]
+    if survey.notes:
+        notes.append(['General notes', survey.notes])
+    story += [Paragraph('Surveyor notes', h2), table(notes, [0.22, 0.78], grid=False)]
+
+    images = [i for i in (picture(uri, 56 * mm, 42 * mm) for uri in photos) if i]
+    if images:
+        cells = [images[n:n + 3] for n in range(0, len(images), 3)]
+        cells[-1] += [''] * (3 - len(cells[-1]))
+        story += [Paragraph('Site photographs', h2), Table(cells, colWidths=[width / 3] * 3)]
+
+    story.append(Spacer(1, 10 * mm))
+    signature = None
+    if survey.surveyor_signature:
+        import base64
+        try:
+            data = base64.b64decode(survey.surveyor_signature.split(',', 1)[1])
+            signature = picture(BytesIO(data), 70 * mm, 25 * mm)
+        except (IndexError, ValueError):
+            logger.warning('Invalid signature on survey %s', survey.id)
+    if signature:
+        signature.hAlign = 'LEFT'
+        story.append(signature)
+    else:
+        story.append(Spacer(1, 14 * mm))
+    caption = f"Surveyor signature — {survey.surveyor_name or ''}"
+    if survey.signed_at:
+        caption += f" · signed {survey.signed_at.strftime('%d %b %Y %H:%M')} UTC"
+    story += [para('_' * 40), para(caption)]
+
+    buffer = BytesIO()
+    SimpleDocTemplate(buffer, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm,
+                      topMargin=14 * mm, bottomMargin=14 * mm).build(story)
+    pdf_bytes = buffer.getvalue()
     ref = survey.job_id or f'survey_{survey.id}'
     return f'{ref}_survey_report.pdf', pdf_bytes

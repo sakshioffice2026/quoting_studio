@@ -121,6 +121,27 @@
                  class="btn btn-primary btn-sm">+ Add unit</a>
               {% endif %}
               {% if survey.status not in (SurveyStatus.APPROVED, SurveyStatus.REQUOTE) %}
+                          {% if survey.status not in (SurveyStatus.APPROVED, SurveyStatus.REQUOTE) %}
+              <details style="display:inline-block; vertical-align:top;">
+                <summary class="btn btn-secondary btn-sm">Edit</summary>
+                <form method="POST" action="{{ url_for('survey.edit_opening', survey_id=survey.id, opening_id=o.id) }}"
+                      style="margin-top:8px; width:200px; white-space:normal;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  {% for name, text in [('measured_width_mm', 'Width (mm)'), ('measured_height_mm', 'Height (mm)'), ('measured_depth_mm', 'Depth (mm)'), ('wall_thickness_mm', 'Wall (mm)'), ('sill_height_mm', 'Sill (mm)')] %}
+                  <label class="form-label">{{ text }}
+                    <input type="number" min="0" step="1" class="form-control" name="{{ name }}" value="{{ o[name] if o[name] is not none else '' }}">
+                  </label>
+                  {% endfor %}
+                  <label class="form-label">Room
+                    <input type="text" class="form-control" name="location_room" value="{{ o.location_room or '' }}">
+                  </label>
+                  <label class="form-label">Notes
+                    <textarea class="form-control" name="site_condition_notes" rows="2">{{ o.site_condition_notes or '' }}</textarea>
+                  </label>
+                  <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                </form>
+              </details>
+              {% endif %}
               <form method="POST" action="{{ url_for('survey.delete_opening', survey_id=survey.id, opening_id=o.id) }}" style="display:inline;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-secondary btn-sm">Remove</button>
@@ -289,7 +310,7 @@
       {% elif survey.status == SurveyStatus.APPROVED %}
         {% if existing_order %}
         <p class="muted">A Sales Order already exists for this quotation. <a href="{{ url_for('order.detail', order_id=existing_order.id) }}">View Sales Order →</a></p>
-        {% elif accepted_quotation is defined and accepted_quotation %} {% if accepted_quotation is defined and accepted_quotation %}
+        {% elif accepted_quotation is defined and accepted_quotation %}
         <form method="POST" action="{{ url_for('order.create', quotation_id=accepted_quotation.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div class="form-group">
@@ -341,9 +362,19 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="slide-panel-body">
       <div class="slide-panel-grid">
+          {% set pending_units = (comparison or []) | selectattr('unmatched', 'equalto', 'Not measured') | selectattr('label') | list %}
         <div class="form-group">
-          <label class="form-label" for="opening_label">Opening label</label>
+          <label class="form-label" for="opening_label">{{ 'Quoted unit' if pending_units else 'Opening label' }}</label>
+          {% if pending_units %}
+          <select class="form-control" id="opening_label" name="opening_label" required>
+            <option value="">Select unit</option>
+            {% for u in pending_units %}
+            <option value="{{ u.label }}">{{ u.label }} ({{ u.quoted_width }} × {{ u.quoted_height }} × {{ u.quoted_depth }})</option>
+            {% endfor %}
+          </select>
+          {% else %}
           <input class="form-control" type="text" id="opening_label" name="opening_label" placeholder="e.g. L16" required>
+          {% endif %}
         </div>
         <div class="form-group">
           <label class="form-label" for="location_room">Location / room</label>

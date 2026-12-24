@@ -654,3 +654,40 @@ def delete_survey(tenant_id: int, survey_id: int):
         raise LookupError('Survey not found')
     survey_repo.delete(survey)
     db.session.commit()
+
+
+def sync_openings_from_quote(tenant_id: int, survey_id: int) -> int:
+    """Create a survey opening for every quoted unit that has none, pre-filled
+    with the quoted dimensions. Returns the number of openings created."""
+    from ...models.window import Window
+    survey = survey_repo.get_by_id(tenant_id, survey_id)
+    if not survey or not survey.project_id:
+        return 0
+    if survey.status in (SurveyStatus.APPROVED, SurveyStatus.REQUOTE):
+        return 0
+
+    openings = survey_repo.list_openings(tenant_id, survey_id)
+    by_id = {o.id: o for o in openings}
+    by_label = {(o.opening_label or '').strip().lower(): o for o in openings}
+    windows = (Window.query
+               .filter_by(tenant_id=tenant_id, project_id=survey.project_id)
+               .order_by(Window.sequence_order, Window.id).all())
+
+    created = 0
+    for w in windows:
+        if by_id.get(w.survey_opening_id) or by_label.get((w.label or '').strip().lower()):
+            continue
+        opening = survey_repo.create_opening(
+            tenant_id=tenant_id,
+            survey_id=survey.id,
+            opening_label=(w.label or f'Unit {w.id}')[:100],
+            measured_width_mm=w.width_mm,
+            measured_height_mm=w.height_mm,
+            measured_depth_mm=w.depth_mm,
+        )
+        w.survey_opening_id = opening.id
+        created += 1
+
+    if created:
+        db.session.commit()
+    return created

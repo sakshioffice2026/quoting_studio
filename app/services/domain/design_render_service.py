@@ -2,7 +2,7 @@
 Customer-facing design drawings for a Design Approval.
 
 - build_drawings(approval)  -> list of dicts (label, size, details, inline SVG)
-- build_design_pdf(...)     -> PDF bytes (WeasyPrint) with the same drawings
+- build_design_pdf(...)     -> PDF bytes (ReportLab) with the same drawings
 
 Drawings are rendered from approval.design_snapshot_json, i.e. the design as it
 was when it was submitted, never from the live editor.
@@ -660,15 +660,13 @@ _PDF_TEMPLATE = r"""
 
 
 # ------------------------------------------------------------------ #
-#  PDF fallback (Pillow) — used when WeasyPrint's native libraries
-#  (GTK / Pango) are not installed, e.g. on a plain Windows machine.
+#  PDF pages drawn with Pillow, assembled with ReportLab
 # ------------------------------------------------------------------ #
 
 _PAGE_W, _PAGE_H = 1240, 1754   # A4 at 150 dpi
 _INK = (27, 36, 48)
 _MUTED = (107, 114, 128)
 _DIM = (29, 78, 216)
-_WEASY_OK: bool | None = None
 
 
 def _font(size: int, bold: bool = False):
@@ -1114,33 +1112,18 @@ def _build_pdf_pillow(approval, project, tenant, drawings: list) -> bytes:
         pages.append(page)
 
     buf = io.BytesIO()
-    pages[0].save(buf, format="PDF", save_all=True, append_images=pages[1:], resolution=150.0)
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+
+    pdf = canvas.Canvas(buf, pagesize=A4)
+    for sheet in pages:
+        pdf.drawImage(ImageReader(sheet), 0, 0, width=A4[0], height=A4[1])
+        pdf.showPage()
+    pdf.save()
     return buf.getvalue()
 
 
 def build_design_pdf(approval, project, tenant, drawings: list[dict] | None = None) -> bytes:
-    global _WEASY_OK
-
     drawings = drawings if drawings is not None else build_drawings(approval)
-
-    if _WEASY_OK is None:
-        try:
-            from weasyprint import HTML  # noqa: F401
-            _WEASY_OK = True
-        except Exception as exc:  # OSError when GTK/Pango libraries are missing
-            logger.warning("WeasyPrint unavailable (%s); using Pillow PDF fallback", exc)
-            _WEASY_OK = False
-
-    if not _WEASY_OK:
-        return _build_pdf_pillow(approval, project, tenant, drawings)
-
-    from weasyprint import HTML
-
-    markup = render_template_string(
-        _PDF_TEMPLATE,
-        approval=approval,
-        project=project,
-        tenant=tenant,
-        drawings=drawings,
-    )
-    return HTML(string=markup).write_pdf()
+    return _build_pdf_pillow(approval, project, tenant, drawings)

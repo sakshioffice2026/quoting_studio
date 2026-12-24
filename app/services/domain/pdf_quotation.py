@@ -1,5 +1,5 @@
 """
-PDF generation for Quotation (Section 7) via WeasyPrint.
+PDF generation for Quotation (Section 7) via ReportLab.
 Renders the quotation — line items + installation/transport/AMC/warranty
 charge rows + summary totals — to a single A4 PDF.
 """
@@ -303,10 +303,7 @@ def _pdf_symbol(quotation, tenant, safe=False):
 
 def _generate_with_reportlab(quotation, project, tenant) -> bytes:
     """
-    Pure-Python fallback PDF generator — no native GTK/Pango libraries
-    required. Used automatically when WeasyPrint's native dependencies
-    (gobject-2.0-0, pango, etc.) are not installed on the host, which is
-    common on Windows dev machines.
+    Pure-Python PDF generator (ReportLab).
     """
     sym = _pdf_symbol(quotation, tenant, safe=True)
     import io
@@ -475,49 +472,13 @@ def _generate_with_reportlab(quotation, project, tenant) -> bytes:
 
 
 def generate_quotation_pdf(quotation, project, tenant) -> bytes:
-    """
-    Render a Quotation as PDF.
-    Tries WeasyPrint first (matches the on-screen HTML layout exactly).
-    Falls back to a pure-Python reportlab renderer when WeasyPrint's native
-    GTK/Pango libraries aren't installed on the host (common on Windows) —
-    no system-level install required for the fallback path.
-    Returns raw PDF bytes. Raises only if both paths fail.
-    """
+    """Render a Quotation as PDF with ReportLab. Returns raw PDF bytes."""
     try:
-        from weasyprint import HTML
-        from jinja2 import Environment
-
-        env = Environment()
-        tmpl = env.from_string(_PDF_TEMPLATE)
-        html_str = tmpl.render(
-            quotation=quotation,
-            project=project,
-            tenant=tenant,
-            logo_uri=_logo_uri(tenant),
-            sym=_pdf_symbol(quotation, tenant, safe=False),
-            visuals=_load_visuals(quotation),
-        )
-
-        pdf_bytes = HTML(string=html_str).write_pdf()
-        logger.info('Quotation PDF rendered (WeasyPrint): %s size=%d bytes',
-                    quotation.quotation_number, len(pdf_bytes))
-        return pdf_bytes
-
-    except (ImportError, OSError) as exc:
-        logger.warning(
-            'WeasyPrint unavailable (%s) — falling back to reportlab for quotation %s',
-            exc, quotation.quotation_number,
-        )
-        try:
-            pdf_bytes = _generate_with_reportlab(quotation, project, tenant)
-            logger.info('Quotation PDF rendered (reportlab fallback): %s size=%d bytes',
-                        quotation.quotation_number, len(pdf_bytes))
-            return pdf_bytes
-        except Exception as fallback_exc:
-            logger.exception('reportlab fallback also failed for quotation %s: %s',
-                              quotation.quotation_number, fallback_exc)
-            raise
+        pdf_bytes = _generate_with_reportlab(quotation, project, tenant)
     except Exception as exc:
         logger.exception('PDF generation error for quotation %s: %s',
-                          quotation.quotation_number, exc)
+                         quotation.quotation_number, exc)
         raise
+    logger.info('Quotation PDF rendered (ReportLab): %s size=%d bytes',
+                quotation.quotation_number, len(pdf_bytes))
+    return pdf_bytes

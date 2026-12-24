@@ -7,7 +7,7 @@ One PDF that carries everything the customer needs:
   - manufacturing jobs (actual jobs once an order exists, planned process before)
   - terms
 
-Rendered with WeasyPrint. Does not need LibreOffice or the DOCX template.
+Rendered with ReportLab. Does not need LibreOffice or the DOCX template.
 """
 from __future__ import annotations
 
@@ -533,36 +533,11 @@ def generate_master_quote_pdf(
         currency_symbol = tenant.currency_symbol if tenant is not None else "\u20b9"
     sec = _resolve_sections(quotation, sections)
     visual_url = None
-    context = _build_context(quotation, project, tenant, currency_symbol)
-    copy_data = generate_proposal_copy(context["llm_input"], use_llm=use_llm)
-
-    html = _TEMPLATE.render(
-        sec=sec,
-        s=context["scalars"],
-        item_rows=context["item_rows"],
-        charge_rows=context["charge_rows"],
-        copy=copy_data,
-        manufacturing=_manufacturing_section(quotation),
-        visual_url=visual_url,
-        qr=_qr_data_uri(visual_url) if visual_url else None,
-        annexure=_annexure(quotation, sec),
-    )
-
-    try:
-        from weasyprint import HTML
-    except (ImportError, OSError) as exc:
-        logger.warning("WeasyPrint unavailable (%s); using reportlab for master quote %s",
-                       exc, quotation.quotation_number)
-        return _generate_with_reportlab(quotation, project, tenant, use_llm, currency_symbol, visual_url, sec)
-
-    pdf_bytes = HTML(string=html).write_pdf()
-    logger.info("Master quote PDF rendered: %s size=%d bytes",
-                quotation.quotation_number, len(pdf_bytes))
-    return pdf_bytes
+    return _generate_with_reportlab(quotation, project, tenant, use_llm, currency_symbol, visual_url, sec)
 
 
 # ------------------------------------------------------------------ #
-#  reportlab fallback (pure Python, no GTK/Pango needed — works on Windows)
+#  ReportLab renderer
 # ------------------------------------------------------------------ #
 
 def _generate_with_reportlab(quotation, project, tenant, use_llm: bool, currency_symbol: str, visual_url: str | None = None, sec: dict | None = None) -> bytes:

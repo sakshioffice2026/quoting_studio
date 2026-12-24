@@ -1,5 +1,5 @@
 """
-Sales Order Confirmation PDF via WeasyPrint (PRD p.15, p.22).
+Sales Order Confirmation PDF via ReportLab (PRD p.15, p.22).
 Contents: company branding, Job ID, customer details, final price, payment
 terms, delivery timeline and order reference.
 """
@@ -15,84 +15,6 @@ from ...models.order import Order
 from ...models.tenant import Tenant
 
 logger = logging.getLogger(__name__)
-
-_HTML = """<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<style>
-  @page { size: A4; margin: 16mm; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 10pt; color: #222; }
-  .head { display: table; width: 100%; margin-bottom: 10px; }
-  .head .l, .head .r { display: table-cell; vertical-align: top; }
-  .head .r { text-align: right; color: #555; font-size: 9pt; }
-  .logo { max-height: 18mm; max-width: 55mm; }
-  h1 { font-size: 17pt; margin: 8px 0 2px 0; }
-  h2 { font-size: 11pt; margin: 18px 0 6px 0; border-bottom: 1px solid #bbb; padding-bottom: 3px; }
-  .sub { color: #666; margin-bottom: 8px; }
-  table { width: 100%; border-collapse: collapse; }
-  .kv td { padding: 3px 6px 3px 0; vertical-align: top; }
-  .kv td.k { color: #666; width: 42mm; }
-  .total { margin-top: 10px; font-size: 14pt; font-weight: bold; }
-  .box { border: 1px solid #bbb; padding: 8px 10px; white-space: pre-wrap; }
-  .foot { margin-top: 24px; color: #777; font-size: 8.5pt; }
-</style>
-</head>
-<body>
-  <div class="head">
-    <div class="l">
-      {% if logo_uri %}<img class="logo" src="{{ logo_uri }}"><br>{% endif %}
-      <strong>{{ tenant_name }}</strong>
-    </div>
-    <div class="r">
-      {% if tenant_address %}{{ tenant_address }}<br>{% endif %}
-      {% if tenant_phone %}{{ tenant_phone }}<br>{% endif %}
-      {{ tenant_email }}
-    </div>
-  </div>
-
-  <h1>Sales Order Confirmation</h1>
-  <div class="sub">Order {{ order.order_number }} · Job {{ order.job_id or '—' }} · Generated {{ generated }}</div>
-
-  <h2>Customer</h2>
-  <table class="kv">
-    <tr><td class="k">Name</td><td>{{ customer_name or '—' }}</td></tr>
-    <tr><td class="k">Phone</td><td>{{ customer_phone or '—' }}</td></tr>
-    <tr><td class="k">Email</td><td>{{ customer_email or '—' }}</td></tr>
-    <tr><td class="k">Site address</td><td>{{ site_address or '—' }}</td></tr>
-  </table>
-
-  <h2>Order details</h2>
-  <table class="kv">
-    <tr><td class="k">Order reference</td><td>{{ order.order_number }}</td></tr>
-    {% if order.contract_ref %}<tr><td class="k">Contract reference</td><td>{{ order.contract_ref }}</td></tr>{% endif %}
-    <tr><td class="k">Quotation</td><td>{{ quotation_number or '—' }}</td></tr>
-    <tr><td class="k">Status</td><td>{{ order.status_label }}</td></tr>
-    {% if order.order_confirmed_at %}
-    <tr><td class="k">Confirmed</td><td>{{ order.order_confirmed_at.strftime('%d %b %Y') }}{% if order.order_confirmed_by_name %} by {{ order.order_confirmed_by_name }}{% endif %}</td></tr>
-    {% endif %}
-  </table>
-
-  <h2>Final price</h2>
-  <div class="total">{{ price }}</div>
-
-  <h2>Payment terms</h2>
-  <div class="box">{{ order.payment_terms or '—' }}</div>
-
-  <h2>Delivery &amp; installation timeline</h2>
-  <table class="kv">
-    <tr><td class="k">Delivery window</td><td>{{ delivery_window }}</td></tr>
-    <tr><td class="k">Promised delivery</td><td>{{ promised or '—' }}</td></tr>
-  </table>
-
-  {% if order.notes %}
-  <h2>Notes</h2>
-  <div class="box">{{ order.notes }}</div>
-  {% endif %}
-
-  <div class="foot">This document confirms the commercial terms of the order referenced above.</div>
-</body>
-</html>"""
 
 
 def _file_uri(relative_path):
@@ -131,25 +53,110 @@ def build_order_pdf(tenant_id: int, order_id: int) -> tuple[str, bytes]:
     else:
         delivery_window = start or end or '—'
 
-    html_str = render_template_string(
-        _HTML,
-        tenant_name=(tenant.name if tenant and tenant.name else 'FenestraOne'),
-        tenant_address=getattr(tenant, 'address', None),
-        tenant_phone=getattr(tenant, 'phone', None),
-        tenant_email=(tenant.contact_email if tenant else ''),
-        logo_uri=_file_uri(getattr(tenant, 'logo_path', None)),
-        order=order,
-        customer_name=(lead.customer_name if lead else None),
-        customer_phone=(lead.phone if lead else None),
-        customer_email=(lead.email if lead else None),
-        site_address=(getattr(lead, 'project_address', None) if lead else None),
-        quotation_number=(quotation.quotation_number if quotation else None),
-        price=price,
-        delivery_window=delivery_window,
-        promised=_fmt_date(order.promised_delivery_date),
-        generated=datetime.utcnow().strftime('%d %b %Y %H:%M UTC'),
-    )
+    from io import BytesIO
+    from urllib.parse import urlparse
+    from urllib.request import url2pathname
+    from xml.sax.saxutils import escape
 
-    from weasyprint import HTML
-    pdf_bytes = HTML(string=html_str).write_pdf()
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    font, bold = 'Helvetica', 'Helvetica-Bold'
+    try:
+        pdfmetrics.registerFont(TTFont('Arial', r'C:\Windows\Fonts\arial.ttf'))
+        pdfmetrics.registerFont(TTFont('Arial-Bold', r'C:\Windows\Fonts\arialbd.ttf'))
+        pdfmetrics.registerFontFamily('Arial', normal='Arial', bold='Arial-Bold')
+        font, bold = 'Arial', 'Arial-Bold'
+    except Exception:
+        logger.warning('Arial not available; some currency symbols may not render')
+
+    styles = getSampleStyleSheet()
+    body = ParagraphStyle('body', parent=styles['Normal'], fontName=font, fontSize=10, leading=14)
+    h1 = ParagraphStyle('h1', parent=styles['Heading1'], fontName=bold)
+    h2 = ParagraphStyle('h2', parent=styles['Heading2'], fontName=bold, fontSize=11)
+    total = ParagraphStyle('total', parent=body, fontName=bold, fontSize=14, leading=18)
+    width = A4[0] - 32 * mm
+
+    def para(v, style=body):
+        text = '—' if v is None or v == '' else str(v)
+        return Paragraph(escape(text).replace('\n', '<br/>'), style)
+
+    def kv(rows):
+        t = Table([[para(k), para(v)] for k, v in rows], colWidths=[42 * mm, width - 42 * mm])
+        t.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                               ('LEFTPADDING', (0, 0), (-1, -1), 0)]))
+        return t
+
+    def box(v):
+        t = Table([[para(v)]], colWidths=[width])
+        t.setStyle(TableStyle([('BOX', (0, 0), (-1, -1), 0.5, colors.HexColor('#bbbbbb'))]))
+        return t
+
+    story = []
+    logo_uri = _file_uri(getattr(tenant, 'logo_path', None))
+    if logo_uri:
+        try:
+            path = url2pathname(urlparse(logo_uri).path)
+            ImageReader(path).getSize()
+            logo = Image(path, width=55 * mm, height=18 * mm, kind='proportional')
+            logo.hAlign = 'LEFT'
+            story.append(logo)
+        except Exception:
+            logger.warning('Skipping unreadable logo for order %s', order.id)
+
+    for line in (tenant.name if tenant and tenant.name else 'FenestraOne',
+                 getattr(tenant, 'address', None),
+                 getattr(tenant, 'phone', None),
+                 tenant.contact_email if tenant else None):
+        if line:
+            story.append(para(line))
+
+    generated = datetime.utcnow().strftime('%d %b %Y %H:%M UTC')
+    story += [
+        Paragraph('Sales Order Confirmation', h1),
+        para(f"Order {order.order_number} · Job {order.job_id or '—'} · Generated {generated}"),
+        Paragraph('Customer', h2),
+        kv([('Name', lead.customer_name if lead else None),
+            ('Phone', lead.phone if lead else None),
+            ('Email', lead.email if lead else None),
+            ('Site address', getattr(lead, 'project_address', None) if lead else None)]),
+    ]
+
+    details = [('Order reference', order.order_number)]
+    if order.contract_ref:
+        details.append(('Contract reference', order.contract_ref))
+    details += [('Quotation', quotation.quotation_number if quotation else None),
+                ('Status', order.status_label)]
+    if order.order_confirmed_at:
+        confirmed = _fmt_date(order.order_confirmed_at)
+        if order.order_confirmed_by_name:
+            confirmed += f' by {order.order_confirmed_by_name}'
+        details.append(('Confirmed', confirmed))
+
+    story += [
+        Paragraph('Order details', h2),
+        kv(details),
+        Paragraph('Final price', h2),
+        para(price, total),
+        Paragraph('Payment terms', h2),
+        box(order.payment_terms),
+        Paragraph('Delivery &amp; installation timeline', h2),
+        kv([('Delivery window', delivery_window),
+            ('Promised delivery', _fmt_date(order.promised_delivery_date))]),
+    ]
+    if order.notes:
+        story += [Paragraph('Notes', h2), box(order.notes)]
+    story += [Spacer(1, 8 * mm),
+              para('This document confirms the commercial terms of the order referenced above.')]
+
+    buffer = BytesIO()
+    SimpleDocTemplate(buffer, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm,
+                      topMargin=16 * mm, bottomMargin=16 * mm).build(story)
+    pdf_bytes = buffer.getvalue()
     return f'{order.order_number}_order_confirmation.pdf', pdf_bytes

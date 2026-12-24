@@ -109,6 +109,7 @@ def detail(survey_id):
         flash('Survey not found.', 'error')
         return redirect(url_for('leads.index'))
     lead = lead_service.get_lead(current_user.tenant_id, survey.lead_id)
+    survey_service.sync_openings_from_quote(current_user.tenant_id, survey_id)
     openings = survey.openings.all()
     comparison = survey_service.dimension_comparison(current_user.tenant_id, survey_id)
     accepted_quotation = None
@@ -172,7 +173,24 @@ def add_opening(survey_id):
         flash(str(exc), 'error')
     return redirect(url_for('survey.detail', survey_id=survey_id))
 
-
+@survey_bp.route('/surveys/<int:survey_id>/openings/<int:opening_id>/edit', methods=['POST'])
+@login_required
+def edit_opening(survey_id, opening_id):
+    try:
+        survey_service.update_opening(
+            current_user.tenant_id, opening_id,
+            location_room=request.form.get('location_room') or None,
+            measured_width_mm=request.form.get('measured_width_mm', type=int),
+            measured_height_mm=request.form.get('measured_height_mm', type=int),
+            measured_depth_mm=request.form.get('measured_depth_mm', type=int),
+            wall_thickness_mm=request.form.get('wall_thickness_mm', type=int),
+            sill_height_mm=request.form.get('sill_height_mm', type=int),
+            site_condition_notes=request.form.get('site_condition_notes') or None,
+        )
+        flash('Opening updated.', 'success')
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+    return redirect(url_for('survey.detail', survey_id=survey_id))
 @survey_bp.route('/surveys/<int:survey_id>/openings/<int:opening_id>/photos', methods=['POST'])
 @login_required
 def upload_opening_photos(survey_id, opening_id):

@@ -1,10 +1,8 @@
 """
-Manufacturing Export PDF via WeasyPrint.
+Manufacturing Export PDF via ReportLab.
 Final production specification for all manufacturing jobs of one order.
 """
 import logging
-
-from flask import render_template_string
 
 from ...extensions import db
 from ...models import Order
@@ -29,69 +27,6 @@ def _logo_uri(tenant):
     except ValueError:
         return None
     return full.as_uri() if full.is_file() else None
-_HTML = """<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<style>
-  @page { size: A4 landscape; margin: 14mm; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 10pt; color: #222; }
-  h1 { font-size: 16pt; margin: 0 0 2px 0; }
-  .sub { color: #666; margin-bottom: 12px; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { border: 1px solid #bbb; padding: 5px 6px; text-align: left; vertical-align: top; }
-  th { background: #f0ece2; }
-</style>
-</head>
-<body>
-   <div style="display:table;width:100%;margin-bottom:6px;">
-    <div style="display:table-cell;vertical-align:top;">
-      {% if logo_uri %}<img src="{{ logo_uri }}" style="max-height:16mm;max-width:50mm;display:block;margin-bottom:3px;">{% endif %}
-      <strong>{{ tenant_name }}</strong>
-    </div>
-    <div style="display:table-cell;vertical-align:top;text-align:right;color:#555;font-size:9pt;">
-      {% if tenant_address %}{{ tenant_address }}<br>{% endif %}
-      {% if tenant_phone %}{{ tenant_phone }}<br>{% endif %}
-      {{ tenant_email }}
-    </div>
-  </div>
-  <h1>Manufacturing Export</h1>
-  <div class="sub">
-    Customer: {{ customer_name or '—' }}{% if customer_phone %} · {{ customer_phone }}{% endif %}{% if site_address %} · {{ site_address }}{% endif %}
-  </div>
-  <div class="sub">
-    Order {{ order.order_number }}{% if job_ref %} · Job {{ job_ref }}{% endif %}
-    · Generated {{ generated }}
-  </div>
-  <table>
-    <tr>
-      <th>Job No.</th><th>Opening</th><th>W × H × D (mm)</th><th>Shape</th>
-      <th>Material / Finish</th><th>Profile codes</th><th>Batch ref</th>
-      <th>Status</th><th>Planned</th>
-      <th>Glazing</th><th>Finish</th><th>Security / Fire</th>
-      <th>Add-ons / Hardware</th><th>Compliance</th>
-    </tr>
-    {% for r in rows %}
-    <tr>
-      <td>{{ r.job_number }}</td>
-      <td>{{ r.opening }}</td>
-      <td>{{ r.size }}</td>
-      <td>{{ r.shape }}</td>
-      <td>{{ r.material }}</td>
-      <td>{{ r.profiles }}</td>
-      <td>{{ r.batch }}</td>
-      <td>{{ r.status }}</td>
-      <td>{{ r.planned }}</td>
-      <td>{{ r.glazing }}</td>
-      <td>{{ r.finish }}</td>
-      <td>{{ r.ratings }}</td>
-      <td>{{ r.add_ons }}</td>
-      <td>{{ r.compliance }}</td>
-    </tr>
-    {% endfor %}
-  </table>
-</body>
-</html>"""
 
 
 def build_manufacturing_pdf(tenant_id: int, order_id: int) -> tuple[str, bytes]:
@@ -128,22 +63,85 @@ def build_manufacturing_pdf(tenant_id: int, order_id: int) -> tuple[str, bytes]:
     from ...models.lead import Lead
     lead = Lead.query.filter_by(tenant_id=tenant_id, project_id=order.project_id).first()
     from datetime import datetime
-    html_str = render_template_string(
-        _HTML,
-        tenant_name=(tenant.name if tenant and getattr(tenant, 'name', None) else 'FenestraOne'),
-        order=order,
-        job_ref=jobs[0].job_id,
-        tenant_address=getattr(tenant, 'address', None),
-        tenant_phone=getattr(tenant, 'phone', None),
-        tenant_email=(getattr(tenant, 'contact_email', None) or ''),
-        logo_uri=_logo_uri(tenant),
-        customer_name=(lead.customer_name if lead else None),
-        customer_phone=(lead.phone if lead else None),
-        site_address=(getattr(lead, 'project_address', None) if lead else None),
-        rows=rows,
-        generated=datetime.utcnow().strftime('%d %b %Y %H:%M UTC'),
-    )
+    from io import BytesIO
+    from urllib.parse import urlparse
+    from urllib.request import url2pathname
+    from xml.sax.saxutils import escape
 
-    from weasyprint import HTML
-    pdf_bytes = HTML(string=html_str).write_pdf()
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.lib.utils import ImageReader
+    from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Table, TableStyle
+
+    styles = getSampleStyleSheet()
+    body = ParagraphStyle('body', parent=styles['Normal'], fontSize=9, leading=12)
+    cell = ParagraphStyle('cell', parent=body, fontSize=7, leading=9)
+    head = ParagraphStyle('head', parent=cell, fontName='Helvetica-Bold')
+    width = landscape(A4)[0] - 20 * mm
+
+    def para(v, style=body):
+        text = '' if v is None else str(v)
+        return Paragraph(escape(text).replace('\n', '<br/>'), style)
+
+    story = []
+    logo_uri = _logo_uri(tenant)
+    if logo_uri:
+        try:
+            path = url2pathname(urlparse(logo_uri).path)
+            ImageReader(path).getSize()
+            logo = Image(path, width=50 * mm, height=16 * mm, kind='proportional')
+            logo.hAlign = 'LEFT'
+            story.append(logo)
+        except Exception:
+            logger.warning('Skipping unreadable logo for order %s', order.id)
+
+    for line in (tenant.name if tenant and getattr(tenant, 'name', None) else 'FenestraOne',
+                 getattr(tenant, 'address', None),
+                 getattr(tenant, 'phone', None),
+                 getattr(tenant, 'contact_email', None)):
+        if line:
+            story.append(para(line))
+
+    customer = [lead.customer_name if lead else None,
+                lead.phone if lead else None,
+                getattr(lead, 'project_address', None) if lead else None]
+    reference = f'Order {order.order_number}'
+    if jobs[0].job_id:
+        reference += f' · Job {jobs[0].job_id}'
+    reference += f" · Generated {datetime.utcnow().strftime('%d %b %Y %H:%M UTC')}"
+
+    story += [
+        Paragraph('Manufacturing Export', styles['Heading1']),
+        para('Customer: ' + (' · '.join(v for v in customer if v) or '—')),
+        para(reference),
+    ]
+
+    columns = [
+        ('Job No.', 'job_number', 8), ('Opening', 'opening', 8),
+        ('W × H × D (mm)', 'size', 8), ('Shape', 'shape', 6),
+        ('Material / Finish', 'material', 8), ('Profile codes', 'profiles', 8),
+        ('Batch ref', 'batch', 6), ('Status', 'status', 7),
+        ('Planned', 'planned', 7), ('Glazing', 'glazing', 7),
+        ('Finish', 'finish', 6), ('Security / Fire', 'ratings', 6),
+        ('Add-ons / Hardware', 'add_ons', 8), ('Compliance', 'compliance', 7),
+    ]
+    data = [[para(title, head) for title, _, _ in columns]]
+    data += [[para(r[key], cell) for _, key, _ in columns] for r in rows]
+    table = Table(data, colWidths=[width * w / 100 for _, _, w in columns],
+                  repeatRows=1, spaceBefore=4 * mm)
+    table.setStyle(TableStyle([
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#bbbbbb')),
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#f0ece2')),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 3),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 3),
+    ]))
+    story.append(table)
+
+    buffer = BytesIO()
+    SimpleDocTemplate(buffer, pagesize=landscape(A4), leftMargin=10 * mm, rightMargin=10 * mm,
+                      topMargin=14 * mm, bottomMargin=14 * mm).build(story)
+    pdf_bytes = buffer.getvalue()
     return f'{order.order_number}_manufacturing.pdf', pdf_bytes
