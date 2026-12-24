@@ -34,19 +34,26 @@ _MAX_PHOTOS_PER_REQUEST = 10
 
 def _save_site_photos(file_list):
     """Save uploaded site photos under uploads/survey_photos and return the
-    relative paths (served via /uploads/<path>). Invalid files are skipped."""
+    relative paths (served via /uploads/<path>). Skipped files are reported."""
     saved = []
+    skipped = []
+    files = [f for f in (file_list or []) if f and f.filename]
     folder = os.path.join(current_app.config['UPLOAD_FOLDER'], 'survey_photos')
-    for f in (file_list or [])[:_MAX_PHOTOS_PER_REQUEST]:
-        if not f or not f.filename:
-            continue
+    for f in files[:_MAX_PHOTOS_PER_REQUEST]:
         ext = os.path.splitext(secure_filename(f.filename))[1].lower()
         if ext not in _PHOTO_EXT:
+            skipped.append(f.filename)
             continue
         os.makedirs(folder, exist_ok=True)
         name = f'{uuid.uuid4().hex}{ext}'
         f.save(os.path.join(folder, name))
         saved.append(f'survey_photos/{name}')
+    if skipped:
+        flash(f'Skipped, only JPG, PNG or WEBP allowed: {", ".join(skipped)}', 'error')
+    over_limit = files[_MAX_PHOTOS_PER_REQUEST:]
+    if over_limit:
+        flash(f'{len(over_limit)} photo(s) not uploaded: the limit is '
+              f'{_MAX_PHOTOS_PER_REQUEST} per upload.', 'error')
     return saved
 
 
@@ -113,8 +120,12 @@ def detail(survey_id):
                                          status=QuotationStatus.ACCEPTED)
                               .order_by(Quotation.id.desc())
                               .first())
+        existing_order = None
+    if accepted_quotation:
+        from ..services.domain import order_service
+        existing_order = order_service.get_for_quotation(current_user.tenant_id, accepted_quotation.id)
     return render_template('survey_detail.html', survey=survey, lead=lead, openings=openings,
-                           comparison=comparison, accepted_quotation=accepted_quotation,
+                           comparison=comparison, accepted_quotation=accepted_quotation, existing_order=existing_order,
                            SurveyStatus=SurveyStatus, SurveyFlag=SurveyFlag,
                            surveyors=User.query.filter(
                                User.tenant_id == current_user.tenant_id,
@@ -208,12 +219,27 @@ def delete_opening(survey_id, opening_id):
 @login_required
 def accept_issues(survey_id):
     try:
-        survey_service.accept_issues(current_user.tenant_id, survey_id)
+        survey_service.accept_issues(
+            current_user.tenant_id, survey_id,
+            accepted_by=current_user.id,
+            accepted_name=current_user.full_name,
+        )
         flash('Site issues accepted by customer.', 'success')
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('survey.detail', survey_id=survey_id))
 
+
+@survey_bp.route('/surveys/<int:survey_id>/apply-dimensions', methods=['POST'])
+@login_required
+def apply_dimensions(survey_id):
+    try:
+        count = survey_service.apply_surveyed_dimensions(current_user.tenant_id, survey_id)
+        flash(f'Surveyed sizes applied to {count} unit(s) and the draft quote repriced. '
+              'Review it before sending.', 'success')
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+    return redirect(url_for('survey.detail', survey_id=survey_id))
 
 @survey_bp.route('/surveys/<int:survey_id>/assign', methods=['POST'])
 @login_required
@@ -243,6 +269,7 @@ def complete(survey_id):
             site_constraints=_optional_text('site_constraints'),
             structural_notes=_optional_text('structural_notes'),
             installation_notes=_optional_text('installation_notes'),
+            signature=request.form.get('surveyor_signature') or None,
         )
         flash('Survey report submitted for Admin review.', 'success')
     except (ValueError, LookupError) as exc:

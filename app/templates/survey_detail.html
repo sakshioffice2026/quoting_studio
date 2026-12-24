@@ -37,7 +37,7 @@
       {{ stage_tracker(ns.step) }}
     </div>
 
-    {% if survey.status == 'SURVEY-ISSUES_FOUND' %}
+        {% if survey.status == 'SURVEY-ISSUES_FOUND' and survey.has_blocking_issues %}
     <div class="ui-card" style="border-color:var(--warning); background:#FDF8EC;">
             Site issues flagged on one or more openings. Resolve on-site or have the customer accept them before submitting the survey report.
     </div>
@@ -50,7 +50,7 @@
         Add opening
       </button>
 
-      {% if survey.status == 'SURVEY-ISSUES_FOUND' %}
+      {% if survey.status == 'SURVEY-ISSUES_FOUND' and survey.has_blocking_issues %}
       <form method="POST" action="{{ url_for('survey.accept_issues', survey_id=survey.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="qa-btn">
@@ -94,6 +94,9 @@
             <td>
               {% if o.site_issue_flag_list %}
                 {% for flag in o.site_issue_flag_list %}{{ pill(flag, 'warn') }}{% endfor %}
+                {% if o.issues_accepted_at %}
+                <div class="muted" style="font-size:11px;">Accepted, recorded by {{ o.issues_accepted_name or '—' }}, {{ o.issues_accepted_at.strftime('%d %b %Y') }}</div>
+                {% endif %}
               {% else %}<span class="muted">—</span>{% endif %}
             </td>
             <td class="muted" style="font-size:12px;">{{ o.site_condition_notes or '' }}</td>
@@ -207,6 +210,52 @@
           <label class="form-label" for="adjustment_notes">Adjustment notes (required for Minor Change or Requote Required)</label>
           <textarea class="form-control" id="adjustment_notes" name="adjustment_notes" rows="3">{{ survey.adjustment_notes or '' }}</textarea>
         </div>
+          <div class="form-group">
+          <label class="form-label">Surveyor signature</label>
+          <canvas id="signaturePad" width="500" height="150"
+                  style="display:block; width:100%; max-width:500px; background:#fff; border:1px solid #ccc; border-radius:6px; touch-action:none;"></canvas>
+          <input type="hidden" name="surveyor_signature" id="surveyor_signature">
+          <button type="button" class="btn btn-secondary btn-sm" id="clearSignature" style="margin-top:6px;">Clear</button>
+        </div>
+        <script>
+          (function () {
+            var canvas = document.getElementById('signaturePad');
+            var ctx = canvas.getContext('2d');
+            var drawing = false, signed = false;
+            ctx.lineWidth = 2;
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = '#111';
+            function point(e) {
+              var r = canvas.getBoundingClientRect();
+              return [(e.clientX - r.left) * canvas.width / r.width,
+                      (e.clientY - r.top) * canvas.height / r.height];
+            }
+            canvas.addEventListener('pointerdown', function (e) {
+              drawing = true;
+              canvas.setPointerCapture(e.pointerId);
+              var p = point(e);
+              ctx.beginPath();
+              ctx.moveTo(p[0], p[1]);
+            });
+            canvas.addEventListener('pointermove', function (e) {
+              if (!drawing) return;
+              var p = point(e);
+              ctx.lineTo(p[0], p[1]);
+              ctx.stroke();
+              signed = true;
+            });
+            ['pointerup', 'pointercancel'].forEach(function (name) {
+              canvas.addEventListener(name, function () { drawing = false; });
+            });
+            document.getElementById('clearSignature').addEventListener('click', function () {
+              ctx.clearRect(0, 0, canvas.width, canvas.height);
+              signed = false;
+            });
+            canvas.closest('form').addEventListener('submit', function () {
+              document.getElementById('surveyor_signature').value = signed ? canvas.toDataURL('image/png') : '';
+            });
+          })();
+        </script>
         <button type="submit" class="btn btn-primary">Submit survey report →</button>
       </form>
 
@@ -231,14 +280,16 @@
           {% if survey.flag == SurveyFlag.MINOR_CHANGE %}
           <div class="form-group">
             <label class="form-label" for="price_adjustment_note">Price decision (existing quote still applies, or minor price adjustment)</label>
-            <textarea class="form-control" id="price_adjustment_note" name="price_adjustment_note" rows="2"></textarea>
+            <textarea class="form-control" id="price_adjustment_note" name="price_adjustment_note" rows="2" required></textarea>
           </div>
           {% endif %}
           <button type="submit" class="btn btn-primary">Approve survey</button>
         </form>
         {% endif %}
       {% elif survey.status == SurveyStatus.APPROVED %}
-        {% if accepted_quotation is defined and accepted_quotation %}
+        {% if existing_order %}
+        <p class="muted">A Sales Order already exists for this quotation. <a href="{{ url_for('order.detail', order_id=existing_order.id) }}">View Sales Order →</a></p>
+        {% elif accepted_quotation is defined and accepted_quotation %} {% if accepted_quotation is defined and accepted_quotation %}
         <form method="POST" action="{{ url_for('order.create', quotation_id=accepted_quotation.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div class="form-group">
@@ -268,6 +319,11 @@
         {% endif %}
       {% elif survey.status == SurveyStatus.REQUOTE %}
       <p class="muted">Job returned to Quote. Revise the quotation and send it for customer approval.</p>
+        <form method="POST" action="{{ url_for('survey.apply_dimensions', survey_id=survey.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <p class="muted" style="font-size:12px;">Applies the surveyed sizes to the units and reprices them in the draft quote. Manual price overrides on resized units are replaced.</p>
+        <button type="submit" class="btn btn-primary">Apply surveyed sizes to revised quote</button>
+      </form>
       {% endif %}
       {% endif %}
     </div>

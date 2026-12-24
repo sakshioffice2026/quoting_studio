@@ -60,7 +60,8 @@ class Survey(db.Model):
     site_constraints   = db.Column(db.Text, nullable=True)
     structural_notes   = db.Column(db.Text, nullable=True)
     installation_notes = db.Column(db.Text, nullable=True)
-
+    surveyor_signature = db.Column(db.Text(16777215), nullable=True)   # PNG data URI
+    signed_at          = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     updated_at = db.Column(
         db.DateTime, default=datetime.utcnow,
@@ -90,7 +91,8 @@ class Survey(db.Model):
     @property
     def has_blocking_issues(self) -> bool:
         return self.openings.filter(SurveyOpening.site_issue_flags.isnot(None)) \
-            .filter(SurveyOpening.site_issue_flags != '').count() > 0
+        .filter(SurveyOpening.site_issue_flags != '') \
+        .filter(SurveyOpening.issues_accepted_at.is_(None)).count() > 0
 
     def to_dict(self) -> dict:
         return {
@@ -140,7 +142,9 @@ class SurveyOpening(db.Model):
     site_condition_notes = db.Column(db.Text, nullable=True)
     photo_refs           = db.Column(db.Text, nullable=True)   # JSON list of uploaded file paths
     site_issue_flags     = db.Column(db.Text, nullable=True)   # JSON list, e.g. ["out-of-square","damp"]
-
+    issues_accepted_by   = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    issues_accepted_name = db.Column(db.String(200), nullable=True)
+    issues_accepted_at   = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     updated_at = db.Column(
         db.DateTime, default=datetime.utcnow,

@@ -148,6 +148,9 @@ def create_app(config_name=None):
             elif current_user.is_admin:
                 tenant_id = current_user.tenant_id
                 parts = filename.split('/')
+                import re
+                if len(parts) > 1 and not re.fullmatch(r'[a-z0-9_-]+', parts[0]):
+                    abort(403)
                 if (parts[0] in ('projects', 'proposals')
                         and parts[1:2] != [str(tenant_id)]):
                     abort(403)

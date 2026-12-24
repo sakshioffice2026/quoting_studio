@@ -99,7 +99,7 @@ _HTML = """<!DOCTYPE html>
       <td>{{ o.location_room or '—' }}</td>
       <td>{{ o.wall_thickness_mm if o.wall_thickness_mm is not none else '—' }}</td>
       <td>{{ o.sill_height_mm if o.sill_height_mm is not none else '—' }}</td>
-      <td>{{ o.site_issue_flag_list | join(', ') or '—' }}</td>
+      <td>{{ o.site_issue_flag_list | join(', ') or '—' }}{% if o.issues_accepted_at %}<br><em>Accepted, recorded by {{ o.issues_accepted_name or '—' }}, {{ o.issues_accepted_at.strftime('%d %b %Y') }}</em>{% endif %}</td>
       <td class="notes">{{ o.site_condition_notes or '' }}</td>
     </tr>
     {% endfor %}
@@ -121,9 +121,13 @@ _HTML = """<!DOCTYPE html>
   </div>
   {% endif %}
 
-  <div class="sign">
+   <div class="sign">
+    {% if survey.surveyor_signature %}
+    <img src="{{ survey.surveyor_signature }}" style="display:block; width:70mm; border-bottom:1px solid #444;">
+    {% else %}
     <div class="line"></div>
-    <div class="cap">Surveyor signature — {{ survey.surveyor_name or '' }}</div>
+    {% endif %}
+    <div class="cap">Surveyor signature — {{ survey.surveyor_name or '' }}{% if survey.signed_at %} · signed {{ survey.signed_at.strftime('%d %b %Y %H:%M') }} UTC{% endif %}</div>
   </div>
 </body>
 </html>"""

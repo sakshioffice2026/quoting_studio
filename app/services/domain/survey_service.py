@@ -313,7 +313,8 @@ def delete_opening(tenant_id: int, opening_id: int):
 
 
 def complete_survey(tenant_id: int, survey_id: int, flag=None, adjustment_notes=None,
-                    site_constraints=None, structural_notes=None, installation_notes=None):
+                    site_constraints=None, structural_notes=None, installation_notes=None,
+                    signature=None):
     """Surveyor submits the report with an outcome flag (No Change / Minor
     Change / Requote Required). Admin then approves or returns to Quote."""
     survey = survey_repo.get_by_id(tenant_id, survey_id)
@@ -328,7 +329,9 @@ def complete_survey(tenant_id: int, survey_id: int, flag=None, adjustment_notes=
         raise ValueError('Adjustment notes are required for Minor Change or Requote Required')
     if survey.opening_count == 0:
         raise ValueError('At least one opening must be measured before submitting the survey report')
-
+    signature = (signature or '').strip()
+    if signature and (not signature.startswith('data:image/png;base64,') or len(signature) > 2_000_000):
+        raise ValueError('The signature could not be read. Please sign again')
     from ...models.window import Window
     openings = survey_repo.list_openings(tenant_id, survey_id)
     by_id = {o.id: o for o in openings}
@@ -353,6 +356,7 @@ def complete_survey(tenant_id: int, survey_id: int, flag=None, adjustment_notes=
         matched = {o.id for _, o in pairs}
         differs = any(
             (o.measured_width_mm, o.measured_height_mm) != (w.width_mm, w.height_mm)
+            or (w.depth_mm is not None and o.measured_depth_mm != w.depth_mm)
             for w, o in pairs)
         if differs or any(o.id not in matched for o in openings):
             raise ValueError(
@@ -365,12 +369,14 @@ def complete_survey(tenant_id: int, survey_id: int, flag=None, adjustment_notes=
         detail_fields['structural_notes'] = structural_notes.strip() or None
     if installation_notes is not None:
         detail_fields['installation_notes'] = installation_notes.strip() or None
-    survey_repo.update(
+        survey_repo.update(
         survey,
         status=SurveyStatus.COMPLETED,
         flag=flag,
         adjustment_notes=adjustment_notes or None,
         completed_date=datetime.utcnow().date(),
+        surveyor_signature=signature or None,
+        signed_at=datetime.utcnow() if signature else None,
         **detail_fields,
     )
     db.session.commit()
@@ -428,7 +434,9 @@ def approve_survey(tenant_id: int, survey_id: int, price_adjustment_note=None, c
         raise ValueError('Survey has no outcome flag')
     fields = {'status': SurveyStatus.APPROVED}
     note = (price_adjustment_note or '').strip()
-    if note and survey.flag == SurveyFlag.MINOR_CHANGE:
+    if survey.flag == SurveyFlag.MINOR_CHANGE:
+        if not note:
+            raise ValueError('A price decision note is required to approve a Minor Change')
         existing = (survey.adjustment_notes or '').strip()
         entry = f'Admin price decision: {note}'
         fields['adjustment_notes'] = f'{existing}\n{entry}' if existing else entry
@@ -486,7 +494,70 @@ def request_requote(tenant_id: int, survey_id: int):
         f'Survey #{survey.id}: job returned to Quote for a revised quotation.',
         survey_id=survey.id)
     return survey
+def apply_surveyed_dimensions(tenant_id: int, survey_id: int) -> int:
+    """Admin confirms: copy surveyed sizes into the units of the revised draft
+    quote and reprice them. Returns the number of units changed."""
+    survey = survey_repo.get_by_id(tenant_id, survey_id)
+    if not survey:
+        raise LookupError('Survey not found')
+    if survey.status != SurveyStatus.REQUOTE:
+        raise ValueError('Surveyed sizes can only be applied after the job is returned to Quote')
 
+    from ...models.window import Window
+    from ...models.quotation import QuotationStatus
+    from . import quotation_service
+    from .pricing import calculate_price
+
+    q = quotation_service.get_latest_for_project(tenant_id, survey.project_id)
+    if not q or q.status not in QuotationStatus.EDITABLE:
+        raise ValueError('There is no draft revised quotation to update')
+
+    openings = survey_repo.list_openings(tenant_id, survey_id)
+    by_id = {o.id: o for o in openings}
+    by_label = {(o.opening_label or '').strip().lower(): o for o in openings}
+
+    changed = {}
+    for w in Window.query.filter_by(tenant_id=tenant_id, project_id=survey.project_id).all():
+        o = by_id.get(w.survey_opening_id) or by_label.get((w.label or '').strip().lower())
+        if not o or not (o.measured_width_mm and o.measured_height_mm):
+            continue
+        new_size = (o.measured_width_mm, o.measured_height_mm, o.measured_depth_mm or w.depth_mm)
+        if new_size == (w.width_mm, w.height_mm, w.depth_mm):
+            continue
+        w.width_mm, w.height_mm, w.depth_mm = new_size
+        w.design_revision = (w.design_revision or 0) + 1
+        changed[w.id] = w
+
+    if not changed:
+        raise ValueError('The units already match the surveyed sizes')
+
+    items = q.line_items
+    for item in items:
+        w = changed.get(item.get('window_id'))
+        if not w:
+            continue
+        try:
+            design = json.loads(w.design_json) if w.design_json else None
+        except (ValueError, TypeError):
+            design = None
+        price = calculate_price(w, w.panes.all(), tenant_id, design=design)
+        if not price['total']:
+            db.session.rollback()
+            raise ValueError(f'Could not reprice {w.label}; nothing was changed')
+        qty = int(item.get('qty') or 1)
+        item.update(
+            width_mm=w.width_mm, height_mm=w.height_mm,
+            frame=price['frame'], hardware=price['hardware'],
+            extras=price['extras'], fitting=price['fitting'],
+            unit_total=price['total'], amount=round(float(price['total']) * qty, 2),
+        )
+        item.pop('override', None)
+        item.pop('calculated_unit_total', None)
+
+    q.line_items_json = json.dumps(items)
+    quotation_service._recompute_totals(q)
+    db.session.commit()
+    return len(changed)
 
 def has_approved_survey(tenant_id: int, project_id: int) -> bool:
     survey = survey_repo.get_by_project(tenant_id, project_id)
@@ -539,7 +610,7 @@ def dimension_comparison(tenant_id: int, survey_id: int):
             'delta_height':  dh,
             'delta_depth':   dd,
             'unmatched':     unmatched,
-            'changed':       bool(unmatched) or any(d not in (None, 0) for d in (dw, dh)),
+            'changed':       bool(unmatched) or any(d not in (None, 0) for d in (dw, dh, dd)),
         })
     return rows
 
@@ -557,16 +628,22 @@ def mark_issues_found(tenant_id: int, survey_id: int, notes=None):
     return survey
 
 
-def accept_issues(tenant_id: int, survey_id: int):
-    """Customer accepts flagged issues as-is -> clears the block so the
-    survey report can be submitted."""
+def accept_issues(tenant_id: int, survey_id: int, accepted_by=None, accepted_name=None):
+    """Customer accepts flagged issues as-is -> flags are kept, the block is
+    cleared and the person recording the acceptance is stored."""
     survey = survey_repo.get_by_id(tenant_id, survey_id)
     if not survey:
         raise LookupError('Survey not found')
     _ensure_editable(survey)
+    now = datetime.utcnow()
     for opening in survey_repo.list_openings(tenant_id, survey_id):
-        if opening.site_issue_flags:
-            survey_repo.update_opening(opening, site_issue_flags=None)
+        if opening.site_issue_flags and not opening.issues_accepted_at:
+            survey_repo.update_opening(
+                opening,
+                issues_accepted_by=accepted_by,
+                issues_accepted_name=accepted_name,
+                issues_accepted_at=now,
+            )
     db.session.commit()
     return survey
 

@@ -71,7 +71,7 @@ HIDDEN_ENDPOINTS = {'survey.schedule', 'amc.index', 'amc.offer', 'amc.detail', '
 
 # PRD p.6 / p.8: these modules and approvals are Admin only.
 ADMIN_ONLY_BLUEPRINTS = {'order', 'manufacturing', 'reports'}
-ADMIN_ONLY_ENDPOINTS = {'survey.approve', 'survey.requote'}
+ADMIN_ONLY_ENDPOINTS = {'survey.approve', 'survey.requote', 'survey.apply_dimensions'}
 
 
 def _blueprint_name():
