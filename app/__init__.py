@@ -157,6 +157,17 @@ def create_app(config_name=None):
                            Installation.query.filter_by(tenant_id=tenant_id)}
                     if len(parts) < 3 or parts[1] not in ids:
                         abort(403)
+                if parts[0] == 'handover':
+                    if not Installation.query.filter_by(
+                            tenant_id=tenant_id,
+                            handover_file_path=filename).first():
+                        abort(403)
+                if parts[0] == 'ticket_files':
+                    from .models.amc import ServiceTicket
+                    ids = {str(t.id) for t in
+                           ServiceTicket.query.filter_by(tenant_id=tenant_id)}
+                    if len(parts) < 3 or parts[1] not in ids:
+                        abort(403)
             else:
                 abort(403)
         return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
