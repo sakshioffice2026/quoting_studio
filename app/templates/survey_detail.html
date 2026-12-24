@@ -142,7 +142,7 @@
                 </form>
               </details>
               {% endif %}
-              <form method="POST" action="{{ url_for('survey.delete_opening', survey_id=survey.id, opening_id=o.id) }}" style="display:inline;">
+              <form method="POST" action="{{ url_for('survey.delete_opening', survey_id=survey.id, opening_id=o.id) }}" style="display:inline;" onsubmit="return confirm('Remove this opening and its measurements?');">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-secondary btn-sm">Remove</button>
               </form>
@@ -216,7 +216,7 @@
       <div class="ui-card-title" style="margin-bottom:14px;">Survey outcome</div>
 
       {% if survey.status in (SurveyStatus.SCHEDULED, SurveyStatus.RESCHEDULED, SurveyStatus.ISSUES_FOUND) %}
-      <form method="POST" action="{{ url_for('survey.complete', survey_id=survey.id) }}">
+      <form method="POST" action="{{ url_for('survey.complete', survey_id=survey.id) }}" id="surveyCompleteForm">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="form-group">
           <label class="form-label" for="flag">Outcome flag</label>
@@ -271,9 +271,30 @@
             document.getElementById('clearSignature').addEventListener('click', function () {
               ctx.clearRect(0, 0, canvas.width, canvas.height);
               signed = false;
+              document.getElementById('surveyor_signature').value = '';
+            });
+            canvas.closest('form').addEventListener('qs:restored', function () {
+              var data = document.getElementById('surveyor_signature').value;
+              if (!data) return;
+              var image = new Image();
+              image.onload = function () { ctx.drawImage(image, 0, 0); };
+              image.src = data;
             });
             canvas.closest('form').addEventListener('submit', function () {
-              document.getElementById('surveyor_signature').value = signed ? canvas.toDataURL('image/png') : '';
+              var form = canvas.closest('form');
+              if (signed) document.getElementById('surveyor_signature').value = canvas.toDataURL('image/png');
+              ['site_constraints', 'structural_notes', 'installation_notes'].forEach(function (name) {
+                var source = document.getElementById(name);
+                if (!source) return;
+                var copy = form.querySelector('input[name="' + name + '"]');
+                if (!copy) {
+                  copy = document.createElement('input');
+                  copy.type = 'hidden';
+                  copy.name = name;
+                  form.appendChild(copy);
+                }
+                copy.value = source.value;
+              });
             });
           })();
         </script>

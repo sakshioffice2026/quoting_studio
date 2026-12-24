@@ -330,7 +330,9 @@ def complete_survey(tenant_id: int, survey_id: int, flag=None, adjustment_notes=
     if survey.opening_count == 0:
         raise ValueError('At least one opening must be measured before submitting the survey report')
     signature = (signature or '').strip()
-    if signature and (not signature.startswith('data:image/png;base64,') or len(signature) > 2_000_000):
+    if not signature:
+        raise ValueError('Surveyor signature is required')
+    if not signature.startswith('data:image/png;base64,') or len(signature) > 2_000_000:
         raise ValueError('The signature could not be read. Please sign again')
     from ...models.window import Window
     openings = survey_repo.list_openings(tenant_id, survey_id)
@@ -369,14 +371,14 @@ def complete_survey(tenant_id: int, survey_id: int, flag=None, adjustment_notes=
         detail_fields['structural_notes'] = structural_notes.strip() or None
     if installation_notes is not None:
         detail_fields['installation_notes'] = installation_notes.strip() or None
-        survey_repo.update(
+    survey_repo.update(
         survey,
         status=SurveyStatus.COMPLETED,
         flag=flag,
         adjustment_notes=adjustment_notes or None,
         completed_date=datetime.utcnow().date(),
-        surveyor_signature=signature or None,
-        signed_at=datetime.utcnow() if signature else None,
+        surveyor_signature=signature,
+        signed_at=datetime.utcnow(),
         **detail_fields,
     )
     db.session.commit()
@@ -657,8 +659,8 @@ def delete_survey(tenant_id: int, survey_id: int):
 
 
 def sync_openings_from_quote(tenant_id: int, survey_id: int) -> int:
-    """Create a survey opening for every quoted unit that has none, pre-filled
-    with the quoted dimensions. Returns the number of openings created."""
+    """Create a survey opening for every quoted unit that has none, with blank
+    measured dimensions for the surveyor to enter. Returns the number of openings created."""
     from ...models.window import Window
     survey = survey_repo.get_by_id(tenant_id, survey_id)
     if not survey or not survey.project_id:
@@ -681,9 +683,6 @@ def sync_openings_from_quote(tenant_id: int, survey_id: int) -> int:
             tenant_id=tenant_id,
             survey_id=survey.id,
             opening_label=(w.label or f'Unit {w.id}')[:100],
-            measured_width_mm=w.width_mm,
-            measured_height_mm=w.height_mm,
-            measured_depth_mm=w.depth_mm,
         )
         w.survey_opening_id = opening.id
         created += 1

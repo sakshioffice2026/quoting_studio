@@ -35,3 +35,15 @@ def open_item(notification_id):
 def read_all():
     notification_service.mark_all_read(current_user.tenant_id, current_user.id)
     return redirect(url_for('notification.index'))
+
+
+@notification_bp.app_context_processor
+def inject_unread_notifications():
+    def unread_notifications():
+        if not current_user.is_authenticated:
+            return 0
+        tenant_id = getattr(current_user, 'tenant_id', None)
+        if not tenant_id:
+            return 0
+        return notification_service.unread_count(tenant_id, current_user.id)
+    return {'unread_notifications': unread_notifications}

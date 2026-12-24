@@ -212,7 +212,7 @@
     <div class="card">
       <h2>Decline this quotation</h2>
       <p class="muted">Let us know briefly why you are declining.</p>
-      <form method="post" action="{{ url_for('public_share.quotation_reject', token=link.token) }}">
+      <form method="post" action="{{ url_for('public_share.quotation_reject', token=link.token) }}" onsubmit="return confirm('Decline this quotation?');">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label for="reason">Reason</label>
         <textarea id="reason" name="reason" required maxlength="1000"></textarea>

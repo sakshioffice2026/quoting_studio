@@ -113,6 +113,7 @@ def detail(survey_id):
     openings = survey.openings.all()
     comparison = survey_service.dimension_comparison(current_user.tenant_id, survey_id)
     accepted_quotation = None
+    existing_order = None
     if survey.project_id:
         from ..models.quotation import Quotation, QuotationStatus
         accepted_quotation = (Quotation.query
@@ -121,7 +122,6 @@ def detail(survey_id):
                                          status=QuotationStatus.ACCEPTED)
                               .order_by(Quotation.id.desc())
                               .first())
-        existing_order = None
     if accepted_quotation:
         from ..services.domain import order_service
         existing_order = order_service.get_for_quotation(current_user.tenant_id, accepted_quotation.id)

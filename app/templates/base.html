@@ -15,11 +15,11 @@
   {# ---- Flash messages ---- #}
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
-      <div class="flash-stack" id="flashStack">
+      <div class="flash-stack" id="flashStack" role="status" aria-live="polite">
         {% for cat, msg in messages %}
           <div class="flash flash-{{ cat }}" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
             <span>{{ msg }}</span>
-            <button onclick="this.parentElement.remove()"
+            <button type="button" aria-label="Dismiss message" onclick="this.parentElement.remove()"
                     style="background:none;border:none;cursor:pointer;font-size:14px;color:inherit;opacity:.6;flex-shrink:0;padding:0;line-height:1;">&#x2715;</button>
           </div>
         {% endfor %}
@@ -28,7 +28,7 @@
         (function(){
           var stack = document.getElementById('flashStack');
           if (!stack) return;
-          Array.from(stack.querySelectorAll('.flash')).forEach(function(el, i){
+          Array.from(stack.querySelectorAll('.flash:not(.flash-error):not(.flash-danger)')).forEach(function(el, i){
             setTimeout(function(){
               el.style.transition = 'opacity .4s, transform .4s';
               el.style.opacity = '0';
@@ -107,6 +107,7 @@
   </main>
 
   {% block scripts %}{% endblock %}
+  <script src="{{ url_for('static', filename='js/ux.js') }}"></script>
   {% include '_tour_script.html' %}
 </body>
 </html>

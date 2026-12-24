@@ -85,7 +85,8 @@
 {{ item('survey.index', 'Surveys', 'pin', a_survey) }}
 {% endif %}
 {% if u.is_admin %}
-{{ item('notification.index', 'Notifications', 'message', _bp == 'notification') }}
+{% set _unread = unread_notifications() %}
+{{ item('notification.index', 'Notifications (' ~ _unread ~ ')' if _unread else 'Notifications', 'message', _bp == 'notification') }}
 {% endif %}
 {% if u.is_admin %}
 {{ item('order.index', 'Sales Orders', 'briefcase', a_order) }}
