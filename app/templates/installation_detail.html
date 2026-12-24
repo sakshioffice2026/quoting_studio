@@ -132,7 +132,7 @@
             <div class="info-grid-value">
               {{ installation.site_contact_name or '—' }}
               {% if installation.site_contact_phone %}
-              · {{ installation.site_contact_phone }}
+              · <a href="tel:{{ installation.site_contact_phone|urlencode }}">{{ installation.site_contact_phone }}</a>
               {% endif %}
             </div>
           </div>

@@ -6,7 +6,7 @@
 
   /* Shell: the drawer replaces the fixed sidebar */
   body.role-installer .dash-sidebar { display: none; }
-  body.role-installer .dash-layout { display: block; flex: none; width: 100%; overflow: visible; }
+  body.role-installer .dash-layout { display: block; flex: 1; min-height: 0; width: 100%; overflow-y: auto; }
   body.role-installer .dash-content {
     width: 100%;
     max-width: 100%;
@@ -167,4 +167,79 @@ body.role-installer .ticket-msg { overflow-wrap: anywhere; }
   .auth-page .form-control { font-size: 16px; min-height: 44px; }
   .auth-page .btn { min-height: 44px; }
   .auth-page .flash-stack { left: 12px; right: 12px; max-width: none; }
+}
+
+/* Admin and other staff roles on small screens.
+   The slide-out drawer replaces the fixed sidebar. Installer rules above are unchanged. */
+@media (max-width: 1024px) {
+  body.app-shell:not(.role-installer) { height: 100vh; height: 100dvh; min-height: 0; }
+  body:not(.role-installer) .dash-sidebar { display: none; }
+  body:not(.role-installer) .dash-layout { display: block; flex: 1; width: 100%; overflow-y: auto; }
+  body:not(.role-installer) .dash-content {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: 16px;
+    overflow: visible;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+  }
+
+  body:not(.role-installer) .btn,
+  body:not(.role-installer) .topbar-menu-btn,
+  body:not(.role-installer) .nav-drawer-close { min-height: 44px; }
+
+  body:not(.role-installer) .dash-content input:not([type="checkbox"]):not([type="radio"]),
+  body:not(.role-installer) .dash-content select,
+  body:not(.role-installer) .dash-content textarea {
+    font-size: 16px;
+    min-height: 44px;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  body:not(.role-installer) .action-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  body:not(.role-installer) .action-panel { max-width: 100% !important; width: 100%; box-sizing: border-box; }
+}
+
+@media (max-width: 640px) {
+  body:not(.role-installer) .topbar { gap: 8px; padding-left: 8px; padding-right: 8px; }
+  body:not(.role-installer) .topbar-sep,
+  body:not(.role-installer) .topbar-tenant,
+  body:not(.role-installer) .topbar-nav,
+  body:not(.role-installer) .topbar-user > span:not(.user-avatar) { display: none; }
+
+  body:not(.role-installer) .page-header { flex-direction: column; align-items: flex-start; gap: 8px; }
+
+  /* Installation list as cards */
+  body:not(.role-installer) .inst-table,
+  body:not(.role-installer) .inst-table tbody,
+  body:not(.role-installer) .inst-table tr,
+  body:not(.role-installer) .inst-table td { display: block; width: 100%; box-sizing: border-box; }
+  body:not(.role-installer) .inst-table thead { display: none; }
+  body:not(.role-installer) .inst-table tr {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #fff;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+  }
+  body:not(.role-installer) .inst-table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 6px 0;
+    border: 0;
+    text-align: right !important;
+  }
+  body:not(.role-installer) .inst-table td::before {
+    content: attr(data-label);
+    color: var(--steel);
+    font-size: 12px;
+    text-align: left;
+  }
+  body:not(.role-installer) .inst-table td:not([data-label])::before,
+  body:not(.role-installer) .inst-table td[data-label=""]::before { content: none; }
+  body:not(.role-installer) .inst-table td:last-child .btn { width: 100%; }
 }

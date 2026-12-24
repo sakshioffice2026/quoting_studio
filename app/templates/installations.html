@@ -207,9 +207,6 @@
               </td>
 
 
-              {% if current_user.role == 'installer' %}
-              <td data-label="Address">{{ i.installation_address or '—' }}</td>
-              {% endif %}
               <td data-label="Project">
                {% if i.order and i.order.project and current_user.role != 'installer' %}
                 <a href="{{ url_for(
@@ -224,6 +221,9 @@
                 —
                 {% endif %}
               </td>
+              {% if current_user.role == 'installer' %}
+              <td data-label="Address">{{ i.installation_address or '—' }}</td>
+              {% endif %}
 
               <td data-label="Order" class="mono"
                   style="font-size:12px;">
