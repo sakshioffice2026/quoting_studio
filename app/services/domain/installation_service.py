@@ -398,7 +398,7 @@ def create_installation(
 def reschedule_installation(
     tenant_id:       int,
     installation_id: int,
-    scheduled_date:  date,
+    scheduled_date:  date | None,
     team_lead_name:  str | None = None,
     installer_user_id: int | None = None,
 ) -> Installation:
@@ -413,16 +413,22 @@ def reschedule_installation(
         if not installer:
             raise ValueError('Selected installer was not found or is not an active installer.')
 
-    if installation.status != InstallationStatus.SCHEDULED:
-        raise ValueError(
-            f'Installation must be INSTALL-SCHEDULED to reschedule; status={installation.status}'
-        )
+    if installation.status == InstallationStatus.COMPLETED:
+        raise ValueError('A completed installation cannot be changed.')
 
-    if not scheduled_date:
-        raise ValueError('A valid scheduled date is required.')
+    is_scheduled = installation.status == InstallationStatus.SCHEDULED
+    if is_scheduled:
+        if not scheduled_date:
+            raise ValueError('A valid scheduled date is required.')
+    else:
+        if scheduled_date and scheduled_date != installation.scheduled_date:
+            raise ValueError('The date can only be changed while the installation is Scheduled.')
+        if not installer:
+            raise ValueError('Select an installer.')
 
-    date_changed = installation.scheduled_date != scheduled_date
-    installation.scheduled_date = scheduled_date
+    date_changed = is_scheduled and installation.scheduled_date != scheduled_date
+    if is_scheduled:
+        installation.scheduled_date = scheduled_date
 
     if team_lead_name:
         installation.team_lead_name = team_lead_name
@@ -444,7 +450,8 @@ def reschedule_installation(
         from .email_service import send_email
         tenant = db.session.get(Tenant, tenant_id)
         order = db.session.get(Order, installation.order_id)
-        visit = scheduled_date.strftime('%d %b %Y')
+        visit = (installation.scheduled_date.strftime('%d %b %Y')
+                 if installation.scheduled_date else 'a date to be confirmed')
         lead = Lead.query.filter_by(tenant_id=tenant_id, project_id=order.project_id).first()
         if date_changed and lead and lead.email:
             send_email(tenant, lead.email.strip(), 'Your installation is scheduled',
@@ -686,9 +693,11 @@ def save_installer_notes(tenant_id: int, installation_id: int, notes: str | None
 SIGNOFF_OTP_VALID_MINUTES = 30
 
 
-def request_signoff_otp(tenant_id: int, installation_id: int) -> str:
+def request_signoff_otp(tenant_id: int, installation_id: int) -> tuple[str, bool, str]:
+    """Returns (email, delivered, code). delivered is False when mail sending is suppressed."""
     import secrets
     from datetime import timedelta
+    from flask import current_app
     from werkzeug.security import generate_password_hash
     from ...models.lead import Lead
     from ...models.tenant import Tenant
@@ -703,26 +712,28 @@ def request_signoff_otp(tenant_id: int, installation_id: int) -> str:
     if not lead or not (lead.email or '').strip():
         raise ValueError('Customer email not found; cannot send OTP.')
 
+    email = lead.email.strip()
     code = f'{secrets.randbelow(1000000):06d}'
     installation.signoff_otp_hash = generate_password_hash(code)
     installation.signoff_otp_expires_at = datetime.utcnow() + timedelta(minutes=SIGNOFF_OTP_VALID_MINUTES)
     installation.signoff_otp_attempts = 0
 
-    tenant = db.session.get(Tenant, tenant_id)
+    delivered = not current_app.config.get('MAIL_SUPPRESS_SEND')
     try:
-        send_email(
-            tenant,
-            lead.email.strip(),
-            f'Your installation sign-off code ({installation.install_number})',
-            f'<p>Your sign-off code is <strong>{code}</strong>.</p>'
-            f'<p>Share it with the installer only if the installation is complete. '
-            f'Valid for {SIGNOFF_OTP_VALID_MINUTES} minutes.</p>',
-        )
+        if delivered:
+            send_email(
+                db.session.get(Tenant, tenant_id),
+                email,
+                f'Your installation sign-off code ({installation.install_number})',
+                f'<p>Your sign-off code is <strong>{code}</strong>.</p>'
+                f'<p>Share it with the installer only if the installation is complete. '
+                f'Valid for {SIGNOFF_OTP_VALID_MINUTES} minutes.</p>',
+            )
         db.session.commit()
     except Exception:
         db.session.rollback()
         raise
-    return lead.email.strip()
+    return email, delivered, code
 # ------------------------------------------------------------------ #
 #  Customer sign-off / handover  ->  INSTALL-COMPLETED
 # ------------------------------------------------------------------ #
