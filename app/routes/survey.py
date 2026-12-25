@@ -326,7 +326,17 @@ def requote(survey_id):
         flash(str(exc), 'error')
     return redirect(url_for('survey.detail', survey_id=survey_id))
 
-
+@survey_bp.route('/surveys/<int:survey_id>/print')
+@login_required
+def print_form(survey_id):
+    survey = survey_service.get_survey(current_user.tenant_id, survey_id)
+    if not survey:
+        flash('Survey not found.', 'error')
+        return redirect(url_for('leads.index'))
+    lead = lead_service.get_lead(current_user.tenant_id, survey.lead_id)
+    survey_service.sync_openings_from_quote(current_user.tenant_id, survey_id)
+    return render_template('survey_print.html', survey=survey, lead=lead,
+                           openings=survey.openings.all())
 @survey_bp.route('/surveys/<int:survey_id>/report.pdf')
 @login_required
 def report_pdf(survey_id):

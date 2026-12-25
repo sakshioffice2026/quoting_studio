@@ -24,6 +24,7 @@
           {% if survey.opening_count %}
           <a href="{{ url_for('survey.report_pdf', survey_id=survey.id) }}" class="btn btn-secondary btn-sm">Survey report PDF</a>
           {% endif %}
+                    <a href="{{ url_for('survey.print_form', survey_id=survey.id) }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Print blank form</a>
         </div>
       </div>
 

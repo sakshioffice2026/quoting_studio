@@ -479,7 +479,12 @@ def save_design(window_id):
             window.profile_system_id = int(val) if val else None
 
         sync_legacy_panes(window, Pane, db)
-
+        try:
+            db.session.flush()
+            design_obj['bom'] = generate_bom(window, tenant_id=current_user.tenant_id)['bom']
+            window.design_json = json.dumps(design_obj, default=str)
+        except ValueError as exc:
+            current_app.logger.warning('BOM not saved for window %d: %s', window_id, exc)
         db.session.commit()
 
         current_app.logger.info(

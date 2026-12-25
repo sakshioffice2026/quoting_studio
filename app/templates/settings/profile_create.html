@@ -12,12 +12,6 @@
       <div class="sub mono">Custom frame section for your library</div>
     </div>
 
-    {% with messages = get_flashed_messages(with_categories=true) %}
-      {% for cat, msg in messages %}
-      <div class="alert alert-{{ cat }}" style="margin-bottom:16px;">{{ msg }}</div>
-      {% endfor %}
-    {% endwith %}
-
     <div style="background:white;border:1px solid var(--line);border-radius:8px;padding:28px;">
       <form method="POST" action="{{ url_for('settings.create_profile') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

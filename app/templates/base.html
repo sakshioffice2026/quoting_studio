@@ -16,7 +16,7 @@
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
       <div class="flash-stack" id="flashStack" role="status" aria-live="polite">
-        {% for cat, msg in messages %}
+        {% for cat, msg in messages|unique %}
           <div class="flash flash-{{ cat }}" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
             <span>{{ msg }}</span>
             <button type="button" aria-label="Dismiss message" onclick="this.parentElement.remove()"

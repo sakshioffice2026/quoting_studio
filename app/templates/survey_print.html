@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Survey Form — {{ lead.display_name }}</title>
+  <style>
+    @page { size: A4 landscape; margin: 10mm; }
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; font-size: 11px; color: #000; margin: 0; padding: 12px; }
+    h1 { font-size: 18px; margin: 0 0 8px; }
+    h2 { font-size: 12px; margin: 12px 0 4px; text-transform: uppercase; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #000; padding: 4px 6px; text-align: left; vertical-align: top; }
+    th { background: #eee; }
+    thead { display: table-header-group; }
+    tr { page-break-inside: avoid; }
+    .info td { height: 24px; }
+    .info td.key { width: 13%; font-weight: bold; }
+    .openings td { height: 34px; }
+    .notes { border: 1px solid #000; height: 60px; page-break-inside: avoid; }
+    .flags span { display: inline-block; margin-right: 28px; }
+    .box { display: inline-block; width: 12px; height: 12px; border: 1px solid #000; margin-right: 5px; vertical-align: middle; }
+    .sign { display: flex; gap: 24px; margin-top: 36px; page-break-inside: avoid; }
+    .sign div { flex: 1; border-top: 1px solid #000; padding-top: 4px; }
+    .toolbar { margin-bottom: 12px; }
+    @media print {
+      body { padding: 0; }
+      .toolbar { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button type="button" onclick="window.print()">Print</button>
+    <a href="{{ url_for('survey.detail', survey_id=survey.id) }}">Back to survey</a>
+  </div>
+
+  <h1>Site Survey Form</h1>
+
+  <table class="info">
+    <tr>
+      <td class="key">Customer</td><td>{{ lead.display_name }}</td>
+      <td class="key">Phone</td><td>{{ lead.phone or '' }}</td>
+    </tr>
+    <tr>
+      <td class="key">Job ID</td><td>{{ survey.job_id or '' }}</td>
+      <td class="key">Project #</td><td>{{ survey.project_id or '' }}</td>
+    </tr>
+    <tr>
+      <td class="key">Scheduled</td><td>{{ survey.scheduled_date.strftime('%d %b %Y %H:%M') if survey.scheduled_date else '' }}</td>
+      <td class="key">Surveyor</td><td>{{ survey.surveyor_name or '' }}</td>
+    </tr>
+    <tr>
+      <td class="key">Site address</td><td colspan="3"></td>
+    </tr>
+  </table>
+
+  <h2>Openings (all sizes in mm)</h2>
+  <table class="openings">
+    <thead>
+      <tr>
+        <th style="width:9%;">Label</th>
+        <th style="width:11%;">Room</th>
+        <th style="width:8%;">Width</th>
+        <th style="width:8%;">Height</th>
+        <th style="width:8%;">Depth</th>
+        <th style="width:8%;">Wall</th>
+        <th style="width:8%;">Sill</th>
+        <th style="width:14%;">Issues</th>
+        <th>Notes</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for o in openings %}
+      <tr>
+        <td>{{ o.opening_label }}</td>
+        <td>{{ o.location_room or '' }}</td>
+        <td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+      </tr>
+      {% endfor %}
+      {% for i in range(6) %}
+      <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>Site constraints (uneven walls, obstructions, access)</h2>
+  <div class="notes"></div>
+
+  <h2>Structural notes (wall material, lintel condition, suitability)</h2>
+  <div class="notes"></div>
+
+  <h2>Installation notes (method, tools, sequence)</h2>
+  <div class="notes"></div>
+
+  <h2>Outcome flag</h2>
+  <div class="flags">
+    <span><span class="box"></span>No Change</span>
+    <span><span class="box"></span>Minor Change</span>
+    <span><span class="box"></span>Requote Required</span>
+  </div>
+
+  <h2>Adjustment notes</h2>
+  <div class="notes"></div>
+
+  <div class="sign">
+    <div>Surveyor signature</div>
+    <div>Customer signature</div>
+    <div>Date</div>
+  </div>
+</body>
+</html>

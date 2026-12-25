@@ -1,11 +1,17 @@
 """
-Service Ticket Summary PDF via WeasyPrint (PRD p.18, p.22) - Admin internal use.
+Service Ticket Summary PDF via ReportLab (PRD p.18, p.22) - Admin internal use.
 Contents: company branding, Job ID, customer details, ticket details,
-resolution notes and communication log.
+resolution notes, communication log and attachments.
 """
+import logging
+import os
 from datetime import datetime
+from io import BytesIO
+from urllib.parse import urlparse
+from urllib.request import url2pathname
+from xml.sax.saxutils import escape
 
-from flask import render_template_string
+from flask import current_app
 
 from ...extensions import db
 from ...models.amc import ServiceTicket, TicketMessage
@@ -14,90 +20,9 @@ from ...models.order import Order
 from ...models.tenant import Tenant
 from .pdf_order import _file_uri
 
-_HTML = """<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<style>
-  @page { size: A4; margin: 16mm; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 10pt; color: #222; }
-  .head { display: table; width: 100%; margin-bottom: 10px; }
-  .head .l, .head .r { display: table-cell; vertical-align: top; }
-  .head .r { text-align: right; color: #555; font-size: 9pt; }
-  .logo { max-height: 18mm; max-width: 55mm; }
-  h1 { font-size: 17pt; margin: 8px 0 2px 0; }
-  h2 { font-size: 11pt; margin: 18px 0 6px 0; border-bottom: 1px solid #bbb; padding-bottom: 3px; }
-  .sub { color: #666; margin-bottom: 8px; }
-  table { width: 100%; border-collapse: collapse; }
-  td, th { padding: 3px 6px 3px 0; vertical-align: top; text-align: left; }
-  td.k { color: #666; width: 42mm; }
-  .box { border: 1px solid #bbb; padding: 8px 10px; white-space: pre-wrap; }
-  .log td, .log th { border-bottom: 1px solid #ddd; }
-  .msg { white-space: pre-wrap; }
-</style>
-</head>
-<body>
-  <div class="head">
-    <div class="l">
-      {% if logo_uri %}<img class="logo" src="{{ logo_uri }}"><br>{% endif %}
-      <strong>{{ tenant_name }}</strong>
-    </div>
-    <div class="r">
-      {% if tenant_address %}{{ tenant_address }}<br>{% endif %}
-      {% if tenant_phone %}{{ tenant_phone }}<br>{% endif %}
-      {{ tenant_email }}
-    </div>
-  </div>
+logger = logging.getLogger(__name__)
 
-  <h1>Service Ticket Summary</h1>
-  <div class="sub">Ticket {{ t.ticket_number }} · Job {{ t.job_id or '—' }} · Generated {{ generated }} · Internal use</div>
-
-  <h2>Customer</h2>
-  <table>
-    <tr><td class="k">Name</td><td>{{ lead.customer_name if lead else '—' }}</td></tr>
-    <tr><td class="k">Phone</td><td>{{ (lead.phone if lead else None) or '—' }}</td></tr>
-    <tr><td class="k">Email</td><td>{{ (lead.email if lead else None) or '—' }}</td></tr>
-    <tr><td class="k">Site address</td><td>{{ (lead.project_address if lead else None) or '—' }}</td></tr>
-  </table>
-
-  <h2>Ticket details</h2>
-  <table>
-    <tr><td class="k">Order</td><td>{{ order_number or '—' }}</td></tr>
-    <tr><td class="k">Title</td><td>{{ t.title }}</td></tr>
-    <tr><td class="k">Issue type</td><td>{{ t.issue_type or t.service_type }}</td></tr>
-    <tr><td class="k">Priority</td><td>{{ t.priority }}</td></tr>
-    <tr><td class="k">Status</td><td>{{ t.status_label }}</td></tr>
-    <tr><td class="k">Coverage</td><td>{{ t.coverage }}</td></tr>
-    <tr><td class="k">Raised by</td><td>{{ t.reported_by or '—' }}</td></tr>
-    <tr><td class="k">Opened</td><td>{{ fmt(t.opened_at) }}</td></tr>
-    <tr><td class="k">Technician</td><td>{{ t.technician_name or '—' }}</td></tr>
-    <tr><td class="k">Scheduled</td><td>{{ t.scheduled_date.strftime('%d %b %Y') if t.scheduled_date else '—' }}</td></tr>
-    <tr><td class="k">Resolved</td><td>{{ fmt(t.resolved_at) }}{% if t.resolved_by %} by {{ t.resolved_by }}{% endif %}</td></tr>
-  </table>
-
-  <h2>Description</h2>
-  <div class="box">{{ t.description or '—' }}</div>
-
-  <h2>Resolution notes</h2>
-  <div class="box">{{ t.resolution_notes or '—' }}</div>
-
-  <h2>Communication log</h2>
-  {% if messages %}
-  <table class="log">
-    <tr><th>Date (UTC)</th><th>From</th><th>Message</th></tr>
-    {% for m in messages %}
-    <tr>
-      <td>{{ fmt(m.created_at) }}</td>
-      <td>{{ m.sender_name or m.sender_type }}</td>
-      <td class="msg">{{ m.message }}{% if m.attachment_path %} [attachment]{% endif %}</td>
-    </tr>
-    {% endfor %}
-  </table>
-  {% else %}
-  <div class="box">No messages.</div>
-  {% endif %}
-</body>
-</html>"""
+_IMAGE_TYPES = {'.jpg', '.jpeg', '.png', '.webp'}
 
 
 def _fmt(value):
@@ -118,21 +43,122 @@ def build_service_ticket_pdf(tenant_id: int, ticket_id: int) -> tuple[str, bytes
                 .order_by(TicketMessage.created_at, TicketMessage.id)
                 .all())
 
-    html_str = render_template_string(
-        _HTML,
-        tenant_name=(tenant.name if tenant and tenant.name else 'FenestraOne'),
-        tenant_address=getattr(tenant, 'address', None),
-        tenant_phone=getattr(tenant, 'phone', None),
-        tenant_email=((tenant.contact_email or '') if tenant else ''),
-        logo_uri=_file_uri(getattr(tenant, 'logo_path', None)),
-        t=ticket,
-        order_number=(order.order_number if order else None),
-        lead=lead,
-        messages=messages,
-        fmt=_fmt,
-        generated=datetime.utcnow().strftime('%d %b %Y %H:%M UTC'),
-    )
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Table, TableStyle
 
-    from weasyprint import HTML
-    pdf_bytes = HTML(string=html_str).write_pdf()
-    return f'{ticket.ticket_number}_summary.pdf', pdf_bytes
+    font, bold = 'Helvetica', 'Helvetica-Bold'
+    try:
+        pdfmetrics.registerFont(TTFont('Arial', r'C:\Windows\Fonts\arial.ttf'))
+        pdfmetrics.registerFont(TTFont('Arial-Bold', r'C:\Windows\Fonts\arialbd.ttf'))
+        pdfmetrics.registerFontFamily('Arial', normal='Arial', bold='Arial-Bold')
+        font, bold = 'Arial', 'Arial-Bold'
+    except Exception:
+        logger.warning('Arial not available; using Helvetica')
+
+    styles = getSampleStyleSheet()
+    body = ParagraphStyle('body', parent=styles['Normal'], fontName=font, fontSize=10, leading=14)
+    h1 = ParagraphStyle('h1', parent=styles['Heading1'], fontName=bold)
+    h2 = ParagraphStyle('h2', parent=styles['Heading2'], fontName=bold, fontSize=11)
+    boxed = ParagraphStyle('boxed', parent=body, borderWidth=0.5, borderPadding=6,
+                           borderColor=colors.HexColor('#bbbbbb'),
+                           leftIndent=6, rightIndent=6, spaceBefore=6, spaceAfter=6)
+    width = A4[0] - 32 * mm
+
+    def para(value, style=body):
+        text = '—' if value is None or value == '' else str(value)
+        return Paragraph(escape(text).replace('\n', '<br/>'), style)
+
+    def kv(rows):
+        table = Table([[para(k), para(v)] for k, v in rows], colWidths=[42 * mm, width - 42 * mm])
+        table.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                                   ('LEFTPADDING', (0, 0), (-1, -1), 0)]))
+        return table
+
+    def picture(path, max_width, max_height):
+        try:
+            ImageReader(path).getSize()
+            image = Image(path, width=max_width, height=max_height, kind='proportional')
+            image.hAlign = 'LEFT'
+            return image
+        except Exception:
+            logger.warning('Skipping unreadable image %s for ticket %s', path, ticket.id)
+            return None
+
+    story = []
+
+    logo_uri = _file_uri(getattr(tenant, 'logo_path', None))
+    if logo_uri:
+        logo = picture(url2pathname(urlparse(logo_uri).path), 55 * mm, 18 * mm)
+        if logo:
+            story.append(logo)
+
+    for line in (tenant.name if tenant and tenant.name else 'FenestraOne',
+                 getattr(tenant, 'address', None),
+                 getattr(tenant, 'phone', None),
+                 tenant.contact_email if tenant else None):
+        if line:
+            story.append(para(line))
+
+    generated = datetime.utcnow().strftime('%d %b %Y %H:%M UTC')
+    scheduled = ticket.scheduled_date.strftime('%d %b %Y') if ticket.scheduled_date else None
+    resolved = _fmt(ticket.resolved_at)
+    if ticket.resolved_by:
+        resolved = f'{resolved} by {ticket.resolved_by}'
+
+    story += [
+        para('Service Ticket Summary', h1),
+        para(f"Ticket {ticket.ticket_number} · Job {ticket.job_id or '—'} · "
+             f'Generated {generated} · Internal use'),
+        para('Customer', h2),
+        kv([('Name', lead.customer_name if lead else None),
+            ('Phone', lead.phone if lead else None),
+            ('Email', lead.email if lead else None),
+            ('Site address', getattr(lead, 'project_address', None))]),
+        para('Ticket details', h2),
+        kv([('Order', order.order_number if order else None),
+            ('Title', ticket.title),
+            ('Issue type', ticket.issue_type or ticket.service_type),
+            ('Priority', ticket.priority),
+            ('Status', ticket.status_label),
+            ('Coverage', ticket.coverage),
+            ('Raised by', ticket.reported_by),
+            ('Opened', _fmt(ticket.opened_at)),
+            ('Technician', ticket.technician_name),
+            ('Scheduled', scheduled),
+            ('Resolved', resolved)]),
+        para('Description', h2),
+        para(ticket.description, boxed),
+        para('Resolution notes', h2),
+        para(ticket.resolution_notes, boxed),
+        para('Communication log', h2),
+    ]
+
+    for message in messages:
+        note = f' [attachment: {message.attachment_path}]' if message.attachment_path else ''
+        sender = message.sender_name or message.sender_type
+        story.append(para(f'{_fmt(message.created_at)} (UTC) · {sender}', h2))
+        story.append(para(f"{message.message or ''}{note}"))
+    if not messages:
+        story.append(para('No messages.'))
+
+    folder = os.path.join(current_app.config['UPLOAD_FOLDER'], 'ticket_files', str(ticket.id))
+    files = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+    if files:
+        story.append(para('Attachments', h2))
+    for name in files:
+        story.append(para(name))
+        if os.path.splitext(name)[1].lower() in _IMAGE_TYPES:
+            image = picture(os.path.join(folder, name), width, 110 * mm)
+            if image:
+                story.append(image)
+
+    buffer = BytesIO()
+    SimpleDocTemplate(buffer, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm,
+                      topMargin=16 * mm, bottomMargin=16 * mm).build(story)
+    return f'{ticket.ticket_number}_summary.pdf', buffer.getvalue()
