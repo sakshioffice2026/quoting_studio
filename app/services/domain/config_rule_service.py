@@ -290,8 +290,16 @@ def suggest_depth(material, product_type=None) -> int:
 
 
 def finishes_for_material(material) -> list:
-    """Finish options available for a frame material."""
-    return list(_FINISHES_BY_MATERIAL.get(_norm(material), ALL_FINISHES))
+    """Built-in finishes plus the tenant's custom ones for a frame material."""
+    from flask_login import current_user
+    from ...models.catalogue_option import CatalogueFinish
+
+    finishes = list(_FINISHES_BY_MATERIAL.get(_norm(material), ALL_FINISHES))
+    tenant_id = getattr(current_user, 'tenant_id', None) if current_user else None
+    if tenant_id and material:
+        finishes += [name for name in CatalogueFinish.names_for(tenant_id, material)
+                     if name not in finishes]
+    return finishes
 
 
 def colours_for_finish(finish) -> dict:

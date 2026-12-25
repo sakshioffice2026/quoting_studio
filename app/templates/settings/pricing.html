@@ -195,6 +195,42 @@
         {% endfor %}
       </div>
 
+      <h3 style="font-size:14px;">Cost price by product type and material ({{ currency_symbol }}, internal)</h3>
+      {% set costs = pc.cost_prices if pc else {} %}
+      <div style="overflow-x:auto;">
+        <table style="border-collapse:collapse;font-size:12px;">
+          <tr><th></th>{% for m in materials %}<th style="padding:6px;">{{ m }}</th>{% endfor %}</tr>
+          {% for t in product_types %}
+          <tr>
+            <th style="padding:6px;text-align:left;">{{ t }}</th>
+            {% for m in materials %}
+            <td style="padding:4px;">
+              <input type="number" step="0.01" min="0" name="cost_{{ t }}_{{ m }}" aria-label="{{ t }} {{ m }} cost price"
+                     value="{{ costs.get(t ~ '|' ~ m, '') }}" style="width:100px;">
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </table>
+      </div>
+
+      <h3 style="font-size:14px;">Add-on cost prices ({{ currency_symbol }} per unit, internal)</h3>
+      <div style="display:flex;flex-wrap:wrap;gap:12px;">
+        {% for name in addon_names %}
+        <label style="font-size:12px;">{{ name }}<br>
+          <input type="number" step="0.01" min="0" name="cost_addon_{{ name }}" value="{{ costs.get(name, '') }}" style="width:130px;">
+        </label>
+        {% endfor %}
+      </div>
+
+      <h3 style="font-size:14px;">Custom finishes by material (comma separated)</h3>
+      <div style="display:flex;flex-wrap:wrap;gap:12px;">
+        {% for m in materials %}
+        <label style="font-size:12px;">{{ m }}<br>
+          <input type="text" name="finishes_{{ m }}" value="{{ custom_finishes.get(m, []) | join(', ') }}" style="width:220px;">
+        </label>
+        {% endfor %}
+      </div>
       <h3 style="font-size:14px;">Customer discount</h3>
       {% set discounts = pc.customer_discounts if pc else {} %}
       <div style="display:flex;flex-wrap:wrap;gap:12px;">

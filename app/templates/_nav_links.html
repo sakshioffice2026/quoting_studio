@@ -93,7 +93,7 @@
 {{ item('manufacturing.index', 'Manufacturing', 'package', a_mfg) }}
 {% call group('Reports', 'chart', _bp == 'reports') %}
   {{ item('reports.index', 'Overview', 'dot', _ep == 'reports.index', true) }}
-  {{ item('reports.prd_reports', 'PRD Reports', 'dot', _ep == 'reports.prd_reports', true) }}
+  {{ item('reports.prd_reports', 'Analytics', 'dot', _ep == 'reports.prd_reports', true) }}
 {% endcall %}
 {% endif %}
 {% if u.can('installations') %}

@@ -137,6 +137,12 @@ def create_draft(tenant_id: int, user_id: int, customer_id: int | None = None) -
         created_at=datetime.utcnow(),
         updated_at=datetime.utcnow(),
     )
+    from ...models.pricing_rule import PricingConfig
+    pricing = PricingConfig.for_tenant(tenant_id)
+    if pricing:
+        quotation.installation_charge = pricing.install_cost('standard')
+        quotation.transport_charge = pricing.delivery_charge
+        quotation.discount_pct = Decimal(str(pricing.discount_for(project.customer_id) or 0))
     db.session.add(quotation)
     db.session.commit()
     return quotation

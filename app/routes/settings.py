@@ -1181,12 +1181,14 @@ def _pricing_context(tenant_id):
         pricing_config=config,
         product_types=PRICING_PRODUCT_TYPES,
         materials=PRICING_MATERIALS,
+        custom_finishes=_custom_finishes(tenant_id),
         addon_names=PRICING_ADDONS,
         customers=Customer.query.filter_by(tenant_id=tenant_id)
                                 .order_by(Customer.name).all(),
     )
-
-
+def _custom_finishes(tenant_id):
+    from ..models.catalogue_option import CatalogueFinish
+    return {m: CatalogueFinish.names_for(tenant_id, m) for m in PRICING_MATERIALS}
 def _form_number(name, label, maximum=99999999):
     """Float within 0..maximum, or None when left blank."""
     raw = (request.form.get(name) or '').strip()
@@ -1233,6 +1235,36 @@ def pricing_config_save():
             setattr(config, f'install_{band}',
                     _form_number(f'install_{band}', f'{band} installation') or 0)
         config.delivery_charge = _form_number('delivery_charge', 'Delivery charge') or 0
+    
+        if any(key.startswith('cost_') for key in request.form):
+            costs = {}
+            for ptype in PRICING_PRODUCT_TYPES:
+                for mat in PRICING_MATERIALS:
+                    value = _form_number(f'cost_{ptype}_{mat}', f'{ptype} {mat} cost price')
+                    if value is not None:
+                        costs[f'{ptype}|{mat}'] = value
+            for name in PRICING_ADDONS:
+                value = _form_number(f'cost_addon_{name}', f'{name} cost')
+                if value is not None:
+                    costs[name] = value
+            config.cost_prices_json = json.dumps(costs)
+
+        from ..models.catalogue_option import CatalogueFinish
+        for mat in PRICING_MATERIALS:
+            raw = request.form.get(f'finishes_{mat}')
+            if raw is None:
+                continue
+            names = {}
+            for part in raw.split(','):
+                name = part.strip()
+                if not name:
+                    continue
+                if len(name) > 20 or not all(c.isalnum() or c in ' -' for c in name):
+                    raise ValueError(f'Invalid finish name: {name} (letters, numbers, spaces, hyphens; max 20).')
+                names.setdefault(name.lower(), name)
+            CatalogueFinish.query.filter_by(tenant_id=tid, material=mat).delete()
+            for name in names.values():
+                db.session.add(CatalogueFinish(tenant_id=tid, material=mat, name=name))
         config.default_discount_pct = _form_number('default_discount_pct', 'Default discount', 100) or 0
         config.margin_target_pct = _form_number('margin_target_pct', 'Margin target', 100)
 

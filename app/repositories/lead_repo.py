@@ -41,9 +41,20 @@ def create(tenant_id: int, **fields) -> Lead:
 
 
 def update(lead: Lead, **fields) -> Lead:
+    old_status = lead.status
     for key, value in fields.items():
         if hasattr(lead, key):
             setattr(lead, key, value)
+    if lead.status != old_status:
+        from flask_login import current_user
+        from ..models import Interaction
+        db.session.add(Interaction(
+            tenant_id=lead.tenant_id,
+            lead_id=lead.id,
+            created_by=current_user.id if current_user and current_user.is_authenticated else None,
+            interaction_type='note',
+            notes=f'Status changed: {old_status} -> {lead.status}',
+        ))
     db.session.flush()
     return lead
 

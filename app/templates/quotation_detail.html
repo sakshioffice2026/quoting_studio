@@ -66,6 +66,12 @@
       {{ stage_tracker(ns.step, quotation.status == QuotationStatus.LOST) }}
     </div>
 
+    {% if current_user.is_admin and margin %}
+    <div class="ui-card" style="border-left:4px solid {{ '#B91C1C' if margin.below_target else '#15803D' }};">
+      <strong>Margin {{ margin.margin_pct }}%</strong> · Target {{ margin.target_pct }}% (internal)
+      {% if margin.below_target %}<span style="color:#B91C1C;"> · Below target</span>{% endif %}
+    </div>
+    {% endif %}
     {# =================== 2. KEY NUMBERS =================== #}
     <div class="info-card-row">
       <div class="info-card">

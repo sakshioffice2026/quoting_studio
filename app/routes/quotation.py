@@ -54,6 +54,7 @@ def detail(quotation_id):
         QuotationStatus=QuotationStatus,
         master_sections=master_sections_service.form_rows(current_user.tenant_id, q.id),
         master_has_override=master_sections_service.has_override(current_user.tenant_id, q.id),
+        margin=quotation_service.margin_summary(q) if current_user.is_admin else None,
     )
 
 

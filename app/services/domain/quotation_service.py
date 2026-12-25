@@ -1276,3 +1276,41 @@ def override_line_item(tenant_id: int, quotation_id: int, index: int,
     _recompute_totals(q)
     db.session.commit()
     return q
+
+
+def margin_summary(q: Quotation) -> dict | None:
+    """Internal margin vs target (PRD p.20). None when any line lacks a cost."""
+    from ...models.pricing_rule import PricingConfig
+    from ...models.window import Window
+
+    config = PricingConfig.for_tenant(q.tenant_id)
+    if not config or config.margin_target_pct is None or not q.line_items:
+        return None
+
+    costs = config.cost_prices
+    total_cost = Decimal('0')
+    for item in q.line_items:
+        window_id = item.get('window_id')
+        window = Window.query.filter_by(id=window_id, tenant_id=q.tenant_id).first() if window_id else None
+        if not window:
+            return None
+        try:
+            product = (json.loads(window.design_json or '{}').get('product_config') or {})
+        except (TypeError, ValueError, AttributeError):
+            return None
+        unit_cost = costs.get(f"{product.get('product_type')}|{window.material}")
+        if unit_cost is None:
+            return None
+        unit_cost = Decimal(str(unit_cost))
+        for name in product.get('add_ons') or []:
+            if name not in costs:
+                return None
+            unit_cost += Decimal(str(costs[name]))
+        total_cost += unit_cost * Decimal(str(item.get('qty') or 1))
+
+    revenue = Decimal(str(q.subtotal or 0)) - Decimal(str(q.discount_amount or 0))
+    if revenue <= 0:
+        return None
+    margin = ((revenue - total_cost) / revenue * 100).quantize(Decimal('0.01'))
+    target = Decimal(str(config.margin_target_pct))
+    return {'margin_pct': margin, 'target_pct': target, 'below_target': margin < target}

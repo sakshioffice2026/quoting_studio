@@ -719,8 +719,8 @@ def request_signoff_otp(tenant_id: int, installation_id: int) -> tuple[str, bool
     installation.signoff_otp_attempts = 0
 
     delivered = not current_app.config.get('MAIL_SUPPRESS_SEND')
-    try:
-        if delivered:
+    if delivered:
+        try:
             send_email(
                 db.session.get(Tenant, tenant_id),
                 email,
@@ -729,10 +729,12 @@ def request_signoff_otp(tenant_id: int, installation_id: int) -> tuple[str, bool
                 f'<p>Share it with the installer only if the installation is complete. '
                 f'Valid for {SIGNOFF_OTP_VALID_MINUTES} minutes.</p>',
             )
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-        raise
+        except Exception as exc:
+            delivered = False
+            current_app.logger.warning(
+                'Sign-off OTP email failed for installation %s: %s', installation.id, exc
+            )
+    db.session.commit()
     return email, delivered, code
 # ------------------------------------------------------------------ #
 #  Customer sign-off / handover  ->  INSTALL-COMPLETED

@@ -94,7 +94,8 @@ class PricingConfig(db.Model):
 
     # Internal only: never render on customer-facing pages or PDFs.
     margin_target_pct = db.Column(db.Numeric(5, 2), nullable=True)
-
+    # Internal only. {"Door|Aluminium": 320.0, "Automation": 200.0}
+    cost_prices_json = db.Column(db.Text, nullable=True)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
     INSTALL_BANDS = ('simple', 'standard', 'complex')
@@ -111,6 +112,9 @@ class PricingConfig(db.Model):
     def customer_discounts(self) -> dict:
         return _load_dict(self.customer_discounts_json)
 
+    @property
+    def cost_prices(self) -> dict:
+        return _load_dict(self.cost_prices_json)
     def base_price_for(self, product_type, material):
         return self.base_prices.get(f'{product_type}|{material}')
 

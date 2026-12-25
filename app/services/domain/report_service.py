@@ -6,7 +6,7 @@ import csv
 import io
 from collections import defaultdict
 from datetime import datetime, date, time, timedelta
-
+from decimal import Decimal
 from flask import current_app
 from sqlalchemy import func, or_
 
