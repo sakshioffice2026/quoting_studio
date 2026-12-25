@@ -140,3 +140,33 @@
     });
   }
 })();
+
+/* Block repeat submits of the same form */
+(function () {
+  'use strict';
+
+  function release(form) {
+    delete form.dataset.submitting;
+    Array.prototype.forEach.call(form.querySelectorAll('[data-locked]'), function (btn) {
+      btn.disabled = false;
+      btn.removeAttribute('data-locked');
+    });
+  }
+
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (e.defaultPrevented || (form.getAttribute('method') || '').toLowerCase() !== 'post' ||
+        form.target === '_blank') return;
+    if (form.dataset.submitting) { e.preventDefault(); return; }
+    form.dataset.submitting = '1';
+    var btn = e.submitter;
+    setTimeout(function () {
+      if (btn && !btn.disabled) { btn.disabled = true; btn.setAttribute('data-locked', '1'); }
+    }, 0);
+    setTimeout(function () { release(form); }, 15000);
+  });
+
+  window.addEventListener('pageshow', function () {
+    Array.prototype.forEach.call(document.querySelectorAll('form[data-submitting]'), release);
+  });
+})();
