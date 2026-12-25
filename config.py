@@ -40,7 +40,7 @@ class Config:
         'MAIL_SUPPRESS_SEND', 'false'
     ).strip().lower() in {'1', 'true', 'yes', 'on'}
     SKIP_SIGNOFF_OTP = os.environ.get(
-        'SKIP_SIGNOFF_OTP', 'false'
+        'SKIP_SIGNOFF_OTP', 'true'
     ).strip().lower() in {'1', 'true', 'yes', 'on'}
 
 
