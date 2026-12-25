@@ -66,6 +66,19 @@
       {{ stage_tracker(ns.step, quotation.status == QuotationStatus.LOST) }}
     </div>
 
+    {% set surveys = quotation.project.surveys.all()|sort(attribute='created_at', reverse=True) if quotation.project else [] %}
+    {% set survey_approved = surveys|selectattr('status', 'equalto', 'SURVEY-APPROVED')|list %}
+    {% if quotation.status == QuotationStatus.ACCEPTED and not survey_approved and not quotation.active_order %}
+    <div class="ui-card" style="border-left:4px solid #C87A3C;">
+      <div class="ui-card-title" style="margin-bottom:6px;">Next step: Complete the Survey</div>
+      <p class="action-note" style="margin-bottom:12px;">A Sales Order can be raised after the Admin approves the survey.</p>
+      {% if surveys %}
+      <a href="{{ url_for('survey.detail', survey_id=surveys[0].id) }}" class="btn btn-primary btn-sm">Open Survey →</a>
+      {% else %}
+      <a href="{{ url_for('survey.index') }}" class="btn btn-primary btn-sm">Go to Surveys →</a>
+      {% endif %}
+    </div>
+    {% endif %}
     {% if current_user.is_admin and margin %}
     <div class="ui-card" style="border-left:4px solid {{ '#B91C1C' if margin.below_target else '#15803D' }};">
       <strong>Margin {{ margin.margin_pct }}%</strong> · Target {{ margin.target_pct }}% (internal)
@@ -831,13 +844,15 @@
       </form>
     </div>
     {% endif %}
-    {% if quotation.status == QuotationStatus.ACCEPTED %}
+        {% if quotation.status == QuotationStatus.ACCEPTED %}
     <div class="ui-card action-panel-success" style="max-width:600px;">
       <div class="ui-card-title" style="margin-bottom:6px; color:var(--success);">✓ Quotation Accepted</div>
       {% set active_order = quotation.active_order %}
       {% if active_order %}
       <p class="action-note" style="margin-bottom:12px;">Order <strong>{{ active_order.order_number }}</strong> already raised for this quotation.</p>
       <a href="{{ url_for('order.detail', order_id=active_order.id) }}" class="btn btn-primary btn-sm">View Order →</a>
+      {% elif not survey_approved %}
+      <p class="action-note">Awaiting survey approval.</p>
       {% else %}
       <form method="POST" action="{{ url_for('order.create', quotation_id=quotation.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
