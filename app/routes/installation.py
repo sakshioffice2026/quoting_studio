@@ -560,7 +560,7 @@ def signoff_otp(installation_id):
         if delivered:
             flash(f'Sign-off OTP sent to {email}.', 'success')
         elif current_user.role == UserRole.ADMIN:
-            current_app.logger.info(
+            current_app.logger.warning(
                 'Manual sign-off OTP shown to admin %s for installation %s',
                 current_user.id, installation_id,
             )

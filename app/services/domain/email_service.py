@@ -145,9 +145,12 @@ def send_email(
     sender, tenant_sender = _mail_sender(tenant)
 
     if suppress_send:
-        current_app.logger.info(
-            'SMTP sending suppressed: %s',
+        names = [item.get('filename') if isinstance(item, dict) else item[0]
+                 for item in attachments or []]
+        current_app.logger.warning(
+            'SMTP sending suppressed: %s | attachments: %s',
             subject,
+            ', '.join(str(n) for n in names if n) or 'none',
         )
         return None
 

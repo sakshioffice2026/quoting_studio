@@ -399,6 +399,13 @@ def spec_extras(opening) -> dict:
     except (TypeError, ValueError):
         parsed = raw
     add_ons = ', '.join(str(a) for a in parsed) if isinstance(parsed, list) else (parsed or '')
+    try:
+        frame = json.loads(getattr(opening, 'design_json', None) or '{}').get('frame') or {}
+    except (TypeError, ValueError, AttributeError):
+        frame = {}
+    handle = ' '.join(str(v).title() for v in (frame.get('handleColor'), frame.get('handleType')) if v)
+    if handle:
+        add_ons = ', '.join(v for v in (f'Handle: {handle}', str(add_ons)) if v)
     return {
         'glazing_type':     getattr(opening, 'glazing_type', None) or '',
         'finish':           getattr(opening, 'finish', None) or '',

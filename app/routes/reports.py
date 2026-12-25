@@ -1,4 +1,5 @@
-from flask import Blueprint, render_template, current_app, request, abort
+from datetime import date
+from flask import Blueprint, Response, render_template, current_app, request, abort
 from flask_login import login_required, current_user
 from ..models import Project, Quotation, QuotationStatus, ProjectStatus, Order, ManufacturingJob
 from ..models.order import OrderStatus
@@ -96,16 +97,34 @@ def index():
         return render_template('reports.html', stats={}, recent_quotes=[])
 
 
-@reports_bp.route('/reports/prd')
-@login_required
-def prd_reports():
+def _prd_data() -> dict:
     if not current_user.is_admin:
         abort(403)
     from ..services.domain import report_service
     days = request.args.get('days', 90, type=int)
     if days not in (30, 90, 180, 365):
         days = 90
-    return render_template(
-        'reports_prd.html',
-        data=report_service.all_reports(current_user.tenant_id, days),
+    start = request.args.get('start', type=date.fromisoformat)
+    end = request.args.get('end', type=date.fromisoformat)
+    if start and end and start > end:
+        start, end = end, start
+    return report_service.all_reports(current_user.tenant_id, days, start, end)
+
+
+@reports_bp.route('/reports/prd')
+@login_required
+def prd_reports():
+    return render_template('reports_prd.html', data=_prd_data())
+
+
+@reports_bp.route('/reports/prd/export.csv')
+@login_required
+def prd_export():
+    data = _prd_data()
+    from ..services.domain import report_service
+    return Response(
+        '\ufeff' + report_service.export_csv(data),
+        mimetype='text/csv',
+        headers={'Content-Disposition':
+                 f'attachment; filename=prd_reports_{date.today():%Y%m%d}.csv'},
     )

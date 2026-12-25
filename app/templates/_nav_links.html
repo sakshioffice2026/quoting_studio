@@ -91,7 +91,10 @@
 {% if u.is_admin %}
 {{ item('order.index', 'Sales Orders', 'briefcase', a_order) }}
 {{ item('manufacturing.index', 'Manufacturing', 'package', a_mfg) }}
-{{ item('reports.index', 'Reports', 'chart', _bp == 'reports') }}
+{% call group('Reports', 'chart', _bp == 'reports') %}
+  {{ item('reports.index', 'Overview', 'dot', _ep == 'reports.index', true) }}
+  {{ item('reports.prd_reports', 'PRD Reports', 'dot', _ep == 'reports.prd_reports', true) }}
+{% endcall %}
 {% endif %}
 {% if u.can('installations') %}
 {{ item('installation.index', 'Installations', 'wrench', a_install) }}

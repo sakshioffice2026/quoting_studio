@@ -329,6 +329,21 @@ def _generate_with_reportlab(quotation, project, tenant) -> bytes:
                               textColor=colors.HexColor('#8A93A6'), spaceBefore=14, spaceAfter=6)
 
     story = []
+    logo_uri = _logo_uri(tenant)
+    if logo_uri:
+        from urllib.parse import urlparse
+        from urllib.request import url2pathname
+        from reportlab.lib.utils import ImageReader
+        from reportlab.platypus import Image
+        try:
+            path = url2pathname(urlparse(logo_uri).path)
+            ImageReader(path).getSize()
+            logo = Image(path, width=55 * mm, height=18 * mm, kind='proportional')
+            logo.hAlign = 'LEFT'
+            story.append(logo)
+        except Exception:
+            logger.warning('Skipping unreadable logo for quotation %s',
+                           quotation.quotation_number)
     story.append(Paragraph(tenant.name if tenant else 'Quoting Studio', h1))
     for _attr in ('contact_email', 'phone', 'address'):
         if tenant and getattr(tenant, _attr, None):
@@ -345,6 +360,15 @@ def _generate_with_reportlab(quotation, project, tenant) -> bytes:
     story.append(Paragraph(f"<b>{project.customer_name}</b>", styles['Heading2']))
     if getattr(project, 'address', None):
         story.append(Paragraph(project.address, meta))
+    from xml.sax.saxutils import escape
+    from ...models.lead import Lead
+    lead = Lead.query.filter_by(
+        tenant_id=quotation.tenant_id, project_id=quotation.project_id).first()
+    customer = getattr(project, 'customer', None)
+    for _attr in ('phone', 'email'):
+        value = getattr(lead, _attr, None) or getattr(customer, _attr, None)
+        if value:
+            story.append(Paragraph(escape(str(value)), meta))
 
     # ---- Specification ----
     story.append(Paragraph('SPECIFICATION', section))
@@ -354,6 +378,10 @@ def _generate_with_reportlab(quotation, project, tenant) -> bytes:
         material = item.get('material') if isinstance(item, dict) else getattr(item, 'material', None)
         qty = item.get('qty', 1) if isinstance(item, dict) else getattr(item, 'qty', 1)
         amount = item.get('amount', 0) if isinstance(item, dict) else getattr(item, 'amount', 0)
+        width = item.get('width_mm') if isinstance(item, dict) else getattr(item, 'width_mm', None)
+        height = item.get('height_mm') if isinstance(item, dict) else getattr(item, 'height_mm', None)
+        if width and height:
+            label = f"{label} ({width} × {height} mm)"
         spec_rows.append([label, material or '—', str(qty or 1), f"{sym}{float(amount or 0):,.2f}"])
     spec_table = Table(spec_rows, colWidths=[70 * mm, 40 * mm, 20 * mm, 40 * mm])
     spec_table.setStyle(TableStyle([
@@ -459,6 +487,13 @@ def _generate_with_reportlab(quotation, project, tenant) -> bytes:
         story.append(Paragraph('PAYMENT TERMS', section))
         story.append(Paragraph(quotation.payment_terms_template, styles['Normal']))
 
+    terms = (getattr(tenant, 'quote_terms', None) or '').strip()
+    if terms:
+        from xml.sax.saxutils import escape
+        story.append(Paragraph('TERMS AND CONDITIONS', section))
+        for line in terms.splitlines():
+            if line.strip():
+                story.append(Paragraph(escape(line.strip()), styles['Normal']))
     story.append(Spacer(1, 20))
     story.append(Paragraph(
         f"This quotation is valid until "

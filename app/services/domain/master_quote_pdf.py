@@ -613,6 +613,19 @@ def _generate_with_reportlab(quotation, project, tenant, use_llm: bool, currency
         return table
 
     story = []
+    if s.get("company_logo_uri"):
+        from urllib.parse import urlparse
+        from urllib.request import url2pathname
+        from reportlab.lib.utils import ImageReader
+        try:
+            path = url2pathname(urlparse(s["company_logo_uri"]).path)
+            ImageReader(path).getSize()
+            logo = RLImage(path, width=55 * mm, height=18 * mm, kind="proportional")
+            logo.hAlign = "LEFT"
+            story.append(logo)
+        except Exception:
+            logger.warning("Skipping unreadable logo for quotation %s",
+                           quotation.quotation_number)
 
     # ---- Header ----
     story.append(Paragraph(text(s.get("company_name") or "Quotation"), h1))
@@ -633,6 +646,14 @@ def _generate_with_reportlab(quotation, project, tenant, use_llm: bool, currency
     story.append(Paragraph(f"<b>{text(s.get('customer_name') or 'Customer')}</b>", styles["Heading2"]))
     if s.get("project_address"):
         story.append(Paragraph(text(s["project_address"]), meta))
+    from ...models.lead import Lead
+    lead = Lead.query.filter_by(
+        tenant_id=quotation.tenant_id, project_id=quotation.project_id).first()
+    customer = getattr(project, "customer", None)
+    for _attr in ("phone", "email"):
+        value = getattr(lead, _attr, None) or getattr(customer, _attr, None)
+        if value:
+            story.append(Paragraph(text(value), meta))
 
     # ---- Proposal narrative ----
     if sec.get("scope") and copy_data.get("executive_summary"):
@@ -717,6 +738,10 @@ def _generate_with_reportlab(quotation, project, tenant, use_llm: bool, currency
             if s.get("warranty_terms"):
                 warranty += f" - {text(s['warranty_terms'])}"
             story.append(Paragraph(f"<b>Warranty:</b> {warranty}", body))
+            quote_terms = (getattr(tenant, "quote_terms", None) or "").strip()
+        for line in quote_terms.splitlines():
+            if line.strip():
+                story.append(para(line.strip()))
     # ---- Annexure ----
     annexure = _annexure(quotation, sec)
     if annexure["images"] or annexure["documents"]:

@@ -12,16 +12,29 @@
       .rep-table { width:100%; border-collapse:collapse; font-size:13px; }
       .rep-table th, .rep-table td { padding:6px 8px; border-bottom:1px solid #EFEAE0; text-align:left; }
     </style>
-
     <div class="page-header">
-      <div><h1>Reports &amp; Analytics</h1><div class="sub mono">Last {{ data.days }} days</div></div>
-      <form method="GET" style="display:flex; gap:8px; align-items:center;">
-        <select name="days" class="form-control" onchange="this.form.submit()">
-          {% for d in [30, 90, 180, 365] %}
-          <option value="{{ d }}" {{ 'selected' if data.days == d else '' }}>{{ d }} days</option>
-          {% endfor %}
-        </select>
-      </form>
+      <div>
+        <h1>Reports &amp; Analytics</h1>
+        <div class="sub mono">
+          {% if data.start %}{{ data.start.strftime('%d %b %Y') }} to {{ data.end.strftime('%d %b %Y') }}{% else %}Last {{ data.days }} days{% endif %}
+        </div>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <form method="GET">
+          <select name="days" class="form-control" onchange="this.form.submit()">
+            {% if data.start %}<option value="" selected disabled>Custom range</option>{% endif %}
+            {% for d in [30, 90, 180, 365] %}
+            <option value="{{ d }}" {{ 'selected' if not data.start and data.days == d else '' }}>{{ d }} days</option>
+            {% endfor %}
+          </select>
+        </form>
+        <form method="GET" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+          <input type="date" name="start" class="form-control" style="width:auto;" value="{{ data.start or '' }}" aria-label="Start date" required>
+          <input type="date" name="end" class="form-control" style="width:auto;" value="{{ data.end or '' }}" aria-label="End date" required>
+          <button type="submit" class="btn btn-primary">Apply</button>
+        </form>
+        <a class="btn btn-secondary" href="{{ url_for('reports.prd_export', **request.args.to_dict()) }}">Export CSV</a>
+      </div>
     </div>
 
     {# 1. Lead Report #}
@@ -59,14 +72,14 @@
     <div class="ui-card">
       <div class="ui-card-title">Job Pipeline Report</div>
       <table class="rep-table">
-        <tr><th>Stage</th><th>Active jobs</th><th>Avg days open</th></tr>
+        <tr><th>Stage</th><th>Active jobs</th><th>Avg days in stage</th></tr>
         {% for r in data.pipeline.by_stage %}
         <tr><td>{{ r.stage }}</td><td>{{ r.count }}</td><td>{{ r.avg_days_open }}</td></tr>
         {% endfor %}
       </table>
       <div class="ui-card-title" style="margin-top:14px;">Overdue ({{ data.pipeline.overdue|length }})</div>
       <table class="rep-table">
-        <tr><th>Order</th><th>Promised date</th><th>Current stage</th></tr>
+        <tr><th>Reference</th><th>Due date</th><th>Current stage</th></tr>
         {% for o in data.pipeline.overdue %}
         <tr><td>{{ o.order_number }}</td><td>{{ o.promised.strftime('%d %b %Y') }}</td><td>{{ o.stage }}</td></tr>
         {% else %}<tr><td colspan="3">None</td></tr>{% endfor %}
@@ -135,6 +148,29 @@
       </table>
     </div>
 
+    {# Overrides & Audit #}
+    <div class="ui-card">
+      <div class="ui-card-title">Overrides &amp; Audit</div>
+      <div class="rep-grid">
+        <div class="info-card"><div class="info-card-label">MAIL_SUPPRESS_SEND</div><div class="info-card-value">{{ 'ON' if data.audit.mail_suppressed else 'OFF' }}</div></div>
+        <div class="info-card"><div class="info-card-label">SKIP_SIGNOFF_OTP</div><div class="info-card-value">{{ 'ON' if data.audit.skip_signoff_otp else 'OFF' }}</div></div>
+        <div class="info-card"><div class="info-card-label">Sign-offs without OTP</div><div class="info-card-value">{{ data.audit.otp_skipped|length }}</div></div>
+      </div>
+      <table class="rep-table">
+        <tr><th>Installation</th><th>Signed by</th><th>Signed at (UTC)</th></tr>
+        {% for r in data.audit.otp_skipped %}
+        <tr><td>{{ r.install_number }}</td><td>{{ r.signed_by }}</td><td>{{ r.signed_at.strftime('%d %b %Y %H:%M') }}</td></tr>
+        {% else %}<tr><td colspan="3">None</td></tr>{% endfor %}
+      </table>
+      <div style="overflow-x:auto; margin-top:10px;">
+        <table class="rep-table">
+          <tr><th>Logged at</th><th>Mail override event</th></tr>
+          {% for e in data.audit.mail_events %}
+          <tr><td>{{ e.created_at.strftime('%d %b %Y %H:%M') if e.created_at else '-' }}</td><td>{{ e.message }}</td></tr>
+          {% else %}<tr><td colspan="2">None</td></tr>{% endfor %}
+        </table>
+      </div>
+    </div>
   </div>
 </div>
 {% endblock %}

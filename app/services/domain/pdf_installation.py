@@ -169,7 +169,9 @@ def build_installation_pdf(tenant_id: int, installation_id: int) -> tuple[str, b
         Paragraph('Customer sign-off', heading),
         key_values([
             ('Signed by', inst.signed_by),
-            ('Verified', _fmt_date(inst.customer_signoff_at)),
+            ('Admin override (no OTP)'
+             if 'Signed off without OTP by admin #' in (inst.handover_notes or '')
+             else 'Verified', _fmt_date(inst.customer_signoff_at)),
             ('Warranty start', _fmt_date(warranty.warranty_start_date)
              if warranty else 'Not yet registered'),
         ]),

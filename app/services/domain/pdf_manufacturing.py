@@ -106,6 +106,7 @@ def build_manufacturing_pdf(tenant_id: int, order_id: int) -> tuple[str, bytes]:
 
     customer = [lead.customer_name if lead else None,
                 lead.phone if lead else None,
+                lead.email if lead else None,
                 getattr(lead, 'project_address', None) if lead else None]
     reference = f'Order {order.order_number}'
     if jobs[0].job_id:

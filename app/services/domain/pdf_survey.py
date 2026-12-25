@@ -123,6 +123,8 @@ def build_survey_pdf(tenant_id: int, survey_id: int) -> tuple[str, bytes]:
         Spacer(1, 4 * mm),
         table([
             ['Customer', lead.customer_name if lead else None],
+            ['Phone', lead.phone if lead else None],
+            ['Email', lead.email if lead else None],
             ['Site address', getattr(lead, 'project_address', None) if lead else None],
             ['Surveyor', survey.surveyor_name],
             ['Visit date', survey.scheduled_date.strftime('%d %b %Y %H:%M') if survey.scheduled_date else None],
