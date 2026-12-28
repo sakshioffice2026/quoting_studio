@@ -70,6 +70,358 @@
             {{ stage_tracker(7, installation.status == InstallationStatus.SNAG) }}
     </div>
 
+    {# =================== 7. ACTION CARDS =================== #}
+
+    {% if installation.status == InstallationStatus.SCHEDULED %}
+
+    <div class="action-grid">
+
+      <form method="POST"
+            class="ui-card action-panel"
+            action="{{ url_for(
+              'installation.start',
+              installation_id=installation.id
+            ) }}">
+
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ csrf_token() }}">
+
+        <div class="ui-card-title"
+             style="margin-bottom:6px;">
+          Start Installation
+        </div>
+
+        <div class="form-group">
+          <label class="form-label"
+                 for="team_lead_name_start">
+            Team lead
+          </label>
+
+          <input type="text"
+                 class="form-control"
+                 id="team_lead_name_start"
+                 name="team_lead_name"
+                 value="{{ installation.team_lead_name or '' }}">
+        </div>
+
+        <button type="submit"
+                class="btn btn-primary btn-sm">
+          Start →
+        </button>
+      </form>
+      {% if current_user.role != 'installer' %}
+      <form method="POST"
+            class="ui-card action-panel"
+            action="{{ url_for(
+              'installation.reschedule',
+              installation_id=installation.id
+            ) }}">
+
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ csrf_token() }}">
+
+        <div class="ui-card-title"
+             style="margin-bottom:6px;">
+          Schedule / Assign
+        </div>
+
+        <div class="form-group">
+          <label class="form-label"
+                 for="scheduled_date_resched">
+            Date *
+          </label>
+
+          <input type="date"
+                 class="form-control"
+                 id="scheduled_date_resched"
+                 name="scheduled_date"
+                 value="{{ installation.scheduled_date.strftime('%Y-%m-%d') if installation.scheduled_date else '' }}"
+                 required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label"
+                 for="team_lead_name_resched">
+            Team lead
+          </label>
+
+          <input type="text"
+                 class="form-control"
+                 id="team_lead_name_resched"
+                 name="team_lead_name"
+                 value="{{ installation.team_lead_name or '' }}">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="installer_user_id_resched">Installer</label>
+          <select class="form-control" id="installer_user_id_resched" name="installer_user_id">
+            <option value="">— Keep current —</option>
+            {% for u in installers %}
+            <option value="{{ u.id }}" {{ 'selected' if installation.assigned_to == u.id }}>{{ u.full_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% if not installers %}
+        <p class="action-note">No active installers. Add one in Settings → Team.</p>
+        {% endif %}
+
+        <button type="submit"
+                class="btn btn-secondary btn-sm">
+          Save schedule
+        </button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if _active and current_user.role != 'installer' %}
+
+    <form method="POST"
+          class="ui-card action-panel"
+          style="max-width:600px;"
+          action="{{ url_for('installation.reschedule', installation_id=installation.id) }}">
+
+      <input type="hidden"
+             name="csrf_token"
+             value="{{ csrf_token() }}">
+
+      <div class="ui-card-title"
+           style="margin-bottom:6px;">
+        Assign Installer
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="installer_user_id_active">Installer</label>
+        <select class="form-control" id="installer_user_id_active" name="installer_user_id"
+                required {{ 'disabled' if not installers }}>
+          <option value="">— Select installer —</option>
+          {% for u in installers %}
+          <option value="{{ u.id }}" {{ 'selected' if installation.assigned_to == u.id }}>{{ u.full_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      {% if not installers %}
+      <p class="action-note">No active installers. Add one in Settings → Team.</p>
+      {% endif %}
+
+      <button type="submit"
+              class="btn btn-secondary btn-sm"
+              {{ 'disabled' if not installers }}>
+        Save installer
+      </button>
+    </form>
+
+    {% endif %}
+
+    {% if installation.status == InstallationStatus.SNAG %}
+
+    <form method="POST"
+          class="ui-card action-panel action-panel-warning"
+          style="max-width:600px;"
+          action="{{ url_for(
+            'installation.resolve_all',
+            installation_id=installation.id
+          ) }}">
+
+      <input type="hidden"
+             name="csrf_token"
+             value="{{ csrf_token() }}">
+
+      <div class="ui-card-title"
+           style="margin-bottom:6px;">
+        Snags Found
+      </div>
+
+      <p class="action-note">
+        Resolve each snag above, or resolve all at once.
+        Each opening must then be re-tested before handover.
+      </p>
+
+      <div class="form-group">
+        <label class="form-label"
+               for="resolution_notes_all">
+          Resolution notes
+        </label>
+
+        <textarea class="form-control"
+                  id="resolution_notes_all"
+                  name="resolution_notes"
+                  rows="2"></textarea>
+      </div>
+
+      <button type="submit"
+              class="btn btn-primary btn-sm">
+        Resolve All Snags
+      </button>
+    </form>
+
+    {% endif %}
+
+    {% if installation.status == InstallationStatus.IN_PROGRESS %}
+
+    {% if installation.all_passed %}
+
+    <form method="POST"
+          class="ui-card action-panel"
+          style="max-width:600px;"
+          enctype="multipart/form-data"
+          action="{{ url_for(
+            'installation.signoff',
+            installation_id=installation.id
+          ) }}">
+
+      <input type="hidden"
+             name="csrf_token"
+             value="{{ csrf_token() }}">
+
+      <div class="ui-card-title"
+           style="margin-bottom:6px;">
+        Customer Sign-off &amp; Handover
+      </div>
+
+      <div class="form-group">
+        <label class="form-label"
+               for="signed_by">
+          Signed by (customer) *
+        </label>
+
+        <input type="text"
+               class="form-control"
+               id="signed_by"
+               name="signed_by"
+               value="{{ installation.order.project.customer_name }}"
+               readonly
+               style="background:#F5F1E8;cursor:not-allowed;"
+               title="Locked — registered at Lead creation">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label"
+               for="otp_code">
+          Customer OTP *
+        </label>
+
+        <input type="text"
+               class="form-control"
+               id="otp_code"
+               name="otp_code"
+               inputmode="numeric"
+               maxlength="6"
+               autocomplete="one-time-code"
+               placeholder="6-digit code">
+
+        <button type="submit"
+                class="btn btn-secondary btn-sm"
+                style="margin-top:6px;"
+                formnovalidate
+                formaction="{{ url_for(
+                  'installation.signoff_otp',
+                  installation_id=installation.id
+                ) }}">
+          Send OTP to customer
+        </button>
+
+        {% if config.get('SKIP_SIGNOFF_OTP') and current_user.role == 'admin' %}
+        <button type="submit"
+                class="btn btn-secondary btn-sm"
+                style="margin-top:6px;"
+                name="skip_otp"
+                value="1"
+                formnovalidate
+                onclick="return confirm('Complete this installation without the customer OTP?');">
+          Skip OTP &amp; Complete
+        </button>
+        {% endif %}
+      </div>
+      <div class="form-group">
+        <label class="form-label"
+               for="handover_notes">
+          Handover notes
+        </label>
+
+        <textarea class="form-control"
+                  id="handover_notes"
+                  name="handover_notes"
+                  rows="2"></textarea>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label"
+               for="handover_file">
+          Signed handover certificate (JPG / PNG / PDF)
+        </label>
+
+        <input type="file"
+               class="form-control"
+               id="handover_file"
+               name="handover_file"
+               accept=".jpg,.jpeg,.png,.pdf">
+      </div>
+
+      <button type="submit"
+              class="btn btn-primary btn-sm">
+        Complete Handover →
+      </button>
+    </form>
+
+    {% else %}
+
+    <div class="ui-card"
+         style="max-width:600px;">
+
+      <div class="ui-card-title"
+           style="margin-bottom:6px;">
+        Awaiting Openings
+      </div>
+
+      <p class="action-note"
+         style="margin-bottom:0;">
+        Record a passing functional test for every opening
+        ({{ installation.passed_count }} of {{ installation.items|length }} done)
+        to unlock customer sign-off.
+      </p>
+    </div>
+
+    {% endif %}
+    {% endif %}
+
+    {% if installation.status == InstallationStatus.COMPLETED %}
+
+    <div class="ui-card action-panel-success"
+         style="max-width:600px;">
+
+      <div class="ui-card-title"
+           style="margin-bottom:6px; color:var(--success);">
+        ✓ Installation Completed
+      </div>
+
+      <p class="action-note"
+         style="margin-bottom:0;">
+        {% if _sum.pending %}
+          {{ _sum.installed }} of {{ _sum.total }} openings installed ·
+          {{ _sum.pending }} still pending.
+                  Schedule the remaining manufactured openings from Installations.
+                {% else %}
+          All openings installed and signed off. Service is now active for this job.
+        {% endif %}
+      </p>
+
+      <a href="{{ url_for(
+        'installation.certificate',
+        installation_id=installation.id
+      ) }}"
+         target="_blank"
+         class="btn btn-secondary btn-sm"
+         style="margin-top:12px;">
+        Handover Certificate →
+      </a>
+    </div>
+
+    {% endif %}
+
     {# =================== 2. KEY NUMBERS =================== #}
     <div class="info-card-row">
       <div class="info-card info-card-highlight">
@@ -494,358 +846,6 @@
       {% endif %}
     </div>
     {% endfor %}
-
-    {# =================== 7. ACTION CARDS =================== #}
-
-    {% if installation.status == InstallationStatus.SCHEDULED %}
-
-    <div class="action-grid">
-
-      <form method="POST"
-            class="ui-card action-panel"
-            action="{{ url_for(
-              'installation.start',
-              installation_id=installation.id
-            ) }}">
-
-        <input type="hidden"
-               name="csrf_token"
-               value="{{ csrf_token() }}">
-
-        <div class="ui-card-title"
-             style="margin-bottom:6px;">
-          Start Installation
-        </div>
-
-        <div class="form-group">
-          <label class="form-label"
-                 for="team_lead_name_start">
-            Team lead
-          </label>
-
-          <input type="text"
-                 class="form-control"
-                 id="team_lead_name_start"
-                 name="team_lead_name"
-                 value="{{ installation.team_lead_name or '' }}">
-        </div>
-
-        <button type="submit"
-                class="btn btn-primary btn-sm">
-          Start →
-        </button>
-      </form>
-      {% if current_user.role != 'installer' %}
-      <form method="POST"
-            class="ui-card action-panel"
-            action="{{ url_for(
-              'installation.reschedule',
-              installation_id=installation.id
-            ) }}">
-
-        <input type="hidden"
-               name="csrf_token"
-               value="{{ csrf_token() }}">
-
-        <div class="ui-card-title"
-             style="margin-bottom:6px;">
-          Schedule / Assign
-        </div>
-
-        <div class="form-group">
-          <label class="form-label"
-                 for="scheduled_date_resched">
-            Date *
-          </label>
-
-          <input type="date"
-                 class="form-control"
-                 id="scheduled_date_resched"
-                 name="scheduled_date"
-                 value="{{ installation.scheduled_date.strftime('%Y-%m-%d') if installation.scheduled_date else '' }}"
-                 required>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label"
-                 for="team_lead_name_resched">
-            Team lead
-          </label>
-
-          <input type="text"
-                 class="form-control"
-                 id="team_lead_name_resched"
-                 name="team_lead_name"
-                 value="{{ installation.team_lead_name or '' }}">
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="installer_user_id_resched">Installer</label>
-          <select class="form-control" id="installer_user_id_resched" name="installer_user_id">
-            <option value="">— Keep current —</option>
-            {% for u in installers %}
-            <option value="{{ u.id }}" {{ 'selected' if installation.assigned_to == u.id }}>{{ u.full_name }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        {% if not installers %}
-        <p class="action-note">No active installers. Add one in Settings → Team.</p>
-        {% endif %}
-
-        <button type="submit"
-                class="btn btn-secondary btn-sm">
-          Save schedule
-        </button>
-      </form>
-      {% endif %}
-    </div>
-    {% endif %}
-
-    {% if _active and current_user.role != 'installer' %}
-
-    <form method="POST"
-          class="ui-card action-panel"
-          style="max-width:600px;"
-          action="{{ url_for('installation.reschedule', installation_id=installation.id) }}">
-
-      <input type="hidden"
-             name="csrf_token"
-             value="{{ csrf_token() }}">
-
-      <div class="ui-card-title"
-           style="margin-bottom:6px;">
-        Assign Installer
-      </div>
-
-      <div class="form-group">
-        <label class="form-label" for="installer_user_id_active">Installer</label>
-        <select class="form-control" id="installer_user_id_active" name="installer_user_id"
-                required {{ 'disabled' if not installers }}>
-          <option value="">— Select installer —</option>
-          {% for u in installers %}
-          <option value="{{ u.id }}" {{ 'selected' if installation.assigned_to == u.id }}>{{ u.full_name }}</option>
-          {% endfor %}
-        </select>
-      </div>
-
-      {% if not installers %}
-      <p class="action-note">No active installers. Add one in Settings → Team.</p>
-      {% endif %}
-
-      <button type="submit"
-              class="btn btn-secondary btn-sm"
-              {{ 'disabled' if not installers }}>
-        Save installer
-      </button>
-    </form>
-
-    {% endif %}
-
-    {% if installation.status == InstallationStatus.SNAG %}
-
-    <form method="POST"
-          class="ui-card action-panel action-panel-warning"
-          style="max-width:600px;"
-          action="{{ url_for(
-            'installation.resolve_all',
-            installation_id=installation.id
-          ) }}">
-
-      <input type="hidden"
-             name="csrf_token"
-             value="{{ csrf_token() }}">
-
-      <div class="ui-card-title"
-           style="margin-bottom:6px;">
-        Snags Found
-      </div>
-
-      <p class="action-note">
-        Resolve each snag above, or resolve all at once.
-        Each opening must then be re-tested before handover.
-      </p>
-
-      <div class="form-group">
-        <label class="form-label"
-               for="resolution_notes_all">
-          Resolution notes
-        </label>
-
-        <textarea class="form-control"
-                  id="resolution_notes_all"
-                  name="resolution_notes"
-                  rows="2"></textarea>
-      </div>
-
-      <button type="submit"
-              class="btn btn-primary btn-sm">
-        Resolve All Snags
-      </button>
-    </form>
-
-    {% endif %}
-
-    {% if installation.status == InstallationStatus.IN_PROGRESS %}
-
-    {% if installation.all_passed %}
-
-    <form method="POST"
-          class="ui-card action-panel"
-          style="max-width:600px;"
-          enctype="multipart/form-data"
-          action="{{ url_for(
-            'installation.signoff',
-            installation_id=installation.id
-          ) }}">
-
-      <input type="hidden"
-             name="csrf_token"
-             value="{{ csrf_token() }}">
-
-      <div class="ui-card-title"
-           style="margin-bottom:6px;">
-        Customer Sign-off &amp; Handover
-      </div>
-
-      <div class="form-group">
-        <label class="form-label"
-               for="signed_by">
-          Signed by (customer) *
-        </label>
-
-        <input type="text"
-               class="form-control"
-               id="signed_by"
-               name="signed_by"
-               value="{{ installation.order.project.customer_name }}"
-               readonly
-               style="background:#F5F1E8;cursor:not-allowed;"
-               title="Locked — registered at Lead creation">
-      </div>
-
-      <div class="form-group">
-        <label class="form-label"
-               for="otp_code">
-          Customer OTP *
-        </label>
-
-        <input type="text"
-               class="form-control"
-               id="otp_code"
-               name="otp_code"
-               inputmode="numeric"
-               maxlength="6"
-               autocomplete="one-time-code"
-               placeholder="6-digit code">
-
-        <button type="submit"
-                class="btn btn-secondary btn-sm"
-                style="margin-top:6px;"
-                formnovalidate
-                formaction="{{ url_for(
-                  'installation.signoff_otp',
-                  installation_id=installation.id
-                ) }}">
-          Send OTP to customer
-        </button>
-
-        {% if config.get('SKIP_SIGNOFF_OTP') and current_user.role == 'admin' %}
-        <button type="submit"
-                class="btn btn-secondary btn-sm"
-                style="margin-top:6px;"
-                name="skip_otp"
-                value="1"
-                formnovalidate
-                onclick="return confirm('Complete this installation without the customer OTP?');">
-          Skip OTP &amp; Complete
-        </button>
-        {% endif %}
-      </div>
-      <div class="form-group">
-        <label class="form-label"
-               for="handover_notes">
-          Handover notes
-        </label>
-
-        <textarea class="form-control"
-                  id="handover_notes"
-                  name="handover_notes"
-                  rows="2"></textarea>
-      </div>
-
-      <div class="form-group">
-        <label class="form-label"
-               for="handover_file">
-          Signed handover certificate (JPG / PNG / PDF)
-        </label>
-
-        <input type="file"
-               class="form-control"
-               id="handover_file"
-               name="handover_file"
-               accept=".jpg,.jpeg,.png,.pdf">
-      </div>
-
-      <button type="submit"
-              class="btn btn-primary btn-sm">
-        Complete Handover →
-      </button>
-    </form>
-
-    {% else %}
-
-    <div class="ui-card"
-         style="max-width:600px;">
-
-      <div class="ui-card-title"
-           style="margin-bottom:6px;">
-        Awaiting Openings
-      </div>
-
-      <p class="action-note"
-         style="margin-bottom:0;">
-        Record a passing functional test for every opening
-        ({{ installation.passed_count }} of {{ installation.items|length }} done)
-        to unlock customer sign-off.
-      </p>
-    </div>
-
-    {% endif %}
-    {% endif %}
-
-    {% if installation.status == InstallationStatus.COMPLETED %}
-
-    <div class="ui-card action-panel-success"
-         style="max-width:600px;">
-
-      <div class="ui-card-title"
-           style="margin-bottom:6px; color:var(--success);">
-        ✓ Installation Completed
-      </div>
-
-      <p class="action-note"
-         style="margin-bottom:0;">
-        {% if _sum.pending %}
-          {{ _sum.installed }} of {{ _sum.total }} openings installed ·
-          {{ _sum.pending }} still pending.
-                  Schedule the remaining manufactured openings from Installations.
-                {% else %}
-          All openings installed and signed off. Service is now active for this job.
-        {% endif %}
-      </p>
-
-      <a href="{{ url_for(
-        'installation.certificate',
-        installation_id=installation.id
-      ) }}"
-         target="_blank"
-         class="btn btn-secondary btn-sm"
-         style="margin-top:12px;">
-        Handover Certificate →
-      </a>
-    </div>
-
-    {% endif %}
 
   </div>
 </div>

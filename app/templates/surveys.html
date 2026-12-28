@@ -37,9 +37,21 @@
         {% endfor %}
         <a href="{{ url_for('survey.index', status=status_filter, mine=none if mine else '1') }}"
            class="btn btn-sm {{ 'btn-primary' if mine else 'btn-secondary' }}">My surveys</a>
+        {% set incomplete_only = request.args.get('incomplete') == '1' %}
+        <a href="{{ url_for('survey.index', status=status_filter, mine='1' if mine else none, incomplete=none if incomplete_only else '1') }}"
+           class="btn btn-sm {{ 'btn-primary' if incomplete_only else 'btn-secondary' }}">Incomplete</a>
       </div>
 
-      {% if surveys %}
+      {% set rows = [] %}
+      {% for s in surveys %}
+        {% set done, total = s.measure_progress %}
+        {% set open_survey = s.status not in (SurveyStatus.APPROVED, SurveyStatus.REQUOTE, SurveyStatus.COMPLETED) %}
+        {% if not incomplete_only or (open_survey and (total == 0 or done < total)) %}
+          {% set _ = rows.append((s, done, total)) %}
+        {% endif %}
+      {% endfor %}
+
+      {% if rows %}
       <div style="overflow-x:auto;">
         <table data-list class="data-table">
           <thead>
@@ -50,12 +62,13 @@
               <th>Scheduled</th>
               <th>Completed</th>
               <th style="text-align:center;">Openings</th>
+              <th style="text-align:center;">Measured</th>
               <th>Status</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            {% for s in surveys %}
+            {% for s, done, total in rows %}
             <tr>
               <td>
                 {% if s.lead %}
@@ -71,6 +84,7 @@
               <td class="muted mono" style="font-size:12px;">{{ s.scheduled_date.strftime('%d %b %Y %H:%M') if s.scheduled_date else '—' }}</td>
               <td class="muted mono" style="font-size:12px;">{{ s.completed_date.strftime('%d %b %Y') if s.completed_date else '—' }}</td>
               <td class="mono" style="font-size:12px; text-align:center;">{{ s.opening_count }}</td>
+              <td style="text-align:center;">{{ pill(done ~ ' of ' ~ total, 'success' if total and done == total else 'warn') }}</td>
               <td>{{ pill(s.status_label, tone_map.get(s.status, 'neutral')) }}</td>
               <td style="text-align:right; white-space:nowrap;">
                 <a href="{{ url_for('survey.detail', survey_id=s.id) }}" class="btn btn-secondary btn-sm">View →</a>
@@ -83,7 +97,7 @@
       {% else %}
       <div class="empty-state">
         <div class="icon">📐</div>
-        <p>No surveys yet. Schedule one from a shortlisted preliminary selection.</p>
+        <p>{{ 'No incomplete surveys.' if incomplete_only and surveys else 'No surveys yet. Schedule one from a shortlisted preliminary selection.' }}</p>
         <a href="{{ url_for('leads.index') }}" class="btn btn-primary">Go to Leads</a>
       </div>
       {% endif %}

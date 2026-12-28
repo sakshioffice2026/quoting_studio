@@ -47,6 +47,104 @@
          {{ stage_tracker(7 if job.status == JobStatus.COMPLETED else 6, job.status == JobStatus.QC_HOLD) }}
     </div>
 
+    {# =================== 6. ACTION CARDS =================== #}
+
+    {% if job.status == JobStatus.QUEUED %}
+    <div class="ui-card" style="max-width:600px;">
+      <div class="ui-card-title" style="margin-bottom:10px;">Start Job</div>
+      <form method="POST" action="{{ url_for('manufacturing.start', job_id=job.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-primary btn-sm">Start Production →</button>
+      </form>
+    </div>
+    {% endif %}
+
+    {% if job.status in (JobStatus.IN_PROGRESS, JobStatus.QC_HOLD) %}
+    <div class="action-grid">
+
+      {% set _cur_idx  = ProductionStage.ORDER.get(job.production_stage, 0) %}
+      {% set _last_idx = ProductionStage.ALL|length - 1 %}
+      <form method="POST" class="ui-card action-panel"
+            action="{{ url_for('manufacturing.advance', job_id=job.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="ui-card-title" style="margin-bottom:6px;">Move to Stage</div>
+        <p class="action-note">Current: {{ job.stage_label }} · stages can only move forward</p>
+
+        {% if _cur_idx < _last_idx %}
+        <div class="form-group">
+          <label class="form-label" for="target_stage">Select stage</label>
+          <select class="form-control" id="target_stage" name="target_stage" required>
+            {% for _st in ProductionStage.ALL %}
+              {% set _i = loop.index0 %}
+              {% if _i < _cur_idx %}
+                <option value="{{ _st }}" disabled>✓ {{ ProductionStage.LABELS[_st] }} — done</option>
+              {% elif _i == _cur_idx %}
+                <option value="{{ _st }}" disabled>● {{ ProductionStage.LABELS[_st] }} — current</option>
+              {% else %}
+                <option value="{{ _st }}" {{ 'selected' if _i == _cur_idx + 1 }}>{{ ProductionStage.LABELS[_st] }}</option>
+              {% endif %}
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="material_batch_ref">Material batch ref (optional)</label>
+          <input type="text" class="form-control" id="material_batch_ref" name="material_batch_ref">
+        </div>
+        <button type="submit" class="btn btn-secondary btn-sm">Move to Selected Stage →</button>
+        {% else %}
+        <p class="action-note" style="margin-bottom:0;">
+          Final stage reached — record the QC result to finish this job.
+        </p>
+        {% endif %}
+      </form>
+
+      <form method="POST" class="ui-card action-panel"
+            action="{{ url_for('manufacturing.qc', job_id=job.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="ui-card-title" style="margin-bottom:6px;">Record QC</div>
+        {% if job.production_stage != ProductionStage.QC %}
+        <p class="action-note">Available once the job reaches the {{ ProductionStage.LABELS[ProductionStage.QC] }} stage.</p>
+        {% endif %}
+        <div class="form-group">
+          <label class="form-label" for="qc_result">Result</label>
+          <select class="form-control" id="qc_result" name="qc_result" required>
+            {% for r in QcResult.ALL %}
+            <option value="{{ r }}">{{ r }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="qc_notes">Notes</label>
+          <textarea class="form-control" id="qc_notes" name="qc_notes" rows="2"></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm"
+                {{ 'disabled' if job.production_stage != ProductionStage.QC }}>Record QC Result</button>
+      </form>
+
+    </div>
+
+
+
+    {% if job.status == JobStatus.QC_HOLD %}
+    <div class="ui-card action-panel-warning" style="max-width:600px;">
+      <div class="ui-card-title" style="margin-bottom:6px;">QC Hold — {{ job.qc_result }}</div>
+      <p class="action-note" style="margin-bottom:0;">{{ job.qc_notes or 'Rework required before proceeding.' }}</p>
+    </div>
+    {% endif %}
+    {% endif %}
+
+    {% if job.status == JobStatus.COMPLETED %}
+    <div class="ui-card action-panel-success" style="max-width:600px;">
+      <div class="ui-card-title" style="margin-bottom:6px; color:var(--success);">✓ Manufacturing Completed</div>
+            <p class="action-note" style="margin-bottom:12px;">
+        This opening is manufactured and ready for installation.
+      </p>
+      {% if job.order %}
+      <a href="{{ url_for('order.detail', order_id=job.order_id) }}" class="btn btn-primary btn-sm">Go to Order →</a>
+      {% endif %}
+    </div>
+    {% endif %}
+
     {# =================== 2. KEY NUMBERS =================== #}
     <div class="info-card-row">
       <div class="info-card info-card-highlight">
@@ -179,104 +277,6 @@
         </tbody>
       </table>
       </div>
-    </div>
-    {% endif %}
-
-    {# =================== 6. ACTION CARDS =================== #}
-
-    {% if job.status == JobStatus.QUEUED %}
-    <div class="ui-card" style="max-width:600px;">
-      <div class="ui-card-title" style="margin-bottom:10px;">Start Job</div>
-      <form method="POST" action="{{ url_for('manufacturing.start', job_id=job.id) }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button type="submit" class="btn btn-primary btn-sm">Start Production →</button>
-      </form>
-    </div>
-    {% endif %}
-
-    {% if job.status in (JobStatus.IN_PROGRESS, JobStatus.QC_HOLD) %}
-    <div class="action-grid">
-
-      {% set _cur_idx  = ProductionStage.ORDER.get(job.production_stage, 0) %}
-      {% set _last_idx = ProductionStage.ALL|length - 1 %}
-      <form method="POST" class="ui-card action-panel"
-            action="{{ url_for('manufacturing.advance', job_id=job.id) }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="ui-card-title" style="margin-bottom:6px;">Move to Stage</div>
-        <p class="action-note">Current: {{ job.stage_label }} · stages can only move forward</p>
-
-        {% if _cur_idx < _last_idx %}
-        <div class="form-group">
-          <label class="form-label" for="target_stage">Select stage</label>
-          <select class="form-control" id="target_stage" name="target_stage" required>
-            {% for _st in ProductionStage.ALL %}
-              {% set _i = loop.index0 %}
-              {% if _i < _cur_idx %}
-                <option value="{{ _st }}" disabled>✓ {{ ProductionStage.LABELS[_st] }} — done</option>
-              {% elif _i == _cur_idx %}
-                <option value="{{ _st }}" disabled>● {{ ProductionStage.LABELS[_st] }} — current</option>
-              {% else %}
-                <option value="{{ _st }}" {{ 'selected' if _i == _cur_idx + 1 }}>{{ ProductionStage.LABELS[_st] }}</option>
-              {% endif %}
-            {% endfor %}
-          </select>
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="material_batch_ref">Material batch ref (optional)</label>
-          <input type="text" class="form-control" id="material_batch_ref" name="material_batch_ref">
-        </div>
-        <button type="submit" class="btn btn-secondary btn-sm">Move to Selected Stage →</button>
-        {% else %}
-        <p class="action-note" style="margin-bottom:0;">
-          Final stage reached — record the QC result to finish this job.
-        </p>
-        {% endif %}
-      </form>
-
-      <form method="POST" class="ui-card action-panel"
-            action="{{ url_for('manufacturing.qc', job_id=job.id) }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="ui-card-title" style="margin-bottom:6px;">Record QC</div>
-        {% if job.production_stage != ProductionStage.QC %}
-        <p class="action-note">Available once the job reaches the {{ ProductionStage.LABELS[ProductionStage.QC] }} stage.</p>
-        {% endif %}
-        <div class="form-group">
-          <label class="form-label" for="qc_result">Result</label>
-          <select class="form-control" id="qc_result" name="qc_result" required>
-            {% for r in QcResult.ALL %}
-            <option value="{{ r }}">{{ r }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="qc_notes">Notes</label>
-          <textarea class="form-control" id="qc_notes" name="qc_notes" rows="2"></textarea>
-        </div>
-        <button type="submit" class="btn btn-primary btn-sm"
-                {{ 'disabled' if job.production_stage != ProductionStage.QC }}>Record QC Result</button>
-      </form>
-
-    </div>
-
-
-
-    {% if job.status == JobStatus.QC_HOLD %}
-    <div class="ui-card action-panel-warning" style="max-width:600px;">
-      <div class="ui-card-title" style="margin-bottom:6px;">QC Hold — {{ job.qc_result }}</div>
-      <p class="action-note" style="margin-bottom:0;">{{ job.qc_notes or 'Rework required before proceeding.' }}</p>
-    </div>
-    {% endif %}
-    {% endif %}
-
-    {% if job.status == JobStatus.COMPLETED %}
-    <div class="ui-card action-panel-success" style="max-width:600px;">
-      <div class="ui-card-title" style="margin-bottom:6px; color:var(--success);">✓ Manufacturing Completed</div>
-            <p class="action-note" style="margin-bottom:12px;">
-        This opening is manufactured and ready for installation.
-      </p>
-      {% if job.order %}
-      <a href="{{ url_for('order.detail', order_id=job.order_id) }}" class="btn btn-primary btn-sm">Go to Order →</a>
-      {% endif %}
     </div>
     {% endif %}
 

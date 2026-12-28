@@ -89,6 +89,22 @@ class Survey(db.Model):
         return self.openings.count()
 
     @property
+    def measure_progress(self) -> tuple:
+        """(measured, total) per quoted unit, matched the same way as report
+        submission. Falls back to the openings when there are no quoted units."""
+        from .window import Window
+        openings = self.openings.all()
+        windows = Window.query.filter_by(tenant_id=self.tenant_id, project_id=self.project_id).all()
+        if windows:
+            by_id = {o.id: o for o in openings}
+            by_label = {(o.opening_label or '').strip().lower(): o for o in openings}
+            openings = [
+                by_id.get(w.survey_opening_id) or by_label.get((w.label or '').strip().lower())
+                for w in windows
+            ]
+        return sum(1 for o in openings if o and o.is_measured), len(openings)
+
+    @property
     def has_blocking_issues(self) -> bool:
         return self.openings.filter(SurveyOpening.site_issue_flags.isnot(None)) \
         .filter(SurveyOpening.site_issue_flags != '') \
@@ -145,11 +161,32 @@ class SurveyOpening(db.Model):
     issues_accepted_by   = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
     issues_accepted_name = db.Column(db.String(200), nullable=True)
     issues_accepted_at   = db.Column(db.DateTime, nullable=True)
+    measured_by_name     = db.Column(db.String(200), nullable=True)
+    measured_at          = db.Column(db.DateTime, nullable=True)     # UTC
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     updated_at = db.Column(
         db.DateTime, default=datetime.utcnow,
         onupdate=datetime.utcnow, nullable=False
     )
+
+    @property
+    def missing_dimensions(self) -> list:
+        values = (('width', self.measured_width_mm), ('height', self.measured_height_mm),
+                  ('depth', self.measured_depth_mm))
+        return [name for name, value in values if not (value or 0) > 0]
+
+    @property
+    def is_measured(self) -> bool:
+        return not self.missing_dimensions
+
+    @property
+    def measure_status(self) -> str:
+        missing = self.missing_dimensions
+        if not missing:
+            return 'Complete'
+        if len(missing) == 3:
+            return 'Not measured'
+        return 'Missing ' + ', '.join(missing)
 
     @property
     def photo_ref_list(self) -> list:

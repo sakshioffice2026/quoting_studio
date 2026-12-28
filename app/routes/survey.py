@@ -164,6 +164,7 @@ def add_opening(survey_id):
             site_condition_notes=request.form.get('site_condition_notes') or None,
             site_issue_flags=_parse_flags(request.form.get('site_issue_flags')),
             measured_depth_mm=request.form.get('measured_depth_mm', type=int),
+            measured_by=current_user.full_name,
         )
         photos = _save_site_photos(request.files.getlist('photos'))
         if photos:
@@ -186,11 +187,34 @@ def edit_opening(survey_id, opening_id):
             wall_thickness_mm=request.form.get('wall_thickness_mm', type=int),
             sill_height_mm=request.form.get('sill_height_mm', type=int),
             site_condition_notes=request.form.get('site_condition_notes') or None,
+            measured_by=current_user.full_name,
         )
         flash('Opening updated.', 'success')
     except (ValueError, LookupError) as exc:
         flash(str(exc), 'error')
     return redirect(url_for('survey.detail', survey_id=survey_id))
+
+
+@survey_bp.route('/surveys/<int:survey_id>/measurements', methods=['POST'])
+@login_required
+def save_measurements(survey_id):
+    names = ('measured_width_mm', 'measured_height_mm', 'measured_depth_mm',
+             'wall_thickness_mm', 'sill_height_mm')
+    values = {
+        opening_id: {
+            name: request.form.get(f'o{opening_id}_{name}', type=int)
+            for name in names if f'o{opening_id}_{name}' in request.form
+        }
+        for opening_id in request.form.getlist('opening_id', type=int)
+    }
+    try:
+        count = survey_service.save_measurements(
+            current_user.tenant_id, survey_id, values, measured_by=current_user.full_name)
+        flash(f'Measurements saved for {count} opening(s).' if count else 'No changes to save.', 'success')
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+    return redirect(url_for('survey.detail', survey_id=survey_id))
+
 @survey_bp.route('/surveys/<int:survey_id>/openings/<int:opening_id>/photos', methods=['POST'])
 @login_required
 def upload_opening_photos(survey_id, opening_id):

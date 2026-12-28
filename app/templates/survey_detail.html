@@ -44,6 +44,78 @@
     </div>
     {% endif %}
 
+    {# =================== 1b. SURVEY OUTCOME (report submitted onwards) =================== #}
+    {% if survey.status not in (SurveyStatus.SCHEDULED, SurveyStatus.RESCHEDULED, SurveyStatus.ISSUES_FOUND) %}
+    <div class="ui-card" role="alert" style="border-color:var(--warning); background:#FDF8EC;">
+      <div class="ui-card-title" style="margin-bottom:14px;">Survey outcome</div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        {{ pill(survey.flag_label or '—', 'success' if survey.flag == SurveyFlag.NO_CHANGE else 'warn') }}
+        {{ pill(survey.status_label, 'neutral') }}
+      </div>
+      {% if survey.adjustment_notes %}
+      <p class="muted" style="white-space:pre-wrap;">{{ survey.adjustment_notes }}</p>
+      {% endif %}
+
+      {% if survey.status == SurveyStatus.COMPLETED %}
+        {% if survey.flag == SurveyFlag.REQUOTE_REQUIRED %}
+        <form method="POST" action="{{ url_for('survey.requote', survey_id=survey.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-primary">Return job to Quote</button>
+        </form>
+        {% else %}
+        <form method="POST" action="{{ url_for('survey.approve', survey_id=survey.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% if survey.flag == SurveyFlag.MINOR_CHANGE %}
+          <div class="form-group">
+            <label class="form-label" for="price_adjustment_note">Price decision (existing quote still applies, or minor price adjustment)</label>
+            <textarea class="form-control" id="price_adjustment_note" name="price_adjustment_note" rows="2" required></textarea>
+          </div>
+          {% endif %}
+          <button type="submit" class="btn btn-primary">Approve survey</button>
+        </form>
+        {% endif %}
+      {% elif survey.status == SurveyStatus.APPROVED %}
+        {% if existing_order %}
+        <p class="muted">A Sales Order already exists for this quotation. <a href="{{ url_for('order.detail', order_id=existing_order.id) }}">View Sales Order →</a></p>
+        {% elif accepted_quotation is defined and accepted_quotation %}
+        <form method="POST" action="{{ url_for('order.create', quotation_id=accepted_quotation.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="form-group">
+            <label class="form-label" for="so_payment_terms">Payment terms</label>
+            <input type="text" class="form-control" id="so_payment_terms" name="payment_terms"
+                   value="{{ accepted_quotation.payment_terms_template or '' }}"
+                   placeholder="e.g. 50% deposit, 50% on completion">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="so_delivery_start">Delivery &amp; installation window</label>
+            <input type="date" class="form-control" id="so_delivery_start" name="delivery_start">
+            <input type="date" class="form-control" id="so_delivery_end" name="delivery_end" style="margin-top:6px;">
+          </div>
+          {% if survey.flag == SurveyFlag.MINOR_CHANGE %}
+          <div class="form-group">
+            <label class="form-label" for="so_final_price">Final price after Minor Change (optional)</label>
+            <input type="number" step="0.01" min="0" class="form-control" id="so_final_price" name="final_price"
+                   placeholder="Leave blank to keep the quoted price">
+          </div>
+          {% endif %}
+          <div class="form-group">
+            <label class="form-label" for="so_notes">Commercial notes (optional)</label>
+            <textarea class="form-control" id="so_notes" name="order_notes" rows="2"></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary">Create Sales Order →</button>
+        </form>
+        {% endif %}
+      {% elif survey.status == SurveyStatus.REQUOTE %}
+      <p class="muted">Job returned to Quote. Revise the quotation and send it for customer approval.</p>
+        <form method="POST" action="{{ url_for('survey.apply_dimensions', survey_id=survey.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <p class="muted" style="font-size:12px;">Applies the surveyed sizes to the units and reprices them in the draft quote. Manual price overrides on resized units are replaced.</p>
+        <button type="submit" class="btn btn-primary">Apply surveyed sizes to revised quote</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+
     {# =================== 2. QUICK ACTIONS BAR =================== #}
     <div class="quick-actions">
       <button type="button" class="qa-btn qa-btn-primary" id="openAddOpening">
@@ -69,13 +141,15 @@
 
     {# =================== 3. OPENINGS CARD =================== #}
     <div class="ui-card">
-      <div class="ui-card-title" style="margin-bottom:14px;">Openings ({{ survey.opening_count }})</div>
+      {% set measured, total = survey.measure_progress %}
+      <div class="ui-card-title" style="margin-bottom:14px;">Openings ({{ survey.opening_count }}) · {{ measured }} of {{ total }} measured</div>
 
       {% if openings %}
+      <div style="overflow-x:auto;">
       <table class="data-table">
         <thead>
           <tr>
-            <th>Label</th><th>Room</th><th>W×H (mm)</th><th>Depth (mm)</th><th>Wall (mm)</th><th>Sill (mm)</th>
+            <th>Label</th><th>Status</th><th>Last saved</th><th>Room</th><th>W×H (mm)</th><th>Depth (mm)</th><th>Wall (mm)</th><th>Sill (mm)</th>
             <th>Issues</th><th>Notes</th><th>Photos</th><th></th>
           </tr>
         </thead>
@@ -83,6 +157,10 @@
           {% for o in openings %}
           <tr>
             <td class="mono" style="font-size:12px;">{{ o.opening_label }}</td>
+            <td>{{ pill(o.measure_status, 'success' if o.is_measured else 'warn') }}</td>
+            <td class="muted" style="font-size:11px;">
+              {% if o.measured_at %}{{ o.measured_by_name or '—' }}<br>{{ o.measured_at.strftime('%d %b %Y %H:%M') }} UTC{% else %}—{% endif %}
+            </td>
             <td>{{ o.location_room or '—' }}</td>
             <td class="mono" style="font-size:12px;">
               {{ o.measured_width_mm if o.measured_width_mm is not none else '—' }}
@@ -126,11 +204,14 @@
               <details style="display:inline-block; vertical-align:top;">
                 <summary class="btn btn-secondary btn-sm">Edit</summary>
                 <form method="POST" action="{{ url_for('survey.edit_opening', survey_id=survey.id, opening_id=o.id) }}"
+                      data-draft="{{ current_user.id }}:{{ survey.id }}:opening-{{ o.id }}"
+                      data-draft-label="{{ o.opening_label }}"
                       style="margin-top:8px; width:200px; white-space:normal;">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   {% for name, text in [('measured_width_mm', 'Width (mm)'), ('measured_height_mm', 'Height (mm)'), ('measured_depth_mm', 'Depth (mm)'), ('wall_thickness_mm', 'Wall (mm)'), ('sill_height_mm', 'Sill (mm)')] %}
+                  {% set is_dimension = name.startswith('measured_') %}
                   <label class="form-label">{{ text }}
-                    <input type="number" min="0" step="1" class="form-control" name="{{ name }}" value="{{ o[name] if o[name] is not none else '' }}">
+                    <input type="number" min="{{ 1 if is_dimension else 0 }}" step="1" class="form-control" name="{{ name }}" value="{{ o[name] if o[name] is not none else '' }}" {{ 'required' if is_dimension }}>
                   </label>
                   {% endfor %}
                   <label class="form-label">Room
@@ -153,6 +234,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
       {% else %}
       <div class="empty-state">
         <div class="empty-state-icon">📐</div>
@@ -160,6 +242,44 @@
       </div>
       {% endif %}
     </div>
+
+    {# =================== 3b. MEASURE ALL =================== #}
+    {% if openings and survey.status not in (SurveyStatus.APPROVED, SurveyStatus.REQUOTE) %}
+    <div class="ui-card">
+      <div class="ui-card-title" style="margin-bottom:14px;">Measure all units</div>
+      <form method="POST" action="{{ url_for('survey.save_measurements', survey_id=survey.id) }}"
+            data-draft="{{ current_user.id }}:{{ survey.id }}:all"
+            data-draft-label="Measure all units">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div style="overflow-x:auto;">
+          <table class="data-table">
+            <thead>
+              <tr><th>Unit</th><th>Quoted W×H×D</th><th>Width (mm)</th><th>Height (mm)</th><th>Depth (mm)</th><th>Wall (mm)</th><th>Sill (mm)</th></tr>
+            </thead>
+            <tbody>
+              {% for o in openings %}
+              <tr>
+                <td class="mono" style="font-size:12px;">{{ o.opening_label }}<input type="hidden" name="opening_id" value="{{ o.id }}"></td>
+                <td class="muted mono" style="font-size:12px;">
+                  {% set quoted = (comparison or []) | selectattr('label', 'equalto', o.opening_label) | list %}
+                  {% if quoted and quoted[0].quoted_width is not none %}{{ quoted[0].quoted_width }} × {{ quoted[0].quoted_height }} × {{ quoted[0].quoted_depth or '—' }}{% else %}—{% endif %}
+                </td>
+                {% for name, text in [('measured_width_mm', 'Width'), ('measured_height_mm', 'Height'), ('measured_depth_mm', 'Depth'), ('wall_thickness_mm', 'Wall'), ('sill_height_mm', 'Sill')] %}
+                <td>
+                  <input type="number" min="{{ 1 if name.startswith('measured_') else 0 }}" step="1" class="form-control" style="min-width:80px;"
+                         name="o{{ o.id }}_{{ name }}" aria-label="{{ text }} for {{ o.opening_label }}"
+                         value="{{ o[name] if o[name] is not none else '' }}">
+                </td>
+                {% endfor %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <button type="submit" class="btn btn-primary" style="margin-top:12px;">Save all measurements</button>
+      </form>
+    </div>
+    {% endif %}
 
     {# =================== 4. QUOTED VS ACTUAL =================== #}
     {% if comparison %}
@@ -212,11 +332,11 @@
       {% endif %}
     </div>
 
-    {# =================== 5. SURVEY OUTCOME =================== #}
+    {# =================== 5. SURVEY OUTCOME (report not yet submitted) =================== #}
+    {% if survey.status in (SurveyStatus.SCHEDULED, SurveyStatus.RESCHEDULED, SurveyStatus.ISSUES_FOUND) %}
     <div class="ui-card">
       <div class="ui-card-title" style="margin-bottom:14px;">Survey outcome</div>
 
-      {% if survey.status in (SurveyStatus.SCHEDULED, SurveyStatus.RESCHEDULED, SurveyStatus.ISSUES_FOUND) %}
       <form method="POST" action="{{ url_for('survey.complete', survey_id=survey.id) }}" id="surveyCompleteForm">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="form-group">
@@ -302,74 +422,8 @@
         <button type="submit" class="btn btn-primary">Submit survey report →</button>
       </form>
 
-      {% else %}
-      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
-        {{ pill(survey.flag_label or '—', 'success' if survey.flag == SurveyFlag.NO_CHANGE else 'warn') }}
-        {{ pill(survey.status_label, 'neutral') }}
-      </div>
-      {% if survey.adjustment_notes %}
-      <p class="muted" style="white-space:pre-wrap;">{{ survey.adjustment_notes }}</p>
-      {% endif %}
-
-      {% if survey.status == SurveyStatus.COMPLETED %}
-        {% if survey.flag == SurveyFlag.REQUOTE_REQUIRED %}
-        <form method="POST" action="{{ url_for('survey.requote', survey_id=survey.id) }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="btn btn-primary">Return job to Quote</button>
-        </form>
-        {% else %}
-        <form method="POST" action="{{ url_for('survey.approve', survey_id=survey.id) }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          {% if survey.flag == SurveyFlag.MINOR_CHANGE %}
-          <div class="form-group">
-            <label class="form-label" for="price_adjustment_note">Price decision (existing quote still applies, or minor price adjustment)</label>
-            <textarea class="form-control" id="price_adjustment_note" name="price_adjustment_note" rows="2" required></textarea>
-          </div>
-          {% endif %}
-          <button type="submit" class="btn btn-primary">Approve survey</button>
-        </form>
-        {% endif %}
-      {% elif survey.status == SurveyStatus.APPROVED %}
-        {% if existing_order %}
-        <p class="muted">A Sales Order already exists for this quotation. <a href="{{ url_for('order.detail', order_id=existing_order.id) }}">View Sales Order →</a></p>
-        {% elif accepted_quotation is defined and accepted_quotation %}
-        <form method="POST" action="{{ url_for('order.create', quotation_id=accepted_quotation.id) }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <div class="form-group">
-            <label class="form-label" for="so_payment_terms">Payment terms</label>
-            <input type="text" class="form-control" id="so_payment_terms" name="payment_terms"
-                   value="{{ accepted_quotation.payment_terms_template or '' }}"
-                   placeholder="e.g. 50% deposit, 50% on completion">
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="so_delivery_start">Delivery &amp; installation window</label>
-            <input type="date" class="form-control" id="so_delivery_start" name="delivery_start">
-            <input type="date" class="form-control" id="so_delivery_end" name="delivery_end" style="margin-top:6px;">
-          </div>
-          {% if survey.flag == SurveyFlag.MINOR_CHANGE %}
-          <div class="form-group">
-            <label class="form-label" for="so_final_price">Final price after Minor Change (optional)</label>
-            <input type="number" step="0.01" min="0" class="form-control" id="so_final_price" name="final_price"
-                   placeholder="Leave blank to keep the quoted price">
-          </div>
-          {% endif %}
-          <div class="form-group">
-            <label class="form-label" for="so_notes">Commercial notes (optional)</label>
-            <textarea class="form-control" id="so_notes" name="order_notes" rows="2"></textarea>
-          </div>
-          <button type="submit" class="btn btn-primary">Create Sales Order →</button>
-        </form>
-        {% endif %}
-      {% elif survey.status == SurveyStatus.REQUOTE %}
-      <p class="muted">Job returned to Quote. Revise the quotation and send it for customer approval.</p>
-        <form method="POST" action="{{ url_for('survey.apply_dimensions', survey_id=survey.id) }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <p class="muted" style="font-size:12px;">Applies the surveyed sizes to the units and reprices them in the draft quote. Manual price overrides on resized units are replaced.</p>
-        <button type="submit" class="btn btn-primary">Apply surveyed sizes to revised quote</button>
-      </form>
-      {% endif %}
-      {% endif %}
     </div>
+    {% endif %}
   </div>
 </div>
 
@@ -405,16 +459,16 @@
 
         <div class="form-group">
           <label class="form-label" for="measured_width_mm">Measured width (mm)</label>
-          <input class="form-control" type="number" min="0" id="measured_width_mm" name="measured_width_mm">
+          <input class="form-control" type="number" min="1" id="measured_width_mm" name="measured_width_mm" required>
         </div>
         <div class="form-group">
           <label class="form-label" for="measured_height_mm">Measured height (mm)</label>
-          <input class="form-control" type="number" min="0" id="measured_height_mm" name="measured_height_mm">
+          <input class="form-control" type="number" min="1" id="measured_height_mm" name="measured_height_mm" required>
         </div>
 
         <div class="form-group">
           <label class="form-label" for="measured_depth_mm">Measured depth (mm)</label>
-          <input class="form-control" type="number" min="0" id="measured_depth_mm" name="measured_depth_mm">
+          <input class="form-control" type="number" min="1" id="measured_depth_mm" name="measured_depth_mm" required>
         </div>
         <div class="form-group">
           <label class="form-label" for="wall_thickness_mm">Wall thickness (mm)</label>
@@ -503,6 +557,69 @@
       closeBtn.addEventListener('click', function () { setOpen(false); });
       overlay.addEventListener('click', function () { setOpen(false); });
     }
+    /* Unsaved measurement drafts, kept on this device until the server has the values */
+    document.querySelectorAll('form[data-draft]').forEach(function (form) {
+      var key = 'qs-opening-draft:' + form.dataset.draft;
+      var inputs = Array.prototype.filter.call(form.elements, function (el) {
+        return el.name && el.type !== 'hidden' && el.type !== 'submit';
+      });
+      var pending = {};
+
+      function read() {
+        try { return JSON.parse(localStorage.getItem(key)) || {}; } catch (e) { return {}; }
+      }
+      function write(data) {
+        try {
+          if (Object.keys(data).length) localStorage.setItem(key, JSON.stringify(data));
+          else localStorage.removeItem(key);
+        } catch (e) { /* storage unavailable */ }
+      }
+
+      var stored = read();
+      inputs.forEach(function (el) {
+        if (el.name in stored && stored[el.name] !== el.defaultValue) pending[el.name] = stored[el.name];
+      });
+      write(pending);
+
+      form.addEventListener('input', function () {
+        var data = {};
+        Object.keys(pending).forEach(function (name) { data[name] = pending[name]; });
+        inputs.forEach(function (el) {
+          if (el.value !== el.defaultValue) data[el.name] = el.value;
+          else if (!(el.name in pending)) delete data[el.name];
+        });
+        write(data);
+      });
+
+      if (!Object.keys(pending).length) return;
+      var box = document.createElement('div');
+      box.style.cssText = 'margin:6px 0; white-space:normal; font-size:12px; color:var(--warning);';
+      box.appendChild(document.createTextNode('Unsaved values for ' + form.dataset.draftLabel + ' '));
+      function button(text, action) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn btn-secondary btn-sm';
+        b.style.marginLeft = '6px';
+        b.textContent = text;
+        b.addEventListener('click', action);
+        box.appendChild(b);
+      }
+      button('Restore', function () {
+        inputs.forEach(function (el) { if (el.name in pending) el.value = pending[el.name]; });
+        var panel = form.closest('details');
+        if (panel) panel.open = true;
+        pending = {};
+        box.remove();
+      });
+      button('Discard', function () {
+        pending = {};
+        write({});
+        box.remove();
+      });
+      var anchor = form.closest('details') || form;
+      anchor.parentNode.insertBefore(box, anchor);
+    });
+
     wirePanel('openAddOpening', 'closeAddOpening', 'addOpeningOverlay', 'addOpeningPanel');
     wirePanel('openReschedule', 'closeReschedule', 'rescheduleOverlay', 'reschedulePanel');
     document.addEventListener('keydown', function (e) {

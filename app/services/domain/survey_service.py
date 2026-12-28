@@ -7,6 +7,9 @@ from ...models.survey import SurveyStatus, SurveyFlag
 from ...models.preliminary_selection import PreselStatus
 
 
+_DIMENSIONS = ('measured_width_mm', 'measured_height_mm', 'measured_depth_mm')
+
+
 def _ensure_editable(survey):
     if survey and survey.status in (SurveyStatus.APPROVED, SurveyStatus.REQUOTE):
         raise ValueError('This survey has already been decided and can no longer be changed')
@@ -213,7 +216,7 @@ def reschedule(tenant_id: int, survey_id: int, scheduled_date=None, notes=None):
 def add_opening(tenant_id: int, survey_id: int, opening_label: str, location_room=None,
                  measured_width_mm=None, measured_height_mm=None, wall_thickness_mm=None,
                  sill_height_mm=None, site_condition_notes=None, photo_refs=None,
-                 site_issue_flags=None, measured_depth_mm=None):
+                 site_issue_flags=None, measured_depth_mm=None, measured_by=None):
     survey = survey_repo.get_by_id(tenant_id, survey_id)
     if not survey:
         raise LookupError('Survey not found')
@@ -235,6 +238,8 @@ def add_opening(tenant_id: int, survey_id: int, opening_label: str, location_roo
         photo_refs=json.dumps(photo_refs) if photo_refs else None,
         site_issue_flags=json.dumps(site_issue_flags) if site_issue_flags else None,
     )
+    if any(v is not None for v in (measured_width_mm, measured_height_mm, measured_depth_mm)):
+        survey_repo.update_opening(opening, measured_by_name=measured_by, measured_at=datetime.utcnow())
 
     if site_issue_flags:
         survey_repo.update(survey, status=SurveyStatus.ISSUES_FOUND)
@@ -253,6 +258,11 @@ def update_opening(tenant_id: int, opening_id: int, **fields):
     if 'site_issue_flags' in fields and fields['site_issue_flags'] is not None and not isinstance(fields['site_issue_flags'], str):
         fields['site_issue_flags'] = json.dumps(fields['site_issue_flags'])
 
+    measured_by = fields.pop('measured_by', None)
+    if any(k in fields and fields[k] != getattr(opening, k) for k in _DIMENSIONS):
+        fields['measured_by_name'] = measured_by
+        fields['measured_at'] = datetime.utcnow()
+
     survey_repo.update_opening(opening, **fields)
 
     if fields.get('site_issue_flags'):
@@ -262,6 +272,37 @@ def update_opening(tenant_id: int, opening_id: int, **fields):
 
     db.session.commit()
     return opening
+
+
+def save_measurements(tenant_id: int, survey_id: int, values: dict, measured_by=None) -> int:
+    """Save sizes for several openings in one step. `values` maps an opening id
+    to {field: int or None}. Returns the number of openings changed. Nothing is
+    saved if any value is invalid."""
+    survey = survey_repo.get_by_id(tenant_id, survey_id)
+    if not survey:
+        raise LookupError('Survey not found')
+    _ensure_editable(survey)
+
+    now = datetime.utcnow()
+    changed = 0
+    for opening in survey_repo.list_openings(tenant_id, survey_id):
+        submitted = values.get(opening.id) or {}
+        fields = {k: v for k, v in submitted.items() if v != getattr(opening, k)}
+        if not fields:
+            continue
+        for key, value in fields.items():
+            if value is not None and value < (1 if key in _DIMENSIONS else 0):
+                db.session.rollback()
+                raise ValueError(f'{opening.opening_label}: sizes cannot be zero or negative')
+        if any(k in fields for k in _DIMENSIONS):
+            fields['measured_by_name'] = measured_by
+            fields['measured_at'] = now
+        survey_repo.update_opening(opening, **fields)
+        changed += 1
+
+    if changed:
+        db.session.commit()
+    return changed
 
 
 def add_opening_photos(tenant_id: int, opening_id: int, photo_paths):
