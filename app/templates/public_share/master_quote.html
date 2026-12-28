@@ -65,10 +65,17 @@
 {% elif state.open_count %}
   <div class="pub-banner warn">{{ state.open_count }} change request{{ '' if state.open_count == 1 else 's' }} sent — we'll be in touch shortly.</div>
 {% endif %}
-{% if not can_respond %}
+{% if not can_respond and status != QuotationStatus.ACCEPTED %}
   <div class="pub-banner bad">This quotation is closed and can no longer be changed.</div>
 {% endif %}
-
+{% if status == QuotationStatus.ACCEPTED %}
+<form method="post" action="{{ url_for('public_share.quotation_requote', token=link.token) }}" style="margin:12px 0;">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label for="requote_reason" style="display:block;font-weight:600;margin-bottom:4px;">Need a change? Request a requote</label>
+  <textarea id="requote_reason" name="reason" rows="2" maxlength="400" required style="width:100%;box-sizing:border-box;margin-bottom:8px;"></textarea>
+  <button type="submit" class="btn btn-secondary">Request requote</button>
+</form>
+{% endif %}
 <div class="mq-tabs" role="tablist">
   <button class="mq-tab" role="tab" id="tab-quote"    data-tab="quote"    aria-selected="false">Quote</button>
   <button class="mq-tab{{ '' if show_progress else ' mq-off' }}" role="tab" id="tab-progress" data-tab="progress" aria-selected="false">Progress</button>

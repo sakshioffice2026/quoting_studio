@@ -207,7 +207,17 @@ def _register_error_handlers(app: Flask) -> None:
             return jsonify(error='File too large'), 413
         flash('Upload is too large. Image max 5 MB, PDF max 25 MB.', 'error')
         return redirect(request.referrer or url_for('quotation.index'))
+    from flask_wtf.csrf import CSRFError
 
+    @app.errorhandler(CSRFError)
+    def csrf_expired(e):
+        from urllib.parse import urlparse
+        app.logger.warning('CSRF error: %s — %s', e.description, _req_info())
+        if _is_api_request():
+            return jsonify(error='Bad request', detail=e.description), 400
+        flash('Your form expired or could not be verified. Please try again.', 'error')
+        ref = request.referrer
+        return redirect(ref if ref and urlparse(ref).netloc == request.host else '/')
     @app.errorhandler(400)
     def bad_request(e):
         app.logger.warning('400 Bad Request: %s — %s', e, _req_info())

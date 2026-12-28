@@ -535,7 +535,38 @@ def master_accept(token):
         current_app.logger.exception('master_accept error link=%s: %s', link.id, exc)
         flash('Something went wrong. Please try again or contact us.', 'error')
     return redirect(url_for('public_share.view', token=token) + '#quote')
+@public_share_bp.route('/<token>/quotation/requote', methods=['POST'])
+def quotation_requote(token):
+    link, err = _resolve(token)
+    if err:
+        return err
+    if link.resource_type != ShareLinkType.MASTER_QUOTE:
+        abort(404)
+    back = url_for('public_share.view', token=token) + '#quote'
+    if _throttled(token):
+        flash('Too many actions in a short time. Please try again in a few minutes.', 'error')
+        return redirect(back)
 
+    reason = (request.form.get('reason') or '').strip()[:400]
+    if not reason:
+        flash('Please tell us what you would like changed.', 'error')
+        return redirect(back)
+
+    q = quotation_service.get_quotation(link.tenant_id, link.resource_id)
+    if not q or q.status != QuotationStatus.ACCEPTED:
+        flash('A requote cannot be requested for this quotation.', 'error')
+        return redirect(back)
+
+    note = f'Customer requote request: {reason}'
+    q.negotiation_notes = f'{q.negotiation_notes}\n{note}' if q.negotiation_notes else note
+    db.session.commit()
+
+    from ..services.domain import notification_service
+    notification_service.notify(
+        link.tenant_id, 'QUOTE_REQUOTE_REQUEST',
+        f'{q.quotation_number}: {note}')
+    flash('Your requote request has been sent. We will contact you.', 'success')
+    return redirect(back)
 
 @public_share_bp.route('/<token>/quotation/reject', methods=['POST'])
 def quotation_reject(token):

@@ -9,7 +9,7 @@
     <style>
       .rep-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:12px; }
       .rep-grid .info-card { margin:0; }
-      .rep-table { width:100%; border-collapse:collapse; font-size:13px; }
+      .rep-table { width:100%; table-layout:fixed; border-collapse:collapse; font-size:13px; }
       .rep-table th, .rep-table td { padding:6px 8px; border-bottom:1px solid #EFEAE0; text-align:left; }
     </style>
     <div class="page-header">
@@ -63,7 +63,7 @@
         <div class="info-card"><div class="info-card-label">Approved</div><div class="info-card-value">{{ data.quotes.accepted }}</div></div>
         <div class="info-card"><div class="info-card-label">Rejected</div><div class="info-card-value">{{ data.quotes.rejected }}</div></div>
         <div class="info-card"><div class="info-card-label">Expired</div><div class="info-card-value">{{ data.quotes.expired }}</div></div>
-        <div class="info-card"><div class="info-card-label">Average value</div><div class="info-card-value">{{ data.quotes.avg_value }}</div></div>
+        <div class="info-card"><div class="info-card-label">Average value</div><div class="info-card-value">{{ current_user.tenant.currency_symbol }}{{ "{:,.2f}".format(data.quotes.avg_value or 0) }}</div></div>
         <div class="info-card"><div class="info-card-label">Approval rate</div><div class="info-card-value">{{ data.quotes.approval_pct }}%</div></div>
       </div>
     </div>
@@ -131,20 +131,19 @@
     <div class="ui-card">
       <div class="ui-card-title">Revenue Report (confirmed orders)</div>
       <div class="rep-grid">
-        <div class="info-card"><div class="info-card-label">Confirmed order value</div><div class="info-card-value">{{ data.revenue.total }}</div></div>
+        <div class="info-card"><div class="info-card-label">Confirmed order value</div><div class="info-card-value">{{ current_user.tenant.currency_symbol }}{{ "{:,.2f}".format(data.revenue.total) }}</div></div>
         <div class="info-card"><div class="info-card-label">Confirmed orders</div><div class="info-card-value">{{ data.revenue.orders }}</div></div>
       </div>
       <table class="rep-table">
         <tr><th>Month</th><th>Order value</th></tr>
-        {% for k, v in data.revenue.by_month.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% else %}<tr><td colspan="2">No data</td></tr>{% endfor %}
-      </table>
+         {% for k, v in data.revenue.by_month.items() %}<tr><td>{{ k }}</td><td>{{ current_user.tenant.currency_symbol }}{{ "{:,.2f}".format(v) }}</td></tr>{% else %}<tr><td colspan="2">No data</td></tr>{% endfor %}
       <table class="rep-table" style="margin-top:10px;">
         <tr><th>Material</th><th>Order value</th></tr>
-        {% for k, v in data.revenue.by_material.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% else %}<tr><td colspan="2">No data</td></tr>{% endfor %}
+         {% for k, v in data.revenue.by_material.items() %}<tr><td>{{ k }}</td><td>{{ current_user.tenant.currency_symbol }}{{ "{:,.2f}".format(v) }}</td></tr>{% else %}<tr><td colspan="2">No data</td></tr>{% endfor %}
       </table>
       <table class="rep-table" style="margin-top:10px;">
         <tr><th>Product type</th><th>Order value</th></tr>
-        {% for k, v in data.revenue.by_product_type.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% else %}<tr><td colspan="2">No data</td></tr>{% endfor %}
+         {% for k, v in data.revenue.by_product_type.items() %}<tr><td>{{ k }}</td><td>{{ current_user.tenant.currency_symbol }}{{ "{:,.2f}".format(v) }}</td></tr>{% else %}<tr><td colspan="2">No data</td></tr>{% endfor %}
       </table>
     </div>
 

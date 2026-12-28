@@ -295,7 +295,31 @@ def mark_lost(quotation_id):
         flash(str(exc), 'error')
     return redirect(url_for('quotation.detail', quotation_id=quotation_id))
 
-
+# ------------------------------------------------------------------ #
+#  POST /quotations/<id>/requote  (Accepted -> new Draft version)
+# ------------------------------------------------------------------ #
+@quotation_bp.route('/quotations/<int:quotation_id>/requote', methods=['POST'])
+@login_required
+def requote(quotation_id):
+    back = redirect(url_for('quotation.detail', quotation_id=quotation_id))
+    if not current_user.is_admin:
+        flash('Only an Admin can requote.', 'error')
+        return back
+    q = quotation_service.get_quotation(current_user.tenant_id, quotation_id)
+    if not q:
+        flash('Quotation not found.', 'error')
+        return redirect(url_for('quotation.index'))
+    if q.active_order:
+        flash('A sales order already exists for this quotation, so it cannot be requoted.', 'error')
+        return back
+    notes = (request.form.get('notes') or '').strip() or None
+    try:
+        new = quotation_service.reopen_for_requote(current_user.tenant_id, quotation_id, notes)
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), 'error')
+        return back
+    flash(f'Quotation {new.quotation_number} created as v{new.quotation_version} (Draft).', 'success')
+    return redirect(url_for('quotation.detail', quotation_id=new.id))
 # ------------------------------------------------------------------ #
 #  POST /quotations/<id>/reissue  (Expired -> Draft, new version)
 # ------------------------------------------------------------------ #

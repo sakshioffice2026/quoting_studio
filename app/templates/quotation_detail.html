@@ -844,6 +844,18 @@
       </form>
     </div>
     {% endif %}
+    {% if quotation.status == QuotationStatus.ACCEPTED and current_user.is_admin and not quotation.active_order %}
+    <form method="POST" class="ui-card action-panel" style="max-width:600px;margin-bottom:12px;" action="{{ url_for('quotation.requote', quotation_id=quotation.id) }}" onsubmit="return confirm('Create a new draft version? The customer must approve it again.')">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="ui-card-title" style="margin-bottom:6px;">Requote</div>
+      <p class="action-note">Creates a new Draft version. The current one is marked Expired.</p>
+      <div class="form-group">
+        <label class="form-label" for="requote_notes">Notes (optional)</label>
+        <textarea class="form-control" id="requote_notes" name="notes" rows="2"></textarea>
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm">Requote →</button>
+    </form>
+    {% endif %}
         {% if quotation.status == QuotationStatus.ACCEPTED %}
     <div class="ui-card action-panel-success" style="max-width:600px;">
       <div class="ui-card-title" style="margin-bottom:6px; color:var(--success);">✓ Quotation Accepted</div>

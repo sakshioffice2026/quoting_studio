@@ -306,7 +306,7 @@ def revenue_report(tenant_id: int, days: int = 365) -> dict:
     return {
         'total': round(total, 2),
         'orders': len(orders),
-        'by_month': dict(sorted(by_month.items())),
+        'by_month': {k: round(v, 2) for k, v in sorted(by_month.items())},
         'by_material': {k: round(v, 2) for k, v in sorted(by_material.items(), key=lambda x: -x[1])},
         'by_product_type': {k: round(v, 2) for k, v in
                             sorted(by_product_type.items(), key=lambda x: -x[1])},
